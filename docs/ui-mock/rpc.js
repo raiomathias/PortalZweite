@@ -1,0 +1,142 @@
+'use strict';
+const D = require('./data');
+const { P, nombre, ADMIN } = D;
+
+const sinInterno = p => { const o = { ...p }; delete o._asis; return o; };
+const pad = n => String(n).padStart(2, '0');
+
+function directorio() {
+  const per = c => D.PERSONAS.filter(p => p[2] === c).map(p => ({ clave: p[0], nombre: p[1] }));
+  return {
+    honorarios: per('honorarios'), activos: per('activos'), confederados: per('confederados'), aspirantes: per('aspirantes'),
+    conductores: D.PERSONAS.filter(p => p[4]).map(p => ({ clave: p[0], nombre: p[1] })),
+    jefes: D.PERSONAS.filter(p => p[3] === 'Oficial' || p[0] === ADMIN).map(p => ({ clave: p[0], nombre: p[1] })),
+    todos: D.PERSONAS.map(p => ({ clave: p[0], nombre: p[1] }))
+  };
+}
+function usuarios() {
+  return D.PERSONAS.map(p => ({
+    usuario: p[0], nombre: p[1], nombre_persona: p[1], permisos: p[3],
+    contrasena: 'Germania' + p[0].replace(/\D/g, '') + '!', es_encargado: p[5], es_conductor: p[4], lista: p[0] !== '251', categoria: p[2], foto_url: null
+  })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+function rango(desde, hasta) {
+  if (!desde) { const h = D.HOY; return { desde: h.slice(0, 8) + '01', hasta: h.slice(0, 8) + '30' }; }
+  return { desde, hasta };
+}
+function ranking(desde, hasta) {
+  const r = rango(desde, hasta); const cnt = {};
+  D.partes.filter(p => !p.es_prueba && p.fecha_inicio >= r.desde && p.fecha_inicio <= r.hasta).forEach(p => p._asis.forEach(c => { cnt[c] = (cnt[c] || 0) + 1; }));
+  const lista = Object.keys(cnt).map(c => ({ clave: c, nombre: nombre(c), total: cnt[c], foto_url: null })).sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre));
+  lista.forEach((x, i) => { x.pos = i > 0 && lista[i - 1].total === x.total ? lista[i - 1].pos : i + 1; });
+  const iy = lista.findIndex(x => x.clave === ADMIN);
+  return { top: lista.slice(0, 8), yo: iy >= 0 ? lista[iy] : null, arriba: iy > 0 ? lista[iy - 1] : null, abajo: iy >= 0 && iy < lista.length - 1 ? lista[iy + 1] : null };
+}
+function perfil(desde, hasta) {
+  const r = rango(desde, hasta);
+  const gs = D.guardias.filter(g => g.fecha >= r.desde && g.fecha <= r.hasta);
+  const yo = g => g.integrantes.find(i => i.clave === ADMIN && i.de_turno);
+  const cuenta = (t, f) => gs.filter(g => g.tipo === t && yo(g) && f(yo(g))).length;
+  const mis = gs.filter(yo);
+  const fechasG = new Set(mis.map(g => g.fecha));
+  const ps = D.partes.filter(p => !p.es_prueba && p.fecha_inicio >= r.desde && p.fecha_inicio <= r.hasta && p._asis.includes(ADMIN));
+  return {
+    desde: r.desde, hasta: r.hasta,
+    diurnaV: cuenta('Diurna', i => !i.es_jefe && !i.es_conductor), diurnaC: cuenta('Diurna', i => i.es_conductor), diurnaJ: cuenta('Diurna', i => i.es_jefe),
+    nocturnaV: cuenta('Nocturna', i => !i.es_jefe && !i.es_conductor), nocturnaC: cuenta('Nocturna', i => i.es_conductor), nocturnaJ: cuenta('Nocturna', i => i.es_jefe),
+    totalGuardias: mis.length, emergenciasEnGuardia: ps.filter(p => fechasG.has(p.fecha_inicio)).length,
+    pctAsistencia: Math.round(ps.length / Math.max(1, D.partes.filter(p => !p.es_prueba && p.fecha_inicio >= r.desde && p.fecha_inicio <= r.hasta).length) * 100),
+    emergenciasFuera: ps.filter(p => !fechasG.has(p.fecha_inicio)).reverse().map(p => ({ codigo: p.codigo, fecha: p.fecha_inicio, tipoActo: p.tipo_acto, enGuardia: false }))
+  };
+}
+function fichaParte(id) {
+  const p = D.partes.find(x => x.id === Number(id)); if (!p) return null;
+  return {
+    parte: sinInterno(p),
+    unidades: D.unidades.filter(u => u.parte_id === p.id),
+    asistencia: D.asistencia.filter(a => a.parte_id === p.id),
+    guardias: D.guardias.filter(g => g.emergencias.some(e => e.parte_id === p.id)).map(g => ({ id: g.id, uid: g.uid, fecha: g.fecha, tipo: g.tipo }))
+  };
+}
+function payloadPdf(id) {
+  const f = fichaParte(id); if (!f) return null; const p = f.parte;
+  const o = {
+    idParte: p.codigo, filaReporte: String(p.numero), fechaInicio: p.fecha_inicio, horaInicio: p.hora_inicio.slice(0, 5), horaTermino: p.hora_termino.slice(0, 5),
+    horaCierreParte: p.hora_cierre.slice(0, 5), mandoCBPM: p.mando_cbpm, mandoCompania: p.mando_compania, maquinas: p.maquinas_concurrentes || '',
+    tipoActo: p.tipo_acto, direccion: p.direccion, ciudad: p.ciudad, propietarioRut: p.propietario_rut, encargadoRut: p.encargado_rut, contacto: p.contacto,
+    observacionesAntecedentes: p.observaciones_antecedentes, bombaInterna: (p.bomba_interna || []).join(', '), observacionesMaterialMayor: p.observaciones_material_mayor,
+    asistenciaClaves: f.asistencia.map(a => a.clave), sesion: { nombre: nombre(ADMIN), clave: ADMIN }, nombresPorClave: Object.fromEntries(D.PERSONAS.map(x => [x[0], x[1]]))
+  };
+  f.unidades.forEach(u => { const k = u.unidad.replace('-', ''); o['conductor' + k] = u.conductor ? nombre(u.conductor) + ' (' + u.conductor + ')' : ''; o['kmRegreso' + k] = u.km_regreso; o['kmSalida' + k] = u.km_salida; o['materialMenor' + k] = u.material_menor; });
+  return o;
+}
+function statsDatos() {
+  return {
+    partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), a: p._asis.map(c => [c, P[c].cat]) })),
+    guardias: D.guardias.map(g => ({ id: g.id, f: g.fecha, t: g.tipo, x: g.creado_por === 'Importación Excel', i: g.integrantes.map(i => [i.clave, i.de_turno, i.observacion, i.es_jefe, i.es_conductor]) })),
+    personas: D.PERSONAS.map(p => [p[0], p[1], p[2], p[0] !== '251', p[3]]).sort((a, b) => a[1].localeCompare(b[1], 'es'))
+  };
+}
+
+const ESTADOS = [
+  ...['Asignado', 'En bodega', 'Prestado'].map(o => ({ tipo: 'Estado Asignacion', opcion: o })),
+  ...['Operativo', 'No operativo', 'En mantención'].map(o => ({ tipo: 'Estado Operativo', opcion: o })),
+  ...['Nuevo', 'Bueno', 'Regular', 'Malo'].map(o => ({ tipo: 'Condicion', opcion: o }))
+];
+
+const opts = { failPerfil: false };
+
+function handle(name, a) {
+  a = a || {};
+  switch (name) {
+    case 'login':
+      if (a.p_contrasena === 'mala') return { __error: { message: 'Usuario o contraseña incorrectos', code: 'P0001' } };
+      return { token: '00000000-0000-4000-8000-000000000001' };
+    case 'obtener_datos_iniciales':
+      return {
+        sesion: { nombre: nombre(ADMIN), permisos: 'Administrador de sistema', usuario: ADMIN },
+        permisos_rol: { puede_ver: true, puede_agregar_eliminar_material: true, acceso_panel_usuarios: true, puede_editar_basico: true, puede_editar_bitacora: true, puede_cambiar_uid_maquina: true, puede_ver_contrasenas: true },
+        inventario: D.inventario, categorias: D.categorias, cortinas: D.cortinas,
+        posiciones: ['Superior', 'Media', 'Inferior', 'Puerta', 'Piso'], estados: ESTADOS, maquinas: D.MAQUINAS
+      };
+    case 'cerrar_sesion': return null;
+    case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas'] };
+    case 'pd_directorio': return directorio();
+    case 'pd_perfil': return perfil(a.p_desde, a.p_hasta);
+    case 'pd_ranking_asistencia': return ranking(a.p_desde, a.p_hasta);
+    case 'pd_emergencias_del_dia':
+      return D.partes.filter(p => p.fecha_inicio === a.p_fecha).map(p => ({ parte_id: p.id, codigo: p.codigo, hora_inicio: p.hora_inicio.slice(0, 5), tipo_acto: p.tipo_acto, mando: p.mando_compania }));
+    case 'pd_obtener_guardia': {
+      const g = D.guardias.find(x => x.fecha === a.p_fecha && x.tipo === a.p_tipo);
+      return g || null;
+    }
+    case 'obtener_todas_las_bitacoras':
+      return D.bitacoras.filter(b => (!a.p_maquina || b.maquina === a.p_maquina) && (!a.p_fecha_inicio || b.fecha_registro >= a.p_fecha_inicio) && (!a.p_fecha_fin || b.fecha_registro <= a.p_fecha_fin));
+    case 'obtener_historial_bitacora': {
+      const it = D.inventario.find(i => i.uid_inventario === a.p_uid) || D.inventario[0];
+      const base = D.bitacoras.slice(0, 4).map((b, i) => ({ ...b, uid_inventario: it.uid_inventario, nombre_material: it.nombre, ubicacion_actual: it.maquina + ' ' + it.cortina, nivel_carga: it.requiere_carga ? String([100, 85, 60, 100][i]) : null }));
+      return base;
+    }
+    case 'listar_usuarios': return usuarios();
+    case 'obtener_auditoria_sistema': return D.auditoriaSistema;
+    case 'pd_admin_emergencias': {
+      const t = (a.p_texto || '').toLowerCase(); const pr = a.p_pruebas || 'reales';
+      return D.partes.filter(p => (pr === 'todas' || (pr === 'pruebas') === p.es_prueba) && (!a.p_desde || p.fecha_inicio >= a.p_desde) && (!a.p_hasta || p.fecha_inicio <= a.p_hasta) &&
+        (!t || [p.codigo, p.direccion, p.tipo_acto, p.reportado_por_nombre].some(x => String(x).toLowerCase().includes(t))))
+        .slice().reverse().map(p => ({ ...sinInterno(p), unidades: D.unidades.filter(u => u.parte_id === p.id), asistentes: D.asistencia.filter(s => s.parte_id === p.id) }));
+    }
+    case 'pd_admin_guardias':
+      return D.guardias.filter(g => (!a.p_desde || g.fecha >= a.p_desde) && (!a.p_hasta || g.fecha <= a.p_hasta)).slice().reverse();
+    case 'pd_admin_auditoria':
+      return D.auditoriaPd.filter(x => (!a.p_entidad || x.entidad === a.p_entidad) && (!a.p_texto || [x.nombre, x.clave, x.referencia].some(v => String(v).toLowerCase().includes(a.p_texto.toLowerCase()))));
+    case 'pd_admin_menus_usuarios': return D.adminMenus;
+    case 'pd_admin_stats_datos': return statsDatos();
+    case 'pd_admin_obtener_parte': case 'pd_stats_ver_parte': return fichaParte(a.p_id);
+    case 'pd_payload_pdf': return payloadPdf(a.p_id);
+    case 'pd_guardar_emergencia': return { id: D.partes[D.partes.length - 1].id, codigo: '2026-' + String(D.partes.filter(p => p.anio === 2026).length + 1).padStart(3, '0') };
+    case 'pd_guardar_guardia': return { id: 999, uid: 'G-20261127-D', version: 3 };
+    case 'pd_actualizar_pdf': case 'registrar_bitacora': return { ok: true };
+    default: return null;
+  }
+}
+module.exports = { handle, opts };
