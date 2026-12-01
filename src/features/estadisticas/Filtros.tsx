@@ -70,7 +70,7 @@ export function PanelFiltros({ f, setF, datos, F, hoy, onInforme }: { f: Filtros
       <Button variante="secundario" tam="sm" onClick={() => window.print()} icono={<Printer size={16} strokeWidth={TRAZO} />}>Imprimir pantalla</Button>
     </div>
   );
-  const resumen = <p className="min-w-0 flex-1 basis-[260px] text-[12.5px] text-tinta2" role="status">{resumenFiltro(F)}</p>;
+  const resumen = <p className="min-w-0 text-[12.5px] text-tinta2 lg:flex-1 lg:basis-[260px]" role="status">{resumenFiltro(F)}</p>;
   const cinta = <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">{chips.map((c) => <Chip key={c} como="span" className="h-7 text-[12px]">{c}</Chip>)}</div>;
   return (
     <>

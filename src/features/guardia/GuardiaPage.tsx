@@ -172,7 +172,7 @@ function Formulario({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRec
         {emergencias.isSuccess && emergencias.data.length > 0 && <p className="text-xs text-tinta3">Marca las emergencias que ocurrieron durante esta guardia.</p>}
       </section>
 
-      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <TarjetaRol id="gu-jefe" titulo="Jefe de guardia" icono={<Shield size={19} strokeWidth={TRAZO} />} valor={f.jefe} personas={paraJefe} error={errJefe}
           onElegir={(p) => elegirRol('jefe', p)} onCambio={(p) => cambiarRol('jefe', p)} />
         <TarjetaRol id="gu-conductor" titulo="Conductor" icono={<Truck size={19} strokeWidth={TRAZO} />} valor={f.conductor} personas={paraConductor} error={errConductor}

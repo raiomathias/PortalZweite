@@ -38,7 +38,7 @@ export interface TabDef { a: string; texto: string; icono?: ReactNode; fin?: boo
 export function Tabs({ tabs, sub, etiqueta = 'Pestañas', className }: { tabs: TabDef[]; sub?: boolean; etiqueta?: string; className?: string }) {
   const ref = useRef<HTMLElement>(null);
   const [borde, setBorde] = useState({ izq: false, der: false });
-  const medir = () => { const n = ref.current; if (n) setBorde({ izq: n.scrollLeft > 4, der: n.scrollLeft + n.clientWidth < n.scrollWidth - 4 }); };
+  const medir = () => { const n = ref.current; if (!n) return; const izq = n.scrollLeft > 4, der = n.scrollLeft + n.clientWidth < n.scrollWidth - 4; setBorde((b) => (b.izq === izq && b.der === der ? b : { izq, der })); };
   useEffect(() => {
     const n = ref.current; if (!n) return;
     const act = n.querySelector<HTMLElement>('[aria-current="page"]');

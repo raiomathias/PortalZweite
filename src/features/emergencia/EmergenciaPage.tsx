@@ -36,8 +36,7 @@ function NavSecciones({ actual, estados, irA }: { actual: Seccion; estados: Reco
               est === 'completa' ? 'bg-exito-soft text-exito' : est === 'error' ? 'bg-peligro-soft text-peligro' : aqui ? 'bg-boton text-white' : 'border-[1.5px] border-linea text-tinta2')}>
               {est === 'completa' ? <Check size={15} strokeWidth={2.6} /> : est === 'error' ? <CircleAlert size={15} strokeWidth={2.2} /> : i + 1}
             </span>
-            <span className="max-w-full truncate text-[11px] leading-none font-semibold lg:hidden">{s.corto}</span>
-            <span className="hidden truncate text-[13px] font-semibold lg:inline">{s.titulo}</span>
+            <span className="max-w-full truncate text-[11px] leading-none font-semibold lg:text-[13.5px]" title={s.titulo}>{s.corto}</span>
             <span className="sr-only">, {TEXTO_ESTADO[est]}</span>
           </button>
         );
@@ -125,8 +124,8 @@ function OfertaBorrador({ b, onContinuar, onDescartar }: { b: Borrador; onContin
             ['Material mayor', MAQUINAS.filter((m) => f.unidades[m].activa).join(', ') || '—'], ['Asistentes', String(totalAsistentes(f))],
           ]} />
           {b.sinConfirmar && <Aviso titulo="Este parte se intentó enviar">No se pudo confirmar si quedó guardado. Al continuar podrás verificarlo antes de enviarlo otra vez.</Aviso>}
-          <div className="flex flex-col gap-2.5 sm:flex-row-reverse [&>button]:flex-1">
-            <Button onClick={onContinuar} icono={<ChevronRight size={18} strokeWidth={TRAZO} />}>Continuar</Button>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <Button className="sm:order-2" onClick={onContinuar}>Continuar<ChevronRight size={18} strokeWidth={TRAZO} /></Button>
             <Button variante="secundario" onClick={onDescartar} icono={<Trash2 size={17} strokeWidth={TRAZO} />}>Descartar</Button>
           </div>
         </Card>
@@ -284,7 +283,7 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
             </SeccionRevisar>
           )}
         {seccion === 'revisar' && tieneContenido(f) && (
-          <Button variante="fantasma" tam="sm" className="h-11 self-center text-peligro hover:bg-peligro-soft" icono={<Trash2 size={16} strokeWidth={TRAZO} />} onClick={() => void descartar()}>Descartar este parte</Button>
+          <Button variante="fantasma" tam="sm" className="h-11 self-center text-peligro! hover:bg-peligro-soft!" icono={<Trash2 size={16} strokeWidth={TRAZO} />} onClick={() => void descartar()}>Descartar este parte</Button>
         )}
       </motion.div>
       <BarraAcciones>
