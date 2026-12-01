@@ -16,6 +16,7 @@ import Guardias from './secciones/Guardias';
 import Llamados from './secciones/Llamados';
 import Maquinas from './secciones/Maquinas';
 import Persona from './secciones/Persona';
+import Pdfs from './secciones/Pdfs';
 import Resumen from './secciones/Resumen';
 import Top from './secciones/Top';
 
@@ -23,7 +24,7 @@ const BASE = '/admin/estadisticas';
 const PESTANAS = SECCIONES.map((s) => ({ a: `${BASE}/${s.id}`, texto: s.titulo }));
 const PANTALLAS: Record<string, JSX.Element> = {
   resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, top: <Top />, asistencia: <Asistencia />,
-  canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, persona: <Persona />, llamados: <Llamados />,
+  canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
 };
 /** Al imprimir: todo visible aunque no se haya desplazado hasta ahí, y sin cortar tarjetas entre páginas. */
 const ESTILOS = `

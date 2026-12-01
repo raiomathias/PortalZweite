@@ -364,3 +364,6 @@ export async function generarInformePdf(partes: ParteConFecha[], nombre: (clave:
   const doc = crearDocumento(jsPDF, autoTable, R, { desde: o.desde, hasta: o.hasta, titulo: (o.titulo || '').trim(), fechaTexto: (o.fechaTexto || '').trim() || fechaHoyTexto() });
   return doc.output('blob');
 }
+
+/** Nombre oficial de cada código de acto (para otros informes). */
+export { ACTOS_NOMBRE };

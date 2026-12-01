@@ -1,0 +1,249 @@
+/**
+ * Informes en PDF de la subsección «PDFs» de Estadísticas. Todos usan la hoja oficial (`hoja.ts`): mismo
+ * tamaño, membrete y pie que el Informe de Ayudantía. Cada función es pura: recibe los datos ya filtrados y
+ * devuelve el documento.
+ */
+import type { ItemInventario, ParteAdmin } from '@/api/types';
+import { CAT_ORD, CATS, nombre, personasGuardias, personasPartes, type DatosStats, type Filtrado, type ParteStats } from '@/lib/estadisticas';
+import { diasHasta, estadoCarga, nivelDe } from '@/lib/inventario';
+import { ACTOS_NOMBRE, periodoTexto, palabras } from './informe';
+import { CW, crearHoja, fechaCorta, fechaLarga, pct1, type Libs } from './hoja';
+
+export interface OpcionesReporte {
+  desde: string; hasta: string;
+  /** «Puerto Montt, 27 de Noviembre 2026». */
+  fechaTexto: string;
+  /** Vacío: título automático. */
+  titulo?: string;
+  firmas: string[];
+}
+const MAQS = ['B-2', 'HX-2', 'H-2'];
+const CORTINAS = ['Cabina', 'Techo', 'G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'GR'];
+const tit = (o: OpcionesReporte, auto: string) => (o.titulo || '').trim() || auto;
+const periodo = (o: OpcionesReporte) => 'Período: ' + fechaLarga(o.desde) + ' al ' + fechaLarga(o.hasta);
+const rango = (o: OpcionesReporte) => 'entre el ' + fechaLarga(o.desde) + ' y el ' + fechaLarga(o.hasta);
+const descActo = (a: string) => ACTOS_NOMBRE[a] || ACTOS_NOMBRE[a.replace(/\s.*$/, '')] || '';
+const porFecha = (a: { f: string; hi?: string }, b: { f: string; hi?: string }) => a.f.localeCompare(b.f) || String(a.hi || '').localeCompare(String(b.hi || ''));
+const cat = (d: DatosStats, c: string) => (d.P[c] && d.P[c].cat) || '';
+
+// ───────── 1. Ficha individual del voluntario ─────────
+export function pdfFichaVoluntario(libs: Libs, d: DatosStats, F: Filtrado, clave: string, o: OpcionesReporte) {
+  const n = nombre(d, clave), info = d.P[clave];
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Ficha de Voluntario · ' + n), bajada: periodo(o) });
+  const pp = personasPartes(F).get(clave), pg = personasGuardias(F).get(clave);
+  const total = F.partes.length, asis = pp ? pp.partes : 0;
+  h.datos([['Nombre', n], ['Clave', clave], ['Categoría', CATS[info?.cat || ''] || info?.cat || '—'], ['Rol', info?.perm || '—'],
+    ['Actos del período', String(total)], ['Asistencias', asis + ' (' + pct1(asis, total) + ')']]);
+  h.espacio(6);
+
+  h.titulo('1.  ASISTENCIA A ACTOS DE SERVICIO:');
+  if (!asis) h.parrafo('No registra asistencias a actos de servicio ' + rango(o) + '.');
+  else {
+    h.parrafo('Registra ' + palabras(asis) + ' (' + asis + ') asistencias de un total de ' + total + ' actos de servicio ' + rango(o) + ', equivalente al ' + pct1(asis, total) +
+      '. Su primera asistencia del período fue el ' + fechaLarga(pp!.pri!) + ' y la última el ' + fechaLarga(pp!.ult!) + '.', { primera: 28, despues: 10 });
+    const actos = Array.from(pp!.actos.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    h.tabla({ ancho: 380, head: ['Nomenclatura', 'Acto', 'Cantidad', '%'], borde: 'negro',
+      body: [...actos.map(([a, k]) => [a, descActo(a), k, pct1(k, asis)]), ['TOTAL', '', asis, '100,0%']], negritas: [actos.length],
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 80 }, 1: { cellWidth: 190 }, 2: { halign: 'center', cellWidth: 55 }, 3: { halign: 'center', cellWidth: 55 } } });
+    const maq = MAQS.map((m) => [m, pp!.maq.get(m) || 0] as [string, number]);
+    h.tabla({ ancho: 240, head: ['MÁQUINA', 'ACTOS CON LA MÁQUINA', '%'], cabeceraOscura: true, borde: 'negro',
+      body: maq.map(([m, k]) => [m, k, pct1(k, asis)]), columnStyles: { 0: { halign: 'center', fontStyle: 'bold' }, 1: { halign: 'center' }, 2: { halign: 'center' } } });
+  }
+
+  h.titulo('2.  GUARDIAS:');
+  const g = pg || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0 };
+  const asig = g.gd + g.gn + g.just + g.falla;
+  h.tabla({ head: ['Diurnas', 'Nocturnas', 'Total', 'Como jefe', 'Como conductor', 'Justificadas', 'Fallas', 'Cumplimiento'], borde: 'negro',
+    body: [[g.gd, g.gn, g.gd + g.gn, g.jefe, g.cond, g.just, g.falla, asig ? pct1(g.gd + g.gn, asig) : '—']], columnStyles: Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i, { halign: 'center' }])) });
+
+  if (asis) {
+    h.titulo('3.  DETALLE DE ACTOS ASISTIDOS:');
+    const ps = F.partes.filter((p) => p.as.some((a) => a[0] === clave)).sort(porFecha);
+    h.tabla({ head: ['N°', 'Parte', 'Fecha', 'Hora', 'Acto', 'Dirección'], tam: 8,
+      body: ps.map((p, i) => [i + 1, p.c, fechaCorta(p.f), p.hi || '', p.acto, p.d || '']),
+      columnStyles: { 0: { halign: 'center', cellWidth: 24 }, 1: { cellWidth: 56 }, 2: { halign: 'center', cellWidth: 58 }, 3: { halign: 'center', cellWidth: 34 }, 4: { cellWidth: 82 }, 5: { cellWidth: 190 } } });
+  }
+  return h.cerrar(o.firmas);
+}
+
+// ───────── 2. Nómina de asistencia de todo el personal ─────────
+export function pdfNominaAsistencia(libs: Libs, d: DatosStats, F: Filtrado, o: OpcionesReporte) {
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Nómina de Asistencia periodo ' + periodoTexto(o.desde, o.hasta)) });
+  const total = F.partes.length;
+  const pp = personasPartes(F), pg = personasGuardias(F);
+  const claves = new Set<string>([...pp.keys(), ...pg.keys(), ...Object.keys(d.P).filter((c) => d.P[c].lista)]);
+  h.parrafo('En la siguiente nómina se presenta la asistencia a actos de servicio y guardias de todo el personal ' + rango(o) +
+    ', ordenada por categoría y por número de asistencias. Se incluye al personal sin participación en el período. Total de actos de servicio del período: ' + total + '.', { primera: 28, despues: 14 });
+  let sec = 0;
+  const catDe = (c: string) => cat(d, c) || 'activos';
+  const cats = [...CAT_ORD, ...Array.from(new Set(Array.from(claves).map(catDe))).filter((c) => !CAT_ORD.includes(c)).sort()];
+  cats.forEach((ct) => {
+    const filas = Array.from(claves).filter((c) => catDe(c) === ct)
+      .map((c) => { const a = pp.get(c), g = pg.get(c); return { c, n: nombre(d, c), p: a ? a.partes : 0, g: g ? g.gd + g.gn : 0, f: g ? g.falla : 0 }; })
+      .sort((a, b) => b.p - a.p || b.g - a.g || a.n.localeCompare(b.n, 'es'));
+    if (!filas.length) return;
+    sec++;
+    h.titulo(sec + '.  ' + (CATS[ct] || ct || 'Sin categoría').toUpperCase() + ':');
+    h.tabla({ head: ['LUGAR', 'NOMBRE', 'CLAVE', 'ASISTENCIAS', '%', 'GUARDIAS', 'FALLAS'],
+      body: filas.map((r, i) => [i + 1, r.n, r.c, r.p, pct1(r.p, total), r.g, r.f]),
+      columnStyles: { 0: { halign: 'center', cellWidth: 40 }, 1: { cellWidth: 160 }, 2: { halign: 'center', cellWidth: 48 }, 3: { halign: 'center', cellWidth: 62 }, 4: { halign: 'center', cellWidth: 46 }, 5: { halign: 'center', cellWidth: 48 }, 6: { halign: 'center', cellWidth: 40 } } });
+  });
+  return h.cerrar(o.firmas);
+}
+
+// ───────── 3. Libro de guardias ─────────
+export function pdfLibroGuardias(libs: Libs, d: DatosStats, F: Filtrado, o: OpcionesReporte) {
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Libro de Guardias periodo ' + periodoTexto(o.desde, o.hasta)) });
+  const gs = F.guardias.slice().sort((a, b) => a.f.localeCompare(b.f) || (a.t === 'Diurna' ? -1 : 1));
+  const nd = gs.filter((g) => g.t === 'Diurna').length;
+  h.parrafo('Se registraron ' + palabras(gs.length) + ' (' + gs.length + ') guardias ' + rango(o) + ': ' + nd + ' diurnas y ' + (gs.length - nd) +
+    ' nocturnas. Para cada guardia se indica el jefe, el conductor, el personal de turno y las novedades (justificados, fallas y apoyos).', { primera: 28, despues: 12 });
+  const nm = (c: string) => nombre(d, c);
+  h.tabla({ head: ['Fecha', 'Turno', 'Jefe de guardia', 'Conductor', 'Personal de turno', 'Novedades'], tam: 7.5,
+    body: gs.map((g) => {
+      const de = g.i.filter((r) => r[1]), jefe = de.find((r) => r[3]), cond = de.find((r) => r[4]);
+      const resto = de.filter((r) => r !== jefe && r !== cond).map((r) => nm(r[0]));
+      const nov = (k: string, f: (r: typeof g.i[number]) => boolean) => { const l = g.i.filter(f).map((r) => nm(r[0])); return l.length ? k + ': ' + l.join(', ') + '.' : ''; };
+      return [fechaCorta(g.f), g.t, jefe ? nm(jefe[0]) : '—', cond ? nm(cond[0]) : '—', resto.join(', ') || '—',
+        [nov('Justificado', (r) => !r[1] && r[2] === 'Justificado'), nov('Falla', (r) => !r[1] && r[2] === 'Falla'), nov('Apoyo', (r) => !r[1] && r[2] !== 'Justificado' && r[2] !== 'Falla')].filter(Boolean).join(' ') || 'Sin novedades'];
+    }),
+    columnStyles: { 0: { halign: 'center', cellWidth: 50 }, 1: { halign: 'center', cellWidth: 44 }, 2: { cellWidth: 70 }, 3: { cellWidth: 70 }, 4: { cellWidth: 120 }, 5: { cellWidth: 90 } } });
+  if (!gs.length) h.parrafo('No hay guardias registradas en el período.');
+  return h.cerrar(o.firmas);
+}
+
+// ───────── 4. Resumen de guardias por voluntario ─────────
+export function pdfResumenGuardias(libs: Libs, d: DatosStats, F: Filtrado, o: OpcionesReporte) {
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Resumen de Guardias periodo ' + periodoTexto(o.desde, o.hasta)) });
+  const filas = Array.from(personasGuardias(F).values()).map((g) => ({ ...g, n: nombre(d, g.c), t: g.gd + g.gn, asig: g.gd + g.gn + g.just + g.falla }))
+    .sort((a, b) => b.t - a.t || a.falla - b.falla || a.n.localeCompare(b.n, 'es'));
+  h.parrafo('En el siguiente cuadro se presenta, por voluntario, el número de guardias cumplidas ' + rango(o) + ' (' + F.guardias.length +
+    ' guardias registradas), los turnos como jefe y conductor, y las inasistencias justificadas y fallas. El cumplimiento se calcula sobre las guardias asignadas.', { primera: 28, despues: 12 });
+  h.tabla({ head: ['LUGAR', 'NOMBRE', 'CLAVE', 'DIUR.', 'NOCT.', 'TOTAL', 'JEFE', 'COND.', 'JUST.', 'FALLAS', 'CUMPL.'], tam: 8,
+    body: filas.map((r, i) => [i + 1, r.n, r.c, r.gd, r.gn, r.t, r.jefe, r.cond, r.just, r.falla, r.asig ? pct1(r.t, r.asig) : '—']),
+    columnStyles: { 0: { halign: 'center', cellWidth: 34 }, 1: { cellWidth: 122 }, 2: { halign: 'center', cellWidth: 38 }, ...Object.fromEntries([3, 4, 5, 6, 7, 8].map((i) => [i, { halign: 'center', cellWidth: 30 }])), 9: { halign: 'center', cellWidth: 36 }, 10: { halign: 'center', cellWidth: 34 } } });
+  return h.cerrar(o.firmas);
+}
+
+// ───────── 5. Libro de partes ─────────
+export interface ExtraParte { mando?: string | null; ciudad?: string | null }
+export function pdfLibroPartes(libs: Libs, d: DatosStats, F: Filtrado, extra: Map<number, ExtraParte> | null, o: OpcionesReporte) {
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Libro de Partes periodo ' + periodoTexto(o.desde, o.hasta)) });
+  const ps = F.partes.slice().sort(porFecha);
+  const asis = ps.reduce((s, p) => s + p.na, 0);
+  h.parrafo('Se registraron ' + palabras(ps.length) + ' (' + ps.length + ') partes de emergencia ' + rango(o) + ', con un total de ' + asis +
+    ' asistencias. Se detallan a continuación en orden cronológico.', { primera: 28, despues: 12 });
+  const conMando = !!extra;
+  const fila = (p: ParteStats) => {
+    const e = extra?.get(p.id);
+    const dir = [p.d, e?.ciudad].filter(Boolean).join(', ');
+    const base: Array<string | number> = [p.c, fechaCorta(p.f), (p.hi || '') + (p.ht ? '–' + p.ht : ''), p.acto, dir, p.mq.join(', ') || '—', p.na];
+    if (conMando) base.splice(5, 0, e?.mando ? nombre(d, e.mando) + ' (' + e.mando + ')' : '—');
+    return base;
+  };
+  const head = ['Parte', 'Fecha', 'Horario', 'Acto', 'Dirección', 'Máquinas', 'Asist.'];
+  if (conMando) head.splice(5, 0, 'Mando de Compañía');
+  const cols: Record<number, Record<string, unknown>> = conMando
+    ? { 0: { cellWidth: 46 }, 1: { halign: 'center', cellWidth: 48 }, 2: { halign: 'center', cellWidth: 46 }, 3: { cellWidth: 50 }, 4: { cellWidth: 104 }, 5: { cellWidth: 70 }, 6: { cellWidth: 50 }, 7: { halign: 'center', cellWidth: 30 } }
+    : { 0: { cellWidth: 50 }, 1: { halign: 'center', cellWidth: 52 }, 2: { halign: 'center', cellWidth: 52 }, 3: { cellWidth: 60 }, 4: { cellWidth: 140 }, 5: { cellWidth: 58 }, 6: { halign: 'center', cellWidth: 32 } };
+  h.tabla({ head, tam: 7.5, body: [...ps.map(fila), conMando ? ['TOTAL', '', '', '', '', '', '', asis] : ['TOTAL', '', '', '', '', '', asis]], negritas: [ps.length], columnStyles: cols });
+  return h.cerrar(o.firmas);
+}
+
+// ───────── 6. Movimiento de máquinas con kilometraje y conductores ─────────
+const km = (v: string | null | undefined) => { if (v == null || v === '') return null; const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+/** Kilómetros de una salida, o null si faltan datos o no son coherentes (regreso menor que salida o más de 2.000 km). */
+export function kmRecorridos(salida: string | null | undefined, regreso: string | null | undefined): number | null {
+  const a = km(salida), b = km(regreso);
+  if (a == null || b == null || b < a || b - a > 2000) return null;
+  return Math.round((b - a) * 10) / 10;
+}
+export function pdfMovimientoMaquinas(libs: Libs, d: DatosStats, partes: ParteAdmin[], o: OpcionesReporte) {
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Movimiento de Máquinas periodo ' + periodoTexto(o.desde, o.hasta)) });
+  const sal = partes.flatMap((p) => (p.unidades || []).map((u) => ({ p, u, km: kmRecorridos(u.km_salida, u.km_regreso) })));
+  const maqs = [...MAQS, ...Array.from(new Set(sal.map((s) => s.u.unidad))).filter((m) => !MAQS.includes(m)).sort()];
+  const totKm = sal.reduce((s, x) => s + (x.km || 0), 0);
+  h.parrafo('El movimiento de material en actos de servicio ' + rango(o) + ' fue de ' + palabras(sal.length) + ' (' + sal.length + ') salidas, con un total de ' +
+    totKm.toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' km recorridos según el kilometraje registrado en los partes.', { primera: 28, despues: 12 });
+
+  h.titulo('1.  RESUMEN POR MÁQUINA:');
+  const res = maqs.map((m) => { const s = sal.filter((x) => x.u.unidad === m), v = s.filter((x) => x.km != null); const k = v.reduce((a, x) => a + x.km!, 0);
+    return [m, s.length, k.toLocaleString('es-CL', { maximumFractionDigits: 1 }), v.length ? (k / v.length).toLocaleString('es-CL', { maximumFractionDigits: 1 }) : '—', s.filter((x) => x.u.bomba_interna).length, s.length - v.length]; });
+  h.tabla({ head: ['MÁQUINA', 'SALIDAS', 'KM RECORRIDOS', 'PROMEDIO KM', 'BOMBA INTERNA', 'SIN KM VÁLIDO'], cabeceraOscura: true, borde: 'negro',
+    body: [...res, ['TOTAL', sal.length, totKm.toLocaleString('es-CL', { maximumFractionDigits: 1 }), '', sal.filter((x) => x.u.bomba_interna).length, sal.filter((x) => x.km == null).length]],
+    negritas: [res.length], columnStyles: Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [i, { halign: 'center' }])) });
+
+  h.titulo('2.  SALIDAS POR CONDUCTOR:');
+  const cond = new Map<string, { s: Record<string, number>; k: number; t: number }>();
+  sal.forEach((x) => { const c = x.u.conductor || '(sin conductor)'; const r = cond.get(c) || { s: {}, k: 0, t: 0 }; r.s[x.u.unidad] = (r.s[x.u.unidad] || 0) + 1; r.k += x.km || 0; r.t++; cond.set(c, r); });
+  const fc = Array.from(cond.entries()).sort((a, b) => b[1].t - a[1].t || nombre(d, a[0]).localeCompare(nombre(d, b[0]), 'es'));
+  const anchoM = Math.min(46, 200 / maqs.length);
+  h.tabla({ head: ['CONDUCTOR', 'CLAVE', ...maqs, 'TOTAL', 'KM'], tam: 8,
+    body: fc.map(([c, r]) => [c.startsWith('(') ? c : nombre(d, c), c.startsWith('(') ? '' : c, ...maqs.map((m) => r.s[m] || 0), r.t, r.k.toLocaleString('es-CL', { maximumFractionDigits: 1 })]),
+    columnStyles: { 0: { cellWidth: CW - 44 - anchoM * maqs.length - 40 - 56 }, 1: { halign: 'center', cellWidth: 44 }, ...Object.fromEntries(maqs.map((_, i) => [i + 2, { halign: 'center', cellWidth: anchoM }])), [maqs.length + 2]: { halign: 'center', cellWidth: 40 }, [maqs.length + 3]: { halign: 'center', cellWidth: 56 } } });
+
+  h.titulo('3.  DETALLE DE SALIDAS POR MÁQUINA:');
+  maqs.forEach((m) => {
+    const s = sal.filter((x) => x.u.unidad === m).sort((a, b) => porFecha({ f: a.p.fecha_inicio, hi: a.p.hora_inicio }, { f: b.p.fecha_inicio, hi: b.p.hora_inicio }));
+    if (!s.length) return;
+    h.subtitulo('MÁQUINA ' + m + ' (' + s.length + ' salidas)');
+    h.tabla({ head: ['Parte', 'Fecha', 'Acto', 'Conductor', 'Km salida', 'Km regreso', 'Recorrido'], tam: 7.5,
+      body: s.map((x) => [x.p.codigo, fechaCorta(x.p.fecha_inicio), x.p.tipo_acto, x.u.conductor ? nombre(d, x.u.conductor) : '—', x.u.km_salida || '—', x.u.km_regreso || '—', x.km == null ? '—' : x.km.toLocaleString('es-CL', { maximumFractionDigits: 1 })]),
+      columnStyles: { 0: { cellWidth: 52 }, 1: { halign: 'center', cellWidth: 54 }, 2: { cellWidth: 66 }, 3: { cellWidth: 122 }, 4: { halign: 'right', cellWidth: 52 }, 5: { halign: 'right', cellWidth: 52 }, 6: { halign: 'right', cellWidth: 46 } } });
+  });
+  return h.cerrar(o.firmas);
+}
+
+// ───────── 7. Inventario por carro y compartimento ─────────
+const ordCortina = (a: string, b: string) => { const i = CORTINAS.indexOf(a), j = CORTINAS.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || a.localeCompare(b); };
+export function pdfInventarioCarro(libs: Libs, inventario: ItemInventario[], maquinas: string[], o: Omit<OpcionesReporte, 'desde' | 'hasta'> & { hoy: string }) {
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit({ ...o, desde: o.hoy, hasta: o.hoy }, 'Inventario de Material Menor' + (maquinas.length === 1 ? ' · ' + maquinas[0] : '')), bajada: 'Situación al ' + fechaLarga(o.hoy) });
+  const items = inventario.filter((it) => maquinas.includes(it.maquina));
+  h.parrafo('El presente documento detalla el material menor asignado ' + (maquinas.length === 1 ? 'a la máquina ' + maquinas[0] : 'a las máquinas ' + maquinas.join(', ')) +
+    ', ordenado por compartimento, con su estado operativo y condición según el registro del sistema al ' + fechaLarga(o.hoy) + '. La columna «Rev.» queda disponible para la revisión física del material.', { primera: 28, despues: 12 });
+  maquinas.forEach((m, mi) => {
+    const deM = items.filter((it) => it.maquina === m);
+    h.titulo((mi + 1) + '.  MÁQUINA ' + m + ' (' + deM.length + ' ítems):');
+    if (!deM.length) { h.parrafo('Sin material registrado.'); return; }
+    const porC = new Map<string, ItemInventario[]>();
+    deM.forEach((it) => { const c = it.cortina || 'Sin compartimento'; porC.set(c, [...(porC.get(c) || []), it]); });
+    Array.from(porC.keys()).sort(ordCortina).forEach((c) => {
+      const l = porC.get(c)!.sort((a, b) => (a.categoria || '').localeCompare(b.categoria || '') || a.nombre.localeCompare(b.nombre, 'es'));
+      h.subtitulo((c === 'GR' ? 'TRASERA (GR)' : c.toUpperCase()) + ' · ' + l.length + ' ítems');
+      h.tabla({ head: ['N°', 'UID', 'Material', 'Marca / modelo', 'Estado', 'Condición', 'Rev.'], tam: 7.5,
+        body: l.map((it, i) => [i + 1, it.uid_inventario, it.nombre, [it.marca, it.modelo].filter(Boolean).join(' ') || '—', it.estado_operativo || '—', it.condicion || '—', '']),
+        columnStyles: { 0: { halign: 'center', cellWidth: 22 }, 1: { cellWidth: 78 }, 2: { cellWidth: 128 }, 3: { cellWidth: 90 }, 4: { cellWidth: 56 }, 5: { halign: 'center', cellWidth: 44 }, 6: { cellWidth: 26 } } });
+    });
+  });
+  return h.cerrar(o.firmas);
+}
+
+// ───────── 8. Material no operativo y cargas ─────────
+export function pdfMaterialNoOperativo(libs: Libs, inventario: ItemInventario[], o: Omit<OpcionesReporte, 'desde' | 'hasta'> & { hoy: string }) {
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit({ ...o, desde: o.hoy, hasta: o.hoy }, 'Material No Operativo y Niveles de Carga'), bajada: 'Situación al ' + fechaLarga(o.hoy) });
+  const noOp = inventario.filter((it) => (it.estado_operativo || '').toLowerCase() !== 'operativo')
+    .sort((a, b) => a.maquina.localeCompare(b.maquina) || a.nombre.localeCompare(b.nombre, 'es'));
+  const cargas = inventario.filter((it) => it.requiere_carga === true && estadoCarga(it) !== 'al-dia')
+    .sort((a, b) => (diasHasta(a.proxima_intervencion) ?? 0) - (diasHasta(b.proxima_intervencion) ?? 0));
+  h.parrafo('Se informa el material menor que no se encuentra operativo y los equipos con intervención de carga vencida o próxima a vencer (15 días o menos), según el registro del sistema al ' + fechaLarga(o.hoy) + '.', { primera: 28, despues: 12 });
+  h.titulo('1.  MATERIAL NO OPERATIVO O EN MANTENCIÓN (' + noOp.length + '):');
+  if (!noOp.length) h.parrafo('Todo el material registrado se encuentra operativo.');
+  else h.tabla({ head: ['Máquina', 'UID', 'Material', 'Estado', 'Ubicación actual', 'Condición'], tam: 7.5,
+    body: noOp.map((it) => [it.maquina, it.uid_inventario, it.nombre, it.estado_operativo || '—', it.ubicacion_actual || '—', it.condicion || '—']),
+    columnStyles: { 0: { halign: 'center', cellWidth: 44 }, 1: { cellWidth: 76 }, 2: { cellWidth: 120 }, 3: { cellWidth: 66 }, 4: { cellWidth: 90 }, 5: { halign: 'center', cellWidth: 48 } } });
+  h.titulo('2.  CARGAS VENCIDAS O POR VENCER (' + cargas.length + '):');
+  if (!cargas.length) h.parrafo('No hay equipos con intervención de carga vencida ni por vencer.');
+  else h.tabla({ head: ['Máquina', 'UID', 'Material', 'Nivel', 'Último registro', 'Próx. intervención', 'Situación'], tam: 7.5,
+    body: cargas.map((it) => { const dd = diasHasta(it.proxima_intervencion); const nv = nivelDe(it);
+      return [it.maquina, it.uid_inventario, it.nombre, nv == null ? '—' : nv + '%', fechaCorta(it.fecha_ultimo_nivel_carga), fechaCorta(it.proxima_intervencion),
+        dd == null ? '—' : dd < 0 ? 'Vencida hace ' + -dd + ' días' : dd === 0 ? 'Vence hoy' : 'Vence en ' + dd + ' días']; }),
+    resaltadas: cargas.map((it, i) => (estadoCarga(it) === 'vencida' ? i : -1)).filter((i) => i >= 0),
+    columnStyles: { 0: { halign: 'center', cellWidth: 42 }, 1: { cellWidth: 72 }, 2: { cellWidth: 108 }, 3: { halign: 'center', cellWidth: 34 }, 4: { halign: 'center', cellWidth: 56 }, 5: { halign: 'center', cellWidth: 60 }, 6: { cellWidth: 72 } } });
+  return h.cerrar(o.firmas);
+}
+
+/** Nombre de archivo seguro: «Libro_de_Partes_2026-01-01_a_2026-11-27.pdf». */
+export function nombreArchivo(base: string, desde?: string, hasta?: string): string {
+  const b = base.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return b + (desde && hasta ? '_' + desde + '_a_' + hasta : desde ? '_' + desde : '') + '.pdf';
+}
