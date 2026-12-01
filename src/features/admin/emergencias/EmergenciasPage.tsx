@@ -10,7 +10,7 @@ import { Badge, Buscador, Button, EmptyState, ErrorState, FechaInput, Field, Ico
 import { fFecha, fHora } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
 import { useEsEscritorio, useRetardo } from '@/lib/hooks';
-import { BadgePdf, MenuMas, PanelFiltros, type AccionMenu } from '../comunes';
+import { MenuMas, PanelFiltros, type AccionMenu } from '../comunes';
 import { useAccionesParte } from './acciones';
 import { EditorParte } from './EditorParte';
 import { VisorPdf } from './VisorPdf';
@@ -76,7 +76,6 @@ export default function EmergenciasPage() {
           <KPI etiqueta="Partes encontrados" valor={lista.length} detalle={TIPOS[tipo]} />
           <KPI etiqueta="Reales" valor={todos.length - nPrueba} />
           <KPI etiqueta="De prueba" valor={nPrueba} />
-          <KPI etiqueta="PDF con error" valor={lista.filter((p) => p.pdf_estado === 'error').length} />
         </Kpis>
       )}
 
@@ -102,7 +101,7 @@ export default function EmergenciasPage() {
               <thead>
                 <tr className="[&>th]:border-b [&>th]:border-linea [&>th]:px-3 [&>th]:py-2.5 [&>th]:text-left [&>th]:text-xs [&>th]:font-semibold [&>th]:whitespace-nowrap [&>th]:text-tinta3">
                   <th scope="col">Código</th><th scope="col">Fecha</th><th scope="col">Acto y lugar</th><th scope="col">Mando de Compañía</th><th scope="col">Material mayor</th>
-                  <th scope="col" className="text-right!">Asist.</th><th scope="col">PDF</th>{esAdminSistema && <th scope="col"><span className="sr-only">Acciones</span></th>}
+                  <th scope="col" className="text-right!">Asist.</th>{esAdminSistema && <th scope="col"><span className="sr-only">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -114,7 +113,6 @@ export default function EmergenciasPage() {
                     <td>{mando(p)}</td>
                     <td className="whitespace-nowrap">{mayor(p)}</td>
                     <td className="text-right tabular-nums">{(p.asistentes || []).length}</td>
-                    <td><BadgePdf estado={p.pdf_estado} /></td>
                     {esAdminSistema && (
                       <td className="w-px whitespace-nowrap pl-0! text-right">
                         <div className="flex items-center justify-end">
@@ -133,7 +131,7 @@ export default function EmergenciasPage() {
             {visibles.map((p) => {
               const cuerpo = (
                 <>
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="min-w-0">{codigo(p)} · {p.tipo_acto || 'Sin especificar'}</b>{p.es_prueba && <Badge tono="aviso">Prueba</Badge>}<BadgePdf estado={p.pdf_estado} /></span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="min-w-0">{codigo(p)} · {p.tipo_acto || 'Sin especificar'}</b>{p.es_prueba && <Badge tono="aviso">Prueba</Badge>}</span>
                   <span className="text-[12.5px] text-tinta2 tabular-nums">{cuando(p)}–{fHora(p.hora_termino)} · {mayor(p)}</span>
                   <span className="text-[13px] [overflow-wrap:anywhere]">{lugar(p)}</span>
                   <span className="text-[12.5px] text-tinta2">Mando: {mando(p)} · {plural((p.asistentes || []).length, 'asistente', 'asistentes')}</span>
@@ -154,8 +152,7 @@ export default function EmergenciasPage() {
       {!q.isPending && !q.isError && lista.length > 0 && <div className="flex flex-col items-stretch lg:items-center">{boton}</div>}
 
       {esAdminSistema && <EditorParte id={idEditor} onCerrar={cerrarEditor} />}
-      {esAdminSistema && <VisorPdf id={pdf} onCerrar={() => setPdf(null)} guardandoDrive={acciones.ocupado === 'pdf'}
-        onDrive={() => { const p = todos.find((x) => x.id === pdf); if (p) void acciones.regenerarPdf(p, true); }} />}
+      {esAdminSistema && <VisorPdf id={pdf} onCerrar={() => setPdf(null)} />}
     </>
   );
 }

@@ -59,6 +59,10 @@ test('Emergencia: se llena en cualquier orden y llega a «Parte registrado»', a
   await page.getByRole('button', { name: 'Enviar parte' }).click();
   await expect(page.getByRole('heading', { name: /Parte .+ registrado/ })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/Cierra tu sesión/)).toBeVisible();
+  // El PDF ya no depende de un servicio externo: se genera en el navegador al abrirlo.
+  await expect(page.getByText(/No se pudo generar el PDF/)).toHaveCount(0);
+  await page.getByRole('button', { name: /Ver el PDF del parte/ }).click();
+  await expect(page.getByRole('button', { name: 'Descargar' })).toBeEnabled({ timeout: 15_000 });
   expect(errores).toEqual([]);
 });
 

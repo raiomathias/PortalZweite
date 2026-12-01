@@ -43,9 +43,8 @@ function Contenido({ ficha }: { ficha: FichaParte }) {
         {A.length ? <TablaSimple cols={['Nombre', 'Clave', 'Categoría']} filas={A.map((a) => [a.nombre || datos.P[a.clave]?.n || a.clave, v(a.clave), CATS[a.categoria] || a.categoria || '—'])} />
           : <p className="text-[13px] text-tinta2">Sin asistencia registrada.</p>}
       </Grupo>
-      <Grupo titulo="Documentos">
-        <Kv filas={[['Creado en', fFechaHora(p.creado_en)], ['Estado PDF', p.pdf_estado === 'ok' ? 'Generado' : p.pdf_estado === 'error' ? 'Con error' : v(p.pdf_estado)]]} />
-        {p.pdf_url && <a href={p.pdf_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 self-start font-semibold text-pri"><ExternalLink size={16} strokeWidth={TRAZO} />Abrir PDF guardado</a>}
+      <Grupo titulo="Registro">
+        <Kv filas={[['Creado en', fFechaHora(p.creado_en)]]} />
       </Grupo>
     </>
   );

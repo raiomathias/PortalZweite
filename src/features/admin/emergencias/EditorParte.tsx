@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, FileText, FlaskConical, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, FileText, FlaskConical, Trash2 } from 'lucide-react';
 import * as api from '@/api';
 import type { FichaParte, Persona } from '@/api/types';
 import { useDirectorio } from '@/auth/sesion';
-import { Aviso, Badge, Button, ErrorState, FechaInput, Field, HoraInput, Input, Kv, PersonaPicker, Sheet, Skeleton, Switch, Textarea, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { Badge, Button, ErrorState, FechaInput, Field, HoraInput, Input, Kv, PersonaPicker, Sheet, Skeleton, Switch, Textarea, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha, fFechaHora } from '@/lib/fechas';
-import { BadgePdf, MenuMas, msgError, Seccion } from '../comunes';
+import { MenuMas, msgError, Seccion } from '../comunes';
 import { useAccionesParte } from './acciones';
 import { aFormulario, aPayload, validar, type ErroresParte, type ParteForm } from './modelo';
 import { SeccionAsistencia } from './SeccionAsistencia';
@@ -19,18 +19,13 @@ const etiquetaCampo = (k: string) => { const s = k.replace(/_/g, ' '); return s[
 
 function Documentos({ ficha }: { ficha: FichaParte }) {
   const p = ficha.parte;
-  const enlace = (url: string | null, texto: string) => (url ? <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-pri underline">{texto}</a> : 'Sin archivo');
   const heredados = p.legacy && typeof p.legacy === 'object' ? Object.entries(p.legacy) : [];
   return (
-    <Seccion titulo="Documentos y trazabilidad">
+    <Seccion titulo="Trazabilidad">
       <Kv filas={[
         ['Creado en', fFechaHora(p.creado_en)],
-        ['Estado del PDF', <BadgePdf key="e" estado={p.pdf_estado} />],
-        ['PDF', enlace(p.pdf_url, 'Abrir PDF')],
-        ['Presentación', enlace(p.slides_url, 'Abrir presentación')],
         ['Guardias asociadas', (ficha.guardias || []).length ? ficha.guardias.map((g) => `${g.uid} (${fFecha(g.fecha)}, ${g.tipo})`).join(' · ') : 'Sin guardia asociada'],
       ]} />
-      {p.pdf_error && <Aviso tono="peligro" titulo="Error al generar el PDF"><span className="[overflow-wrap:anywhere]">{p.pdf_error}</span></Aviso>}
       {heredados.length > 0 && (
         <details className="rounded-[10px] border border-linea px-3 py-2">
           <summary className="min-h-7 cursor-pointer text-[13px] font-semibold text-tinta2">Datos heredados de la planilla anterior ({heredados.length})</summary>
@@ -150,7 +145,6 @@ export function EditorParte({ id, onCerrar }: { id: number | null; onCerrar: () 
 
   const ficha = q.data?.parte ? q.data : null;
   const ref = ficha && form ? { id: ficha.parte.id, codigo: ficha.parte.codigo, es_prueba: form.es_prueba } : null;
-  const refrescarFicha = () => void qc.invalidateQueries({ queryKey: ['admin', 'parte', id] });
 
   return (
     <Sheet abierto={id != null} onCerrar={() => void cerrar()} completa ancho="xl"
@@ -162,7 +156,6 @@ export function EditorParte({ id, onCerrar }: { id: number | null; onCerrar: () 
             const v = await acciones.marcarPrueba(ref);
             if (v !== null) { const antes = JSON.parse(inicial.current) as ParteForm; inicial.current = JSON.stringify({ ...antes, es_prueba: v }); set({ es_prueba: v }); }
           } },
-          { texto: 'Regenerar PDF y guardar en Drive', icono: <RefreshCw {...I} />, onSelect: async () => { if (await acciones.regenerarPdf(ref)) refrescarFicha(); } },
           { texto: 'Eliminar parte', icono: <Trash2 {...I} />, peligro: true, onSelect: async () => { if (await acciones.eliminar(ref)) onCerrar(); } },
         ]} />
         <Button variante="secundario" icono={<FileText {...I} />} onClick={() => setVisor(true)}>PDF</Button>
@@ -174,13 +167,11 @@ export function EditorParte({ id, onCerrar }: { id: number | null; onCerrar: () 
           <div ref={cuerpo} className="flex flex-col gap-3.5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tono={form.es_prueba ? 'aviso' : 'exito'}>{form.es_prueba ? 'Parte de prueba' : 'Parte real'}</Badge>
-              <BadgePdf estado={ficha.parte.pdf_estado} />
               {sucio && <Badge tono="pri">Cambios sin guardar</Badge>}
             </div>
             <Formulario form={form} set={set} err={err} />
             <Documentos ficha={ficha} />
-            <VisorPdf id={visor ? ficha.parte.id : null} onCerrar={() => setVisor(false)} guardandoDrive={acciones.ocupado === 'pdf'}
-              onDrive={async () => { if (await acciones.regenerarPdf(ref!, true)) refrescarFicha(); }} />
+            <VisorPdf id={visor ? ficha.parte.id : null} onCerrar={() => setVisor(false)} />
           </div>
         )}
     </Sheet>

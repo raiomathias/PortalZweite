@@ -18,9 +18,6 @@ function mockBackend(): Plugin {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify(body === undefined ? null : body));
     };
-    if (url.includes('/__mock/apps-script')) {
-      return json(200, { ok: true, pdfUrl: 'https://drive.google.com/file/d/mock-nuevo/view', slidesUrl: 'https://docs.google.com/presentation/d/mock-nuevo/edit' });
-    }
     if (!m) return url.includes('/__mock/') ? json(200, {}) : next();
     let raw = '';
     req.on('data', (c: Buffer) => (raw += c));

@@ -6,12 +6,12 @@ import { msgError } from '../comunes';
 
 export interface RefParte { id: number; codigo: string; es_prueba: boolean }
 
-/** Acciones del Administrador de sistema sobre un parte: marcar prueba, eliminar y regenerar el PDF en Drive. */
+/** Acciones del Administrador de sistema sobre un parte: marcar prueba y eliminar. */
 export function useAccionesParte() {
   const qc = useQueryClient();
   const toast = useToast();
   const confirmar = useConfirmar();
-  const [ocupado, setOcupado] = useState<null | 'prueba' | 'eliminar' | 'pdf'>(null);
+  const [ocupado, setOcupado] = useState<null | 'prueba' | 'eliminar'>(null);
   const refrescar = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['admin'] }), qc.invalidateQueries({ queryKey: ['ranking'] }), qc.invalidateQueries({ queryKey: ['perfil'] }), qc.invalidateQueries({ queryKey: ['emergencias-dia'] }),
   ]);
@@ -32,7 +32,7 @@ export function useAccionesParte() {
   const eliminar = async (p: RefParte): Promise<boolean> => {
     const ok = await confirmar({
       titulo: `¿Eliminar ${nombre(p)}?`, accion: 'Eliminar definitivamente', destructivo: true,
-      texto: 'Se eliminará definitivamente el parte junto con sus unidades, su asistencia y su vínculo con las guardias. También se quitará de la planilla de Google Sheets. Esta acción no se puede deshacer.',
+      texto: 'Se eliminará definitivamente el parte junto con sus unidades, su asistencia y su vínculo con las guardias. Esta acción no se puede deshacer.',
     });
     if (!ok) return false;
     setOcupado('eliminar');
@@ -45,20 +45,5 @@ export function useAccionesParte() {
     } catch (e) { toast.error('No se pudo eliminar: ' + msgError(e)); return false; } finally { setOcupado(null); }
   };
 
-  /** Genera el PDF oficial con los datos guardados y lo deja en Drive (`pd_payload_pdf` → generador → `pd_actualizar_pdf`). */
-  const regenerarPdf = async (p: RefParte, sinConfirmar = false): Promise<boolean> => {
-    if (!sinConfirmar && !(await confirmar({
-      titulo: `¿Regenerar el PDF de ${nombre(p)}?`, accion: 'Regenerar PDF',
-      texto: 'Se usarán los datos guardados del parte y el archivo quedará en Drive. Si tienes cambios sin guardar en el editor, guárdalos primero.',
-    }))) return false;
-    setOcupado('pdf');
-    try {
-      await api.generarYRegistrarPdf(p.id);
-      toast.ok(`PDF de ${nombre(p)} generado y guardado en Drive.`);
-      await refrescar();
-      return true;
-    } catch (e) { toast.error('No se pudo regenerar el PDF: ' + msgError(e)); void refrescar(); return false; } finally { setOcupado(null); }
-  };
-
-  return { ocupado, marcarPrueba, eliminar, regenerarPdf };
+  return { ocupado, marcarPrueba, eliminar };
 }

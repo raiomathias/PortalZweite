@@ -49,13 +49,6 @@ export function MenuMas({ acciones, etiqueta = 'Más acciones', borde, className
   );
 }
 
-/** Estado del PDF con texto claro («PDF: sin archivo», no «PDFSin archivo»). */
-export function BadgePdf({ estado }: { estado?: string | null }) {
-  if (estado === 'ok') return <Badge tono="exito">PDF listo</Badge>;
-  if (estado === 'error') return <Badge tono="peligro">PDF con error</Badge>;
-  return <Badge>PDF: sin archivo</Badge>;
-}
-
 /** Tarjeta de sección dentro de un editor. */
 export function Seccion({ titulo, extra, children }: { titulo: string; extra?: ReactNode; children: ReactNode }) {
   return (

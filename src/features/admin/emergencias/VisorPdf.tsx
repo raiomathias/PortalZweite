@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CloudUpload, Download, ExternalLink, FileText } from 'lucide-react';
+import { Download, ExternalLink, FileText } from 'lucide-react';
 import * as api from '@/api';
 import { Aviso, Button, ErrorState, Sheet, Skeleton, TRAZO } from '@/components/ui';
 import { useEsEscritorio } from '@/lib/hooks';
@@ -10,9 +10,9 @@ interface Listo { url: string; nombre: string; titulo: string }
 
 /**
  * Visor del parte en PDF: pide `pd_payload_pdf`, genera el PDF oficial en el navegador y lo muestra con descarga.
- * `onDrive` (solo Administrador de sistema) guarda una copia en Drive.
+ * El PDF no se guarda en ningún lado: siempre refleja los datos actuales del parte.
  */
-export function VisorPdf({ id, onCerrar, onDrive, guardandoDrive }: { id: number | null; onCerrar: () => void; onDrive?: () => void; guardandoDrive?: boolean }) {
+export function VisorPdf({ id, onCerrar }: { id: number | null; onCerrar: () => void }) {
   const esc = useEsEscritorio();
   const [pdf, setPdf] = useState<Listo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,6 @@ export function VisorPdf({ id, onCerrar, onDrive, guardandoDrive }: { id: number
       pie={<>
         <Button onClick={descargar} disabled={!pdf} icono={<Download size={18} strokeWidth={TRAZO} />}>Descargar</Button>
         {esc && <Button variante="secundario" onClick={abrir} disabled={!pdf} icono={<ExternalLink size={18} strokeWidth={TRAZO} />}>Abrir en pestaña nueva</Button>}
-        {onDrive && <Button variante="secundario" onClick={onDrive} disabled={!pdf} cargando={guardandoDrive} icono={<CloudUpload size={18} strokeWidth={TRAZO} />}>{esc ? 'Guardar copia en Drive' : 'A Drive'}</Button>}
       </>}>
       {error ? <ErrorState titulo="No se pudo generar el PDF" error={error} onReintentar={() => setIntento((n) => n + 1)} />
         : !pdf ? <div aria-busy className="flex flex-col gap-3"><span className="sr-only">Generando PDF…</span><Skeleton className="h-[52vh] rounded-[14px]" /></div>

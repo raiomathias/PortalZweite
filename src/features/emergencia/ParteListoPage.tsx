@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ExternalLink, FileText, House, LogOut, RefreshCw, TriangleAlert } from 'lucide-react';
-import * as api from '@/api';
+import { Eye, FileText, House, LogOut } from 'lucide-react';
 import { useSesion } from '@/auth/sesion';
 import { Pagina } from '@/components/layout/Pagina';
-import { Aviso, Button, Card, TRAZO, useToast } from '@/components/ui';
+import { Aviso, Button, Card, TRAZO } from '@/components/ui';
+import { VisorPdf } from '@/features/admin/emergencias/VisorPdf';
 import { CascoCheck, Confeti } from '@/illustrations';
 import { fFecha } from '@/lib/fechas';
 import { plural } from '@/lib/formato';
@@ -16,24 +16,15 @@ const esResultado = (x: unknown): x is ResultadoParte => !!x && typeof (x as Res
 export default function ParteListoPage() {
   const { state } = useLocation();
   const navigate = useNavigate();
-  const toast = useToast();
   const { salir } = useSesion();
   // El estado de navegación manda; sessionStorage es el respaldo si se recarga la página.
-  const [r, setR] = useState<ResultadoParte | null>(() => (esResultado(state) ? state : leerResultado()));
-  const [reintentando, setReintentando] = useState(false);
+  const [r] = useState<ResultadoParte | null>(() => (esResultado(state) ? state : leerResultado()));
+  const [visor, setVisor] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
 
   if (!r) return <Navigate to="/" replace />;
   const res = r.resumen;
 
-  const reintentar = async () => {
-    if (reintentando) return;
-    setReintentando(true);
-    let nuevo: ResultadoParte;
-    try { nuevo = { ...r, pdfUrl: (await api.generarYRegistrarPdf(r.id)).pdfUrl, error: null }; toast.ok('PDF generado y guardado en Drive.'); }
-    catch (e) { nuevo = { ...r, pdfUrl: null, error: e instanceof Error ? e.message : String(e) }; toast.error('El PDF volvió a fallar. El parte sigue guardado.'); }
-    guardarResultado(nuevo); setR(nuevo); setReintentando(false);
-  };
   const cerrarSesion = async () => {
     setSaliendo(true);
     guardarResultado(null);
@@ -57,27 +48,14 @@ export default function ParteListoPage() {
         </motion.div>
       </div>
 
-      {r.pdfUrl ? (
-        <Card className="flex items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pri-soft text-pri-ink"><FileText size={20} strokeWidth={TRAZO} /></span>
-          <div className="min-w-0 flex-1"><b className="block">PDF del parte</b><span className="text-[12.5px] text-tinta2">Guardado en Drive · formato oficial</span></div>
-          <a href={r.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] border border-linea bg-surf px-3.5 text-[13.5px] font-semibold text-pri no-underline hover:bg-surf2">
-            <ExternalLink size={16} strokeWidth={TRAZO} />Abrir<span className="sr-only"> el PDF del parte {r.codigo} en una pestaña nueva</span>
-          </a>
-        </Card>
-      ) : (
-        <Card role="alert" className="flex flex-col gap-3 border-rojo-600/60">
-          <div className="flex items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-peligro-soft text-peligro"><TriangleAlert size={20} strokeWidth={TRAZO} /></span>
-            <div className="min-w-0 flex-1">
-              <b className="block">No se pudo generar el PDF</b>
-              <span className="text-[13.5px] text-tinta2">El parte quedó guardado. Puedes reintentar ahora o avisar a un administrador para que lo genere.</span>
-              {r.error && <span className="mt-1 block text-[12.5px] text-tinta3 [overflow-wrap:anywhere]">Detalle: {r.error}</span>}
-            </div>
-          </div>
-          <Button variante="secundario" cargando={reintentando} icono={<RefreshCw size={17} strokeWidth={TRAZO} />} onClick={() => void reintentar()}>{reintentando ? 'Generando el PDF…' : 'Reintentar'}</Button>
-        </Card>
-      )}
+      <Card className="flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pri-soft text-pri-ink"><FileText size={20} strokeWidth={TRAZO} /></span>
+        <div className="min-w-0 flex-1"><b className="block">PDF del parte</b><span className="text-[12.5px] text-tinta2">Formato oficial · se genera con los datos guardados</span></div>
+        <Button variante="secundario" className="shrink-0" icono={<Eye size={16} strokeWidth={TRAZO} />} onClick={() => setVisor(true)}>
+          Ver<span className="sr-only"> el PDF del parte {r.codigo}</span>
+        </Button>
+      </Card>
+      <VisorPdf id={visor ? r.id : null} onCerrar={() => setVisor(false)} />
 
       <Aviso icono="candado" titulo="Cierra tu sesión antes de dejar este equipo">Si la dejas abierta, otra persona podría registrar partes o guardias a tu nombre y esas acciones se te atribuirían a ti. Cerrar sesión es responsabilidad de cada voluntario, sobre todo en equipos compartidos.</Aviso>
 

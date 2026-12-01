@@ -9,7 +9,7 @@ interface Listo { blob: Blob; url: string; archivo: string; titulo: string }
 
 /**
  * PDF oficial del parte, de solo lectura: se genera en el navegador con los datos guardados (`pd_payload_pdf`),
- * igual que en la versión anterior. Aquí no se puede guardar en Drive ni regenerar.
+ * igual que en la versión anterior.
  */
 export function VisorParte({ id, onCerrar }: { id: number | null; onCerrar: () => void }) {
   const esc = useEsEscritorio();
