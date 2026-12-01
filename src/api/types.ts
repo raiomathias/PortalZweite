@@ -39,7 +39,7 @@ export interface RegistroBitacora {
 /** Datos que se envían a `registrar_bitacora` (camelCase, como hoy). */
 export interface DatosBitacora {
   ubicacionActual: string; nivelCarga: string; historialCalibracion: string; ultimaIntervencion: string; proximaIntervencion: string;
-  historialDanos: string; ultimoUso: string; ultimoLavado: string; observacionesAdicionales: string;
+  historialDanos: string; ultimoUso: string; ultimoLavado: string; observacionesAdicionales: string; fechaRegistro?: string;
 }
 /** Datos que se envían a `agregar_material` (camelCase, como hoy). */
 export interface DatosMaterial {
@@ -63,7 +63,7 @@ export interface EmergenciaPayload {
   fechaInicio: string; horaInicio: string; horaTermino: string; horaCierre: string; mandoCBPM: string; mandoCompania: string;
   maquinas: string; tipoActo: string; direccion: string; ciudad: string; propietarioRut: string; encargadoRut: string; contacto: string;
   observacionesAntecedentes: string; materialMayor: string[]; bombaInterna: string[]; observacionesMaterialMayor: string;
-  unidades: UnidadPayload[]; asistentes: string[];
+  unidades: UnidadPayload[]; asistentes: Array<{ clave: string; nombre: string; categoria: string }>;
 }
 export interface IntegranteGuardia {
   clave: string; nombre: string; pieza: string | null; cama: string | null; observacion: string | null;

@@ -1,2 +1,264 @@
-import EnConstruccion from '@/pages/EnConstruccion';
-export default function Pantalla() { return <EnConstruccion titulo="Registrar guardia" />; }
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { Eraser, ListChecks, Moon, RefreshCw, Save, Shield, Sun, Truck, UserPlus, X } from 'lucide-react';
+import * as api from '@/api';
+import { ErrorApi } from '@/api';
+import type { Guardia, GuardiaPayload, Persona } from '@/api/types';
+import { useDirectorio } from '@/auth/sesion';
+import { BarraAcciones, Pagina, Titulo } from '@/components/layout/Pagina';
+import {
+  Aviso, Avatar, Badge, Button, Card, ErrorState, FechaInput, Field, IconButton, Input, ListaSkeleton, Marca, PersonaPicker, PersonasMulti, Segmented, SelectorNumero,
+  Sheet, Skeleton, Switch, TRAZO, Textarea, useConfirmar, useToast, type GrupoPersonas,
+} from '@/components/ui';
+import { fFecha, fHora, horaActual, hoyISO } from '@/lib/fechas';
+import { CATEGORIAS, cn, plural, type Categoria } from '@/lib/formato';
+
+type Tipo = 'Diurna' | 'Nocturna';
+interface Integrante { clave: string; nombre: string; foto_url?: string | null; pieza: string; cama: string; observacion: string; deTurno: boolean }
+interface FormGuardia { jefe: Integrante | null; conductor: Integrante | null; integrantes: Integrante[]; observaciones: string; partes: number[] }
+interface Base { version: number | null; uid: string | null; creadoPor: string | null; vinculadas: number[] }
+
+const PIEZAS = ['1', '2', '3'], CAMAS = ['1', '2', '3', '4'];
+const CATS: Categoria[] = ['activos', 'honorarios', 'confederados', 'aspirantes'];
+const nuevo = (p: Persona): Integrante => ({ clave: p.clave, nombre: p.nombre, foto_url: p.foto_url ?? null, pieza: '', cama: '', observacion: '', deTurno: true });
+
+/** Guardia del servidor → formulario (como `cargarGuardiaExistente`). Si el jefe también es conductor, queda en ambos roles. */
+function desdeGuardia(g: Guardia | null): { form: FormGuardia; base: Base } {
+  const form: FormGuardia = { jefe: null, conductor: null, integrantes: [], observaciones: g?.observaciones || '', partes: (g?.emergencias ?? []).map((e) => e.parte_id) };
+  for (const i of g?.integrantes ?? []) {
+    const d: Integrante = { clave: i.clave, nombre: i.nombre, foto_url: i.foto_url ?? null, pieza: i.pieza || '', cama: i.cama || '', observacion: i.observacion || '', deTurno: i.de_turno };
+    if (i.es_jefe) form.jefe = d;
+    if (i.es_conductor) form.conductor = i.es_jefe ? { ...d } : d;
+    if (!i.es_jefe && !i.es_conductor) form.integrantes.push(d);
+  }
+  return { form, base: { version: g ? g.version : null, uid: g?.uid ?? null, creadoPor: g?.creado_por ?? null, vinculadas: form.partes.slice() } };
+}
+/** Payload de `pd_guardar_guardia`, idéntico al de la app anterior (incluye `versionBase` y el caso jefe = conductor). */
+function construirPayload(fecha: string, tipo: Tipo, f: FormGuardia, base: Base, parteIds: string[]): GuardiaPayload {
+  const jefe = f.jefe!, conductor = f.conductor!;
+  const mismaClave = jefe.clave === conductor.clave;
+  const final = [{ ...jefe, esJefe: true, esConductor: mismaClave }];
+  if (!mismaClave) final.push({ ...conductor, esJefe: false, esConductor: true });
+  f.integrantes.forEach((i) => final.push({ ...i, esJefe: false, esConductor: false }));
+  return {
+    fecha, tipo, observaciones: f.observaciones,
+    versionBase: base.version === null ? null : String(base.version),
+    integrantes: final.map((i) => ({ clave: i.clave, esJefe: i.esJefe, esConductor: i.esConductor, pieza: i.pieza, cama: i.cama, observacion: i.observacion, deTurno: i.deTurno })),
+    parteIds,
+  };
+}
+
+/** Pieza (1–3), Cama (1–4), De turno y Observación de una persona. Tocar el número marcado lo quita. */
+function CamposIntegrante({ i, onCambio }: { i: Integrante; onCambio: (p: Partial<Integrante>) => void }) {
+  const con = (base: string[], v: string) => (v && !base.includes(v) ? [...base, v] : base);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+        <SelectorNumero etiqueta="Pieza" valor={i.pieza || null} opciones={con(PIEZAS, i.pieza)} onCambio={(v) => onCambio({ pieza: v === i.pieza ? '' : v })} />
+        <SelectorNumero etiqueta="Cama" valor={i.cama || null} opciones={con(CAMAS, i.cama)} onCambio={(v) => onCambio({ cama: v === i.cama ? '' : v })} />
+        <div className="flex items-center gap-2.5"><span className="text-[13px] font-semibold text-tinta2">De turno</span><Switch etiqueta={`${i.nombre}: de turno`} activo={i.deTurno} onCambio={(deTurno) => onCambio({ deTurno })} /></div>
+      </div>
+      <Input value={i.observacion} aria-label={`Observación de ${i.nombre}`} placeholder="Observación (opcional)" autoComplete="off" onChange={(e) => onCambio({ observacion: e.target.value })} />
+    </>
+  );
+}
+
+function TarjetaRol({ id, titulo, icono, valor, personas, error, onElegir, onCambio, nota }: {
+  id: string; titulo: string; icono: ReactNode; valor: Integrante | null; personas: Persona[]; error?: string | null;
+  onElegir: (p: Persona | null) => void; onCambio: (p: Partial<Integrante>) => void; nota?: string | null;
+}) {
+  return (
+    <Card id={id} className={cn('flex flex-col gap-3', error && 'border-rojo-600')}>
+      <div className="flex items-center gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-pri-soft text-pri-ink">{icono}</span><h3 className="titulo flex-1 text-[18px]">{titulo}</h3><Badge>Obligatorio</Badge></div>
+      <PersonaPicker etiqueta={valor ? 'Persona asignada' : `Buscar al ${titulo.toLowerCase()}`} personas={personas} valor={valor} error={error} max={3} onCambio={onElegir} />
+      {valor && (nota ? <p className="text-[13px] text-tinta2">{nota}</p> : <CamposIntegrante i={valor} onCambio={onCambio} />)}
+    </Card>
+  );
+}
+
+function Formulario({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRecargar }: {
+  fecha: string; tipo: Tipo; inicial: FormGuardia; base: Base; alEnsuciar: () => void; onRecargar: () => void;
+}) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { dir, nombreDe, ...directorio } = useDirectorio();
+  const [f, setF0] = useState(inicial);
+  const [base, setBase] = useState(baseInicial);
+  const setF = (fn: (x: FormGuardia) => FormGuardia) => { setF0(fn); alEnsuciar(); };
+  const [intentado, setIntentado] = useState(false);
+  const [problema, setProblema] = useState<{ texto: string; recargar: boolean } | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const ocupado = useRef(false);
+  const [agregando, setAgregando] = useState(false);
+
+  const emergencias = useQuery({ queryKey: ['emergencias-dia', fecha], queryFn: () => api.pdEmergenciasDelDia(fecha) });
+
+  // Todo el personal se puede elegir en ambos roles (como antes); primero se sugieren oficiales o conductores.
+  const primero = (lista: Persona[]) => { const s = new Set(lista.map((p) => p.clave)); return [...lista, ...dir.todos.filter((p) => !s.has(p.clave))]; };
+  const paraJefe = useMemo(() => primero(dir.jefes), [dir]); // eslint-disable-line
+  const paraConductor = useMemo(() => primero(dir.conductores), [dir]); // eslint-disable-line
+  const disponibles = useMemo(() => { const ex = new Set([f.jefe?.clave, f.conductor?.clave]); return dir.todos.filter((p) => !ex.has(p.clave)); }, [dir, f.jefe?.clave, f.conductor?.clave]);
+  const grupos = useMemo<GrupoPersonas[]>(() => {
+    const ok = new Set(disponibles.map((p) => p.clave)), vistos = new Set<string>();
+    const gs = CATS.map((c) => ({ titulo: CATEGORIAS[c], personas: dir[c].filter((p) => ok.has(p.clave) && !vistos.has(p.clave) && !!vistos.add(p.clave)) }));
+    const otros = disponibles.filter((p) => !vistos.has(p.clave));
+    return otros.length ? [...gs, { titulo: 'Otros', personas: otros }] : gs;
+  }, [dir, disponibles]);
+
+  const elegirRol = (rol: 'jefe' | 'conductor', p: Persona | null) => setF((x) => ({ ...x, [rol]: p ? nuevo(p) : null, integrantes: p ? x.integrantes.filter((i) => i.clave !== p.clave) : x.integrantes }));
+  const cambiarRol = (rol: 'jefe' | 'conductor', p: Partial<Integrante>) => setF((x) => (x[rol] ? { ...x, [rol]: { ...x[rol]!, ...p } } : x));
+  const cambiarIntegrante = (clave: string, p: Partial<Integrante>) => setF((x) => ({ ...x, integrantes: x.integrantes.map((i) => (i.clave === clave ? { ...i, ...p } : i)) }));
+  const alternarIntegrante = (p: Persona) => setF((x) => ({ ...x, integrantes: x.integrantes.some((i) => i.clave === p.clave) ? x.integrantes.filter((i) => i.clave !== p.clave) : [...x.integrantes, nuevo(p)] }));
+  const seleccionarTodos = () => { const n = disponibles.filter((p) => !f.integrantes.some((i) => i.clave === p.clave)); setF((x) => ({ ...x, integrantes: [...x.integrantes, ...n.map(nuevo)] })); if (n.length) toast.info(`${plural(n.length, 'persona agregada', 'personas agregadas')} a la guardia.`); };
+  const alternarParte = (id: number) => setF((x) => ({ ...x, partes: x.partes.includes(id) ? x.partes.filter((y) => y !== id) : [...x.partes, id] }));
+
+  const errJefe = intentado && !f.jefe ? 'Falta el jefe de guardia.' : null;
+  const errConductor = intentado && !f.conductor ? 'Falta el conductor.' : null;
+  const mismaPersona = !!f.jefe && f.jefe.clave === f.conductor?.clave;
+
+  async function guardar() {
+    if (ocupado.current) return;
+    setIntentado(true); setProblema(null);
+    if (!f.jefe || !f.conductor) {
+      toast.error(!f.jefe ? 'Falta el jefe de guardia.' : 'Falta el conductor.');
+      document.getElementById(!f.jefe ? 'gu-jefe' : 'gu-conductor')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    // Emergencias marcadas del día; si la lista no cargó, se conservan las que ya estaban vinculadas.
+    const parteIds = emergencias.isSuccess ? emergencias.data.filter((e) => f.partes.includes(e.parte_id)).map((e) => String(e.parte_id)) : base.vinculadas.map(String);
+    ocupado.current = true; setGuardando(true);
+    try {
+      const r = await api.pdGuardarGuardia(construirPayload(fecha, tipo, f, base, parteIds));
+      setBase((b) => ({ ...b, version: r.version, uid: r.uid }));
+      toast.ok(`Guardia ${r.uid} guardada (versión ${r.version}).`);
+      void qc.invalidateQueries({ queryKey: ['guardia', fecha, tipo] });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes('CONFLICTO')) setProblema({ texto: 'Alguien más modificó esta guardia mientras la editabas. Vuelve a cargarla para ver los cambios antes de guardar.', recargar: true });
+      else if (e instanceof ErrorApi && e.code !== 'RED') setProblema({ texto: msg, recargar: false });
+      else setProblema({ texto: `No se pudo confirmar si la guardia quedó guardada. Vuelve a cargarla antes de enviarla otra vez. ${msg}`, recargar: true });
+      toast.error('La guardia no se guardó.');
+    } finally { ocupado.current = false; setGuardando(false); }
+  }
+
+  if (directorio.isPending) return <ListaSkeleton filas={4} />;
+  if (directorio.isError) return <ErrorState titulo="No pudimos cargar la lista de personas" error={directorio.error} onReintentar={() => void directorio.refetch()} />;
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }} className="flex flex-col gap-4">
+      {base.version !== null
+        ? <Aviso tono="info" titulo={`Estás editando una guardia existente (versión ${base.version})`}>{base.creadoPor ? `La creó ${base.creadoPor}. ` : ''}Al guardar se registra una nueva versión.</Aviso>
+        : <Aviso tono="info" titulo="Guardia nueva">No hay una guardia registrada para esta fecha y tipo. Se creará al guardar.</Aviso>}
+
+      <section aria-labelledby="gu-t-em" className="flex flex-col gap-2">
+        <h3 id="gu-t-em" className="eyebrow">Emergencias del día</h3>
+        {emergencias.isPending ? <Skeleton className="h-[62px] rounded-[14px]" />
+          : emergencias.isError ? (
+            <Card role="alert" className="flex items-center gap-3"><span className="min-w-0 flex-1 text-[13.5px] text-tinta2">No se pudieron cargar las emergencias de ese día.</span><Button variante="secundario" tam="sm" className="h-11" icono={<RefreshCw size={16} strokeWidth={TRAZO} />} onClick={() => void emergencias.refetch()}>Reintentar</Button></Card>
+          ) : emergencias.data.length ? (
+            <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+              {emergencias.data.map((e) => {
+                const on = f.partes.includes(e.parte_id);
+                return (
+                  <button key={e.parte_id} type="button" role="checkbox" aria-checked={on} onClick={() => alternarParte(e.parte_id)} className="flex min-h-[56px] w-full items-center gap-3 border-b border-linea px-3 py-2.5 text-left last:border-b-0 hover:bg-surf2">
+                    <Marca activa={on} />
+                    <span className="min-w-0 flex-1"><b>{e.codigo}</b> · {e.tipo_acto}<span className="block truncate text-[12.5px] text-tinta2"><span className="tabular-nums">{fHora(e.hora_inicio)}</span> · Mando: {nombreDe(e.mando)}{nombreDe(e.mando) !== e.mando && ` (${e.mando})`}</span></span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : <Card className="text-[13.5px] text-tinta2">No hay emergencias registradas ese día.</Card>}
+        {emergencias.isSuccess && emergencias.data.length > 0 && <p className="text-xs text-tinta3">Marca las emergencias que ocurrieron durante esta guardia.</p>}
+      </section>
+
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <TarjetaRol id="gu-jefe" titulo="Jefe de guardia" icono={<Shield size={19} strokeWidth={TRAZO} />} valor={f.jefe} personas={paraJefe} error={errJefe}
+          onElegir={(p) => elegirRol('jefe', p)} onCambio={(p) => cambiarRol('jefe', p)} />
+        <TarjetaRol id="gu-conductor" titulo="Conductor" icono={<Truck size={19} strokeWidth={TRAZO} />} valor={f.conductor} personas={paraConductor} error={errConductor}
+          onElegir={(p) => elegirRol('conductor', p)} onCambio={(p) => cambiarRol('conductor', p)}
+          nota={mismaPersona ? 'Es la misma persona que el jefe de guardia: se usan la pieza, cama y turno indicados en su tarjeta.' : null} />
+      </div>
+      <p className="-mt-2 text-xs text-tinta3">El jefe de guardia puede ser también el conductor.</p>
+
+      <section aria-labelledby="gu-t-int" className="flex flex-col gap-2.5">
+        <div className="flex items-center gap-2"><h3 id="gu-t-int" className="eyebrow flex-1">Resto de integrantes</h3><Badge tono="pri" className="tabular-nums" aria-live="polite">{f.integrantes.length}</Badge></div>
+        <div className="flex flex-wrap gap-2">
+          <Button tam="sm" className="h-11" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setAgregando(true)}>Agregar</Button>
+          <Button variante="secundario" tam="sm" className="h-11" icono={<ListChecks size={16} strokeWidth={TRAZO} />} onClick={seleccionarTodos} disabled={disponibles.every((p) => f.integrantes.some((i) => i.clave === p.clave))}>Seleccionar todos</Button>
+          <Button variante="fantasma" tam="sm" className="h-11" icono={<Eraser size={16} strokeWidth={TRAZO} />} onClick={() => setF((x) => ({ ...x, integrantes: [] }))} disabled={!f.integrantes.length}>Limpiar</Button>
+        </div>
+        {f.integrantes.length ? f.integrantes.map((i) => (
+          <Card key={i.clave} className="flex flex-col gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <Avatar nombre={i.nombre} clave={i.clave} foto={i.foto_url} />
+              <div className="min-w-0 flex-1"><b className="block truncate">{i.nombre}</b><span className="text-[12.5px] text-tinta2">Clave {i.clave}</span></div>
+              <IconButton etiqueta={`Quitar a ${i.nombre}`} className="-mr-1.5" onClick={() => setF((x) => ({ ...x, integrantes: x.integrantes.filter((y) => y.clave !== i.clave) }))}><X size={19} strokeWidth={TRAZO} /></IconButton>
+            </div>
+            <CamposIntegrante i={i} onCambio={(p) => cambiarIntegrante(i.clave, p)} />
+          </Card>
+        )) : <Card className="text-[13.5px] text-tinta2">Aún no agregas integrantes. Usa «Agregar» o «Seleccionar todos».</Card>}
+      </section>
+
+      <Field etiqueta="Observaciones generales de la guardia" htmlFor="gu-obs" opcional>
+        <Textarea id="gu-obs" value={f.observaciones} onChange={(e) => setF((x) => ({ ...x, observaciones: e.target.value }))} />
+      </Field>
+
+      {problema && (
+        <Aviso tono="peligro" titulo="La guardia no se guardó">
+          {problema.texto}
+          {problema.recargar && <Button variante="secundario" tam="sm" className="mt-2 flex h-11" icono={<RefreshCw size={16} strokeWidth={TRAZO} />} onClick={onRecargar}>Volver a cargar la guardia</Button>}
+        </Aviso>
+      )}
+
+      <BarraAcciones>
+        <Button cargando={guardando} icono={<Save size={18} strokeWidth={TRAZO} />} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar guardia'}</Button>
+      </BarraAcciones>
+
+      <Sheet abierto={agregando} onCerrar={() => setAgregando(false)} titulo="Agregar integrantes" descripcion={`${plural(f.integrantes.length, 'integrante', 'integrantes')} en la guardia, sin contar jefe ni conductor.`}
+        pie={<Button onClick={() => setAgregando(false)}>Listo</Button>}>
+        <PersonasMulti grupos={grupos} seleccion={f.integrantes.map((i) => i.clave)} onAlternar={alternarIntegrante} porGrupo={8} />
+      </Sheet>
+    </motion.div>
+  );
+}
+
+export default function GuardiaPage() {
+  const confirmar = useConfirmar();
+  const [fecha, setFecha] = useState(hoyISO);
+  const [tipo, setTipo] = useState<Tipo>(() => { const h = horaActual(); return h >= '08:00' && h < '20:00' ? 'Diurna' : 'Nocturna'; });
+  const [reinicioFecha, setReinicioFecha] = useState(0);
+  const sucio = useRef(false);
+
+  // Siempre se pide la versión más reciente al entrar; no se refresca sola para no pisar lo que se está editando.
+  const q = useQuery({ queryKey: ['guardia', fecha, tipo], queryFn: () => api.pdObtenerGuardia(fecha, tipo), staleTime: 0, refetchOnReconnect: false, refetchOnWindowFocus: false });
+  const clave = `${fecha}|${tipo}|${q.dataUpdatedAt}`;
+  const [cargada, setCargada] = useState<{ clave: string; form: FormGuardia; base: Base } | null>(null);
+  useEffect(() => {
+    if (q.isSuccess && !q.isFetching && cargada?.clave !== clave) { sucio.current = false; setCargada({ clave, ...desdeGuardia(q.data) }); }
+  }, [q.isSuccess, q.isFetching, q.data, clave, cargada?.clave]);
+  const lista = !q.isFetching && !q.isError && cargada?.clave === clave;
+
+  const cambiar = async (f: string, t: Tipo) => {
+    if (f === fecha && t === tipo) return;
+    if (sucio.current && !(await confirmar({ titulo: '¿Cambiar de guardia?', texto: 'Hay cambios sin guardar en esta guardia. Si cambias la fecha o el tipo se perderán.', accion: 'Cambiar sin guardar', cancelar: 'Seguir editando', destructivo: true }))) { setReinicioFecha((n) => n + 1); return; }
+    sucio.current = false; setFecha(f); setTipo(t);
+  };
+
+  return (
+    <Pagina titulo="Registrar guardia" formulario>
+      <Titulo detalle={lista ? (cargada.base.uid ?? 'Aún no registrada') : 'Cargando…'}>Guardia del <span className="tabular-nums">{fFecha(fecha)}</span></Titulo>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field etiqueta="Fecha" htmlFor="gu-fecha"><FechaInput key={reinicioFecha} id="gu-fecha" value={fecha} onChange={(iso) => { if (iso) void cambiar(iso, tipo); }} /></Field>
+        <div className="flex flex-col gap-[5px]">
+          <span className="text-[13px] font-semibold text-tinta2">Tipo de guardia</span>
+          <Segmented etiqueta="Tipo de guardia" valor={tipo} onCambio={(t) => void cambiar(fecha, t)} className="h-[46px]"
+            opciones={[{ valor: 'Diurna', texto: 'Diurna', icono: <Sun size={16} strokeWidth={TRAZO} /> }, { valor: 'Nocturna', texto: 'Nocturna', icono: <Moon size={16} strokeWidth={TRAZO} /> }]} />
+        </div>
+      </div>
+      {lista ? <Formulario key={cargada.clave} fecha={fecha} tipo={tipo} inicial={cargada.form} base={cargada.base} alEnsuciar={() => { sucio.current = true; }} onRecargar={() => void q.refetch()} />
+        : q.isError && !q.isFetching ? <ErrorState titulo="No pudimos cargar la guardia" error={q.error} onReintentar={() => void q.refetch()} />
+        : <div aria-busy className="flex flex-col gap-3"><span className="sr-only">Cargando la guardia…</span><Skeleton className="h-[64px] rounded-xl" /><Skeleton className="h-[62px] rounded-[14px]" /><ListaSkeleton filas={3} /></div>}
+    </Pagina>
+  );
+}
