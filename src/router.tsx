@@ -28,9 +28,9 @@ function Protegida() {
   return <AppShell />;
 }
 function SoloAdmin({ children }: { children: ReactNode }) {
-  const { tieneAdmin } = useSesion();
-  // La comprobación fina (menús refrescados) la hace AdminRutas al abrir el panel.
-  return tieneAdmin ? <>{children}</> : <Navigate to="/" replace />;
+  // AdminRutas refresca los menús al abrir el panel y redirige si no hay acceso. No se filtra aquí con `tieneAdmin`
+  // porque al recargar la página los menús delegados aún no han llegado y se expulsaría a quien sí tiene acceso.
+  return <>{children}</>;
 }
 
 /** Rutas con hash: #/emergencia, #/inventario/mapa, #/admin/estadisticas/llamados… */
