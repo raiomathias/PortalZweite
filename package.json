@@ -7,8 +7,8 @@
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "tsc --noEmit && vite build",
-    "build:mock": "vite build --mode mock",
-    "preview:mock": "vite preview --mode mock --port 4173 --strictPort",
+    "build:mock": "vite build --mode mock --bypass-lock",
+    "preview:mock": "vite preview --mode mock --port 4173 --strictPort --bypass-lock",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test"

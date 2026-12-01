@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileText, Lock, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileText, Lock, RotateCcw, Users } from 'lucide-react';
 import { useDirectorio } from '@/auth/sesion';
 import { Avatar, Badge, Buscador, Button, Card, Chip, EmptyState, FechaInput, Field, IconButton, Sheet, Textarea, TRAZO, useToast } from '@/components/ui';
 import { fFecha, sumarDias } from '@/lib/fechas';
@@ -44,9 +44,10 @@ function Asistentes({ lista }: { lista: AsistenteLlamado[] }) {
   );
 }
 
-function TarjetaParte({ p, onCopiar, onFicha, onPdf }: { p: ParteStats; onCopiar: (p: ParteStats) => void; onFicha: (id: number) => void; onPdf: (id: number) => void }) {
+function TarjetaParte({ p, abiertoInicial, onCopiar, onFicha, onPdf }: { p: ParteStats; abiertoInicial: boolean; onCopiar: (p: ParteStats) => void; onFicha: (id: number) => void; onPdf: (id: number) => void }) {
   const { datos } = useEstadisticas();
   const lista = useMemo(() => llAsistentes(datos, p), [datos, p]);
+  const [abierto, setAbierto] = useState(abiertoInicial);
   const csv = () => { const c = llCsv(datos, p); descargarCSV(c.nombre, c.filas); };
   return (
     <Card className="es-tarjeta flex flex-col gap-3">
@@ -58,8 +59,9 @@ function TarjetaParte({ p, onCopiar, onFicha, onPdf }: { p: ParteStats; onCopiar
         </div>
         <div className="flex gap-1.5">{p.p && <Badge tono="aviso">PRUEBA</Badge>}<Badge tono="pri" className="tabular-nums">{plural(p.na, 'asistente', 'asistentes')}</Badge></div>
       </div>
-      <Asistentes lista={lista} />
+      {abierto && <Asistentes lista={lista} />}
       <div className="no-imprimir flex flex-wrap gap-1.5">
+        <Button variante={abierto ? 'secundario' : 'primario'} tam="sm" className="h-11 lg:h-9" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)} icono={<Users size={16} strokeWidth={TRAZO} />}>{abierto ? 'Ocultar asistencia' : 'Ver asistencia'}</Button>
         {lista.length > 0 && <Button variante="secundario" tam="sm" className="h-11 lg:h-9" onClick={() => onCopiar(p)} icono={<Copy size={16} strokeWidth={TRAZO} />}>Copiar lista</Button>}
         {lista.length > 0 && <Button variante="secundario" tam="sm" className="h-11 lg:h-9" onClick={csv} icono={<Download size={16} strokeWidth={TRAZO} />}>CSV</Button>}
         <Button variante="secundario" tam="sm" className="h-11 lg:h-9" onClick={() => onFicha(p.id)} icono={<ClipboardList size={16} strokeWidth={TRAZO} />}>Ficha completa</Button>
@@ -122,7 +124,7 @@ export default function Llamados() {
           <p className="text-[12.5px] text-tinta2" role="status">
             {plural(partes.length, 'parte', 'partes')}{L.fecha ? ` el ${fFecha(L.fecha)}` : ''}{partes.length > lim ? ` · se muestran los ${fNum(lim)} más recientes; elige una fecha para acotar` : ''}.
           </p>
-          {visibles.map((p) => <TarjetaParte key={p.id} p={p} onCopiar={copiar} onFicha={setFicha} onPdf={setPdf} />)}
+          {visibles.map((p) => <TarjetaParte key={p.id + (L.fecha ? 'a' : 'c')} p={p} abiertoInicial={!!L.fecha || partes.length <= 3} onCopiar={copiar} onFicha={setFicha} onPdf={setPdf} />)}
         </>
       )}
 

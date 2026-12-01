@@ -356,7 +356,10 @@ export const nombreArchivoInforme = (desde: string, hasta: string) => 'Informe_A
 /** Genera el informe y lo devuelve como Blob. Las librerías de PDF se cargan solo al usarlas. */
 export async function generarInformePdf(partes: ParteConFecha[], nombre: (clave: string) => string, o: { desde: string; hasta: string; titulo?: string; fechaTexto?: string }): Promise<Blob> {
   const [{ jsPDF }, at] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const autoTable = ((at as any).default ?? (at as any).autoTable) as AutoTable;
+  // El paquete es CommonJS: según el empaquetador, la función llega como `default` o como `default.default`.
+  const m = at as any;
+  const autoTable = [m.default?.default, m.default, m.autoTable, m.default?.autoTable].find((x) => typeof x === 'function') as AutoTable | undefined;
+  if (!autoTable) throw new Error('No se pudo cargar el generador de tablas del PDF.');
   const R = calcular(partesInforme(partes, o.desde, o.hasta), nombre);
   const doc = crearDocumento(jsPDF, autoTable, R, { desde: o.desde, hasta: o.hasta, titulo: (o.titulo || '').trim(), fechaTexto: (o.fechaTexto || '').trim() || fechaHoyTexto() });
   return doc.output('blob');
