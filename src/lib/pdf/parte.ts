@@ -45,9 +45,14 @@ function fechaDMA(iso: unknown): string {
 }
 function txt(v: unknown): string { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
 
-export function crearDocumentoParte(JsPDF: typeof jsPDF, payload: PayloadPdf, fondos: [string, string]): jsPDF {
+/**
+ * Dibuja el parte oficial. Con `enDoc`, agrega sus dos hojas al final de ese documento (para juntar varios
+ * partes en un solo PDF); sin él, crea un documento nuevo.
+ */
+export function crearDocumentoParte(JsPDF: typeof jsPDF, payload: PayloadPdf, fondos: [string, string], enDoc?: jsPDF): jsPDF {
   const P = (payload || {}) as Record<string, any>;
-  const doc = new JsPDF({ unit: 'pt', format: [W, H], compress: true });
+  const doc = enDoc ?? new JsPDF({ unit: 'pt', format: [W, H], compress: true });
+  if (enDoc) doc.addPage([W, H]);
 
   // ───────── Hoja 1 ─────────
   doc.addImage(fondos[0], 'JPEG', 0, 0, W, H, undefined, 'FAST');
@@ -160,7 +165,7 @@ export function nombreArchivoParte(payload: PayloadPdf | null | undefined): stri
 
 let fondosCache: Promise<[string, string]> | null = null;
 /** Formulario base del parte (las dos hojas), como data URL JPEG. Se descarga una sola vez. */
-function cargarFondos(): Promise<[string, string]> {
+export function cargarFondos(): Promise<[string, string]> {
   if (!fondosCache) {
     const cargar = async (n: 1 | 2): Promise<string> => {
       const r = await fetch(`${import.meta.env.BASE_URL}parte-fondo-${n}.jpg`);

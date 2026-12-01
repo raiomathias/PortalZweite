@@ -633,4 +633,5 @@ export const SECCIONES: Array<{ id: string; titulo: string }> = [
   { id: 'resumen', titulo: 'Resumen' }, { id: 'maquinas', titulo: 'Movimientos de máquinas' }, { id: 'actos', titulo: 'Actos de servicio' },
   { id: 'top', titulo: 'Mejores asistencias (10)' }, { id: 'asistencia', titulo: 'Asistencia general' }, { id: 'canjes', titulo: 'Canjes y participantes' },
   { id: 'aspirantes', titulo: 'Aspirantes' }, { id: 'guardias', titulo: 'Guardias' }, { id: 'persona', titulo: 'Ficha por persona' }, { id: 'llamados', titulo: 'Asistencia por llamado' },
+  { id: 'pdfs', titulo: 'PDFs' },
 ];
