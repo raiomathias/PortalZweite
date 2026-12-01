@@ -1,0 +1,83 @@
+import { useMemo, useState } from 'react';
+import { X } from 'lucide-react';
+import type { Persona } from '@/api/types';
+import { cn, nombreCorto } from '@/lib/formato';
+import { Avatar, Button, Marca, TRAZO } from './basicos';
+import { Buscador } from './campos';
+
+const coincide = (p: Persona, q: string) => !q || (p.nombre + ' ' + p.clave).toLowerCase().includes(q);
+
+/** Elegir UNA persona: muestra buscador y resultados; al elegir, queda una tarjeta con avatar y «Cambiar» (el buscador se oculta). */
+export function PersonaPicker({ valor, onCambio, personas, etiqueta, error, placeholder = 'Buscar por nombre o clave', max = 5 }: {
+  valor: Persona | null; onCambio: (p: Persona | null) => void; personas: Persona[]; etiqueta: string; error?: string | null; placeholder?: string; max?: number;
+}) {
+  const [q, setQ] = useState('');
+  const res = useMemo(() => { const t = q.trim().toLowerCase(); return personas.filter((p) => coincide(p, t)).slice(0, t ? 30 : max); }, [q, personas, max]);
+  return (
+    <div className="flex min-w-0 flex-col gap-[5px]" data-error={error ? '' : undefined}>
+      <span className="text-[13px] font-semibold text-tinta2">{etiqueta}</span>
+      {valor ? (
+        <div className="flex items-center gap-2.5 rounded-[14px] border border-linea bg-surf px-2.5 py-2">
+          <Avatar nombre={valor.nombre} clave={valor.clave} foto={valor.foto_url} />
+          <div className="min-w-0 flex-1"><b className="block truncate">{valor.nombre}</b><span className="text-[12.5px] text-tinta2">Clave {valor.clave}</span></div>
+          <Button variante="fantasma" tam="sm" onClick={() => { onCambio(null); setQ(''); }}>Cambiar</Button>
+        </div>
+      ) : (
+        <>
+          <Buscador value={q} onChange={setQ} placeholder={placeholder} etiqueta={etiqueta} />
+          <div className={cn('overflow-hidden rounded-[14px] border bg-surf', error ? 'border-rojo-600' : 'border-linea', q && 'max-h-64 overflow-y-auto')}>
+            {res.map((p) => (
+              <button key={p.clave} type="button" onClick={() => onCambio(p)} className="flex w-full items-center gap-2.5 border-b border-linea px-3 py-2.5 text-left last:border-b-0 hover:bg-surf2">
+                <Avatar nombre={p.nombre} clave={p.clave} foto={p.foto_url} tam="sm" /><span className="min-w-0 flex-1 truncate">{p.nombre}</span><span className="text-[12.5px] text-tinta2">{p.clave}</span>
+              </button>
+            ))}
+            {!res.length && <p className="px-3 py-3 text-[12.5px] text-tinta2">Nadie coincide con la búsqueda.</p>}
+          </div>
+          {!q && personas.length > max && <p className="text-xs text-tinta3">Escribe para buscar entre {personas.length} personas.</p>}
+        </>
+      )}
+      {error && <p role="alert" className="text-[12.5px] font-medium text-peligro">{error}</p>}
+    </div>
+  );
+}
+
+/** Chip de persona con avatar; con `onQuitar` muestra la X. */
+export function PersonaChip({ persona, onQuitar, className }: { persona: Persona; onQuitar?: () => void; className?: string }) {
+  const cls = cn('inline-flex h-9 items-center gap-1.5 rounded-full bg-pri-soft pr-3 pl-[3px] text-[13px] font-medium whitespace-nowrap text-pri-ink', className);
+  const cuerpo = <><Avatar nombre={persona.nombre} clave={persona.clave} foto={persona.foto_url} tam="sm" />{nombreCorto(persona.nombre)}<span className="opacity-70">{persona.clave}</span></>;
+  return onQuitar
+    ? <button type="button" className={cls} onClick={onQuitar} aria-label={`Quitar a ${persona.nombre}`}>{cuerpo}<X size={15} strokeWidth={TRAZO} /></button>
+    : <span className={cls}>{cuerpo}</span>;
+}
+
+export interface GrupoPersonas { titulo: string; personas: Persona[] }
+/** Elegir VARIAS personas: buscador + lista por grupo con marcas. `seleccion` son claves. */
+export function PersonasMulti({ grupos, seleccion, onAlternar, porGrupo = 6 }: { grupos: GrupoPersonas[]; seleccion: Set<string> | string[]; onAlternar: (p: Persona) => void; porGrupo?: number }) {
+  const [q, setQ] = useState('');
+  const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
+  const sel = seleccion instanceof Set ? seleccion : new Set(seleccion);
+  const t = q.trim().toLowerCase();
+  const vis = grupos.map((g) => ({ ...g, lista: g.personas.filter((p) => coincide(p, t)) })).filter((g) => g.lista.length);
+  return (
+    <div className="flex flex-col gap-3">
+      <Buscador value={q} onChange={setQ} placeholder="Buscar por nombre o clave" etiqueta="Buscar personas" />
+      {vis.map((g) => {
+        const todo = !!t || abiertos[g.titulo]; const lista = todo ? g.lista : g.lista.slice(0, porGrupo);
+        return (
+          <div key={g.titulo}>
+            <div className="eyebrow mx-0.5 mb-1.5">{g.titulo} · {g.lista.length}</div>
+            <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+              {lista.map((p) => (
+                <button key={p.clave} type="button" role="checkbox" aria-checked={sel.has(p.clave)} onClick={() => onAlternar(p)} className="flex w-full items-center gap-2.5 border-b border-linea px-3 py-2.5 text-left last:border-b-0 hover:bg-surf2">
+                  <Avatar nombre={p.nombre} clave={p.clave} foto={p.foto_url} tam="sm" /><span className="min-w-0 flex-1 truncate">{p.nombre}</span><span className="text-[12.5px] text-tinta2">{p.clave}</span><Marca activa={sel.has(p.clave)} />
+                </button>
+              ))}
+              {!todo && g.lista.length > porGrupo && <button type="button" className="w-full px-3 py-2.5 text-left text-[13px] font-semibold text-pri hover:bg-surf2" onClick={() => setAbiertos((a) => ({ ...a, [g.titulo]: true }))}>Ver los {g.lista.length}</button>}
+            </div>
+          </div>
+        );
+      })}
+      {!vis.length && <p className="rounded-[14px] border border-linea bg-surf px-3 py-4 text-center text-tinta2">Nadie coincide con esa búsqueda. Revisa el nombre o la clave.</p>}
+    </div>
+  );
+}

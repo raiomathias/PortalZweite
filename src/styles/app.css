@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/barlow-semi-condensed/600.css";
+@import "@fontsource/barlow-semi-condensed/700.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Tokens de marca (plan §3.3). Los semánticos cambian con el tema; úsalos siempre en vez de colores fijos. */
+@theme {
+  --color-azul-950: #071a33;
+  --color-azul-900: #0b2a52;
+  --color-azul-800: #0f3a70;
+  --color-azul-700: #14508f;
+  --color-azul-600: #1a64b4;
+  --color-azul-500: #2f7dd1;
+  --color-azul-300: #93bfee;
+  --color-azul-100: #e4effc;
+  --color-azul-50: #f3f8fe;
+  --color-oro-400: #f2c318;
+  --color-rojo-600: #c81e1e;
+  --color-tinta-900: #111418;
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-titulo: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+
+  --breakpoint-lg: 64rem;
+  --ease-salida: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@theme inline {
+  --color-fondo: var(--pz-fondo);
+  --color-surf: var(--pz-surf);
+  --color-surf2: var(--pz-surf2);
+  --color-linea: var(--pz-linea);
+  --color-tinta: var(--pz-tinta);
+  --color-tinta2: var(--pz-tinta2);
+  --color-tinta3: var(--pz-tinta3);
+  --color-pri: var(--pz-pri);
+  --color-pri-soft: var(--pz-pri-soft);
+  --color-pri-ink: var(--pz-pri-ink);
+  --color-boton: var(--pz-boton);
+  --color-boton-hover: var(--pz-boton-hover);
+  --color-exito: var(--pz-exito);
+  --color-exito-soft: var(--pz-exito-soft);
+  --color-aviso: var(--pz-aviso);
+  --color-aviso-soft: var(--pz-aviso-soft);
+  --color-peligro: var(--pz-peligro);
+  --color-peligro-soft: var(--pz-peligro-soft);
+  --color-lateral: var(--pz-lateral);
+  --color-plata: var(--pz-plata);
+  --color-bronce: var(--pz-bronce);
+  --color-c1: var(--pz-c1);
+  --color-c2: var(--pz-c2);
+  --color-c3: var(--pz-c3);
+  --color-c4: var(--pz-c4);
+  --color-heat-ink: var(--pz-heat-ink);
+}
+
+:root {
+  --pz-fondo: #f3f8fe; --pz-surf: #ffffff; --pz-surf2: #eaf1fa; --pz-linea: #d3dfee;
+  --pz-tinta: #111418; --pz-tinta2: #465365; --pz-tinta3: #5e6b7c;
+  --pz-pri: #1a64b4; --pz-pri-soft: #e4effc; --pz-pri-ink: #14508f;
+  --pz-boton: #1a64b4; --pz-boton-hover: #0f3a70;
+  --pz-exito: #15803d; --pz-exito-soft: #e3f4e9; --pz-aviso: #b45309; --pz-aviso-soft: #fdf1d8;
+  --pz-peligro: #b31919; --pz-peligro-soft: #fdecec; --pz-lateral: #0b2a52;
+  --pz-plata: #c3ccd8; --pz-bronce: #c58b5a;
+  /* Gráficos: B-2 / Activos = c1, HX-2 / Canjes = c2, H-2 / Aspirantes = c3, Honorarios = c4 (validado para daltonismo). */
+  --pz-c1: #1a64b4; --pz-c2: #d9730d; --pz-c3: #0e8f82; --pz-c4: #8a4fbf; --pz-heat-ink: #ffffff;
+  --pz-sombra: 0 1px 2px rgba(11, 42, 82, 0.06), 0 6px 20px rgba(11, 42, 82, 0.08);
+  color-scheme: light;
+}
+.dark {
+  --pz-fondo: #071a33; --pz-surf: #0d2646; --pz-surf2: #143258; --pz-linea: #24446e;
+  --pz-tinta: #eef4fb; --pz-tinta2: #b7c6da; --pz-tinta3: #93a6be;
+  --pz-pri: #8dbef2; --pz-pri-soft: #173b68; --pz-pri-ink: #c4defa;
+  --pz-exito: #62d08d; --pz-exito-soft: #113828; --pz-aviso: #f4b45c; --pz-aviso-soft: #3d2c12;
+  --pz-peligro: #ff9a9a; --pz-peligro-soft: #47202a; --pz-lateral: #051226;
+  --pz-plata: #8793a3; --pz-bronce: #a8703f;
+  --pz-c1: #4c97e8; --pz-c2: #d9822f; --pz-c3: #2db5a5; --pz-c4: #a97be0; --pz-heat-ink: #071a33;
+  --pz-sombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--pz-fondo); color: var(--pz-tinta); font-family: var(--font-sans); font-size: 14px; line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--pz-pri); outline-offset: 2px; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+
+@utility sombra { box-shadow: var(--pz-sombra); }
+@utility titulo { font-family: var(--font-titulo); font-weight: 700; letter-spacing: 0.01em; }
+@utility sin-barra { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+@utility eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--pz-tinta3); }
+
+.pz-skeleton { border-radius: 8px; background: linear-gradient(90deg, var(--pz-surf2) 25%, var(--pz-linea) 50%, var(--pz-surf2) 75%); background-size: 200% 100%; animation: pz-shim 1.2s linear infinite; }
+@keyframes pz-shim { to { background-position: -200% 0; } }
+@keyframes pz-spin { to { transform: rotate(360deg); } }
+@keyframes pz-pulso { 50% { box-shadow: 0 0 0 5px rgba(200, 30, 30, 0.12); } }
+.pz-pulso { animation: pz-pulso 2.4s ease-in-out infinite; }
+@keyframes pz-crecer-x { from { transform: scaleX(0); } }
+@keyframes pz-crecer-y { from { transform: scaleY(0); } }
+.pz-crecer-x { animation: pz-crecer-x 0.6s var(--ease-salida) backwards; transform-origin: left; }
+.pz-crecer-y { animation: pz-crecer-y 0.55s var(--ease-salida) backwards; transform-origin: bottom; }
+@keyframes pz-sacudir { 20% { transform: translateX(-6px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
+.pz-sacudir { animation: pz-sacudir 0.32s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+@media print {
+  .no-imprimir { display: none !important; }
+  body { background: #fff; }
+}

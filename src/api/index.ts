@@ -1,0 +1,114 @@
+/** Una función tipada por RPC. Mismos nombres, parámetros y permisos que la app actual; sin lógica de UI. */
+import { BUCKET_FOTOS, ErrorApi, ES_MOCK, rpc, supabase } from './client';
+import type * as T from './types';
+
+export * from './types';
+export { ErrorApi, ES_MOCK, supabase } from './client';
+
+type Fecha = string | null;
+
+// ── Sesión ──
+export const login = (usuario: string, contrasena: string) => rpc<{ token: string }>('login', { p_usuario: usuario, p_contrasena: contrasena }, false);
+export const cerrarSesion = () => rpc<null>('cerrar_sesion');
+export const obtenerDatosIniciales = () => rpc<T.DatosIniciales>('obtener_datos_iniciales');
+export const cambiarContrasena = (actual: string, nueva: string) => rpc<unknown>('cambiar_contrasena', { p_actual: actual, p_nueva: nueva });
+
+// ── Inventario ──
+export const agregarMaterial = (datos: T.DatosMaterial) => rpc<T.ItemInventario>('agregar_material', { p_datos: datos });
+export const editarMaterialBasico = (uid: string, cambios: Record<string, unknown>) => rpc<T.ItemInventario>('editar_material_basico', { p_uid: uid, p_cambios: cambios });
+export const moverMaterial = (uid: string, maquinaNueva: string) => rpc<T.ItemInventario>('mover_material', { p_uid: uid, p_maquina_nueva: maquinaNueva });
+export const eliminarMaterial = (uid: string) => rpc<unknown>('eliminar_material', { p_uid: uid });
+export const setFotoMaterial = (uid: string, url: string) => rpc<unknown>('set_foto_material', { p_uid: uid, p_url: url });
+export const cambiarRequiereCarga = (uid: string, valor: boolean) => rpc<T.ItemInventario>('cambiar_requiere_carga', { p_uid: uid, p_valor: valor });
+export const registrarBitacora = (uid: string, datos: T.DatosBitacora) => rpc<{ ok?: boolean; item?: T.ItemInventario }>('registrar_bitacora', { p_uid: uid, p_datos: datos });
+export const obtenerHistorialBitacora = (uid: string) => rpc<T.RegistroBitacora[]>('obtener_historial_bitacora', { p_uid: uid });
+export const obtenerTodasLasBitacoras = (desde: Fecha, hasta: Fecha, maquina: string | null) =>
+  rpc<T.RegistroBitacora[]>('obtener_todas_las_bitacoras', { p_fecha_inicio: desde, p_fecha_fin: hasta, p_maquina: maquina });
+export const obtenerAuditoriaSistema = (desde: Fecha, hasta: Fecha, maquina: string | null) =>
+  rpc<T.AuditoriaSistema[]>('obtener_auditoria_sistema', { p_fecha_inicio: desde, p_fecha_fin: hasta, p_maquina: maquina });
+
+// ── Usuarios ──
+export const listarUsuarios = () => rpc<T.Usuario[]>('listar_usuarios');
+export interface DatosUsuario { usuario: string; nombre: string; contrasena: string | null; permisos: string; esEncargado?: boolean; esConductor?: boolean; lista?: boolean; categoria?: string }
+const pUsuario = (d: DatosUsuario, completo: boolean) => ({
+  p_usuario: d.usuario, p_nombre: d.nombre, p_contrasena: d.contrasena, p_permisos: d.permisos,
+  ...(completo ? { p_es_encargado: !!d.esEncargado, p_es_conductor: !!d.esConductor, p_lista: d.lista !== false, p_categoria: d.categoria } : {}),
+});
+/** `completo=false` replica el alta simple del panel de inventario (4 parámetros); `true`, la del panel admin. */
+export const agregarUsuario = (d: DatosUsuario, completo = true) => rpc<unknown>('agregar_usuario', pUsuario(d, completo));
+export const editarUsuario = (d: DatosUsuario) => rpc<unknown>('editar_usuario', pUsuario(d, true));
+export const eliminarUsuario = (usuario: string) => rpc<unknown>('eliminar_usuario', { p_usuario: usuario });
+
+// ── Portal: directorio, emergencias, guardias, perfil ──
+export const pdDirectorio = () => rpc<T.Directorio>('pd_directorio');
+export const pdEmergenciasDelDia = (fecha: string) => rpc<T.EmergenciaDelDia[]>('pd_emergencias_del_dia', { p_fecha: fecha });
+export const pdGuardarEmergencia = (datos: T.EmergenciaPayload) => rpc<{ id: number; codigo: string }>('pd_guardar_emergencia', { p_datos: datos });
+export const pdPayloadPdf = (id: number) => rpc<T.PayloadPdf>('pd_payload_pdf', { p_id: id });
+export const pdActualizarPdf = (id: number, estado: 'ok' | 'error', pdfUrl: string | null, slidesUrl: string | null, error: string | null) =>
+  rpc<unknown>('pd_actualizar_pdf', { p_id: id, p_estado: estado, p_slides_url: slidesUrl, p_pdf_url: pdfUrl, p_error: error });
+export const pdObtenerGuardia = (fecha: string, tipo: string) => rpc<T.Guardia | null>('pd_obtener_guardia', { p_fecha: fecha, p_tipo: tipo });
+export const pdGuardarGuardia = (datos: T.GuardiaPayload) => rpc<{ id: number; uid: string; version: number }>('pd_guardar_guardia', { p_datos: datos });
+export const pdPerfil = (desde: Fecha, hasta: Fecha, clave: string | null = null) => rpc<T.Perfil>('pd_perfil', { p_clave: clave, p_desde: desde, p_hasta: hasta });
+export const pdRankingAsistencia = (desde: Fecha, hasta: Fecha) => rpc<T.Ranking>('pd_ranking_asistencia', { p_desde: desde, p_hasta: hasta });
+export const pdSetFotoPerfil = (clave: string, url: string) => rpc<unknown>('pd_set_foto_perfil', { p_clave: clave, p_url: url });
+
+// ── Panel admin ──
+export const pdAdminMenusDe = () => rpc<T.MenusAdmin>('pd_admin_menus_de');
+export const pdAdminMenusUsuarios = () => rpc<Record<string, T.MenuAdmin[]>>('pd_admin_menus_usuarios');
+export const pdAdminSetMenus = (usuario: string, menus: T.MenuAdmin[]) => rpc<unknown>('pd_admin_set_menus', { p_usuario: usuario, p_menus: menus });
+export const pdAdminEmergencias = (f: { texto?: string | null; desde?: Fecha; hasta?: Fecha; pruebas?: 'reales' | 'todas' | 'pruebas' }) =>
+  rpc<T.ParteAdmin[]>('pd_admin_emergencias', { p_texto: f.texto || null, p_desde: f.desde || null, p_hasta: f.hasta || null, p_pruebas: f.pruebas || 'reales' });
+export const pdAdminObtenerParte = (id: number) => rpc<T.FichaParte>('pd_admin_obtener_parte', { p_id: id });
+export const pdAdminGuardarParte = (id: number, datos: { parte: Record<string, unknown>; unidades: unknown[]; asistencia: unknown[] }) =>
+  rpc<unknown>('pd_admin_guardar_parte', { p_id: id, p_datos: datos });
+export const pdAdminEliminarParte = (id: number) => rpc<unknown>('pd_admin_eliminar_parte', { p_id: id });
+export const pdAdminMarcarPrueba = (id: number, valor: boolean) => rpc<unknown>('pd_admin_marcar_prueba', { p_id: id, p_valor: valor });
+export const pdAdminGuardias = (desde: Fecha, hasta: Fecha) => rpc<T.Guardia[]>('pd_admin_guardias', { p_desde: desde, p_hasta: hasta });
+export const pdAdminAuditoria = (entidad: string | null, texto: string | null) => rpc<T.AuditoriaPd[]>('pd_admin_auditoria', { p_entidad: entidad, p_texto: texto });
+export const pdAdminStatsDatos = () => rpc<T.StatsDatos>('pd_admin_stats_datos');
+export const pdStatsVerParte = (id: number) => rpc<T.FichaParte>('pd_stats_ver_parte', { p_id: id });
+
+// ── Storage (fotos) ──
+/** Sube una foto al bucket y devuelve su URL pública. */
+export async function subirFoto(nombreArchivo: string, archivo: Blob): Promise<string> {
+  if (ES_MOCK) return URL.createObjectURL(archivo);
+  const { error } = await supabase.storage.from(BUCKET_FOTOS).upload(nombreArchivo, archivo, { upsert: true });
+  if (error) throw new ErrorApi('No se pudo subir la foto: ' + error.message);
+  return supabase.storage.from(BUCKET_FOTOS).getPublicUrl(nombreArchivo).data.publicUrl;
+}
+
+// ── Realtime ──
+/** Se suscribe al canal `cambios-inventario-global`; devuelve la función para cancelar. */
+export function escucharInventario(alCambiar: () => void): () => void {
+  if (ES_MOCK) return () => {};
+  const canal = supabase.channel('cambios-inventario-global')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'inventario_materiales' }, () => alCambiar())
+    .subscribe();
+  return () => { void supabase.removeChannel(canal); };
+}
+
+// ── Apps Script: genera el PDF oficial en Drive ──
+export async function generarPdfEnDrive(payload: T.PayloadPdf): Promise<{ pdfUrl: string; slidesUrl: string | null }> {
+  const env = import.meta.env;
+  if (!env.VITE_APPS_SCRIPT_URL || !env.VITE_APPS_SCRIPT_SECRET) throw new ErrorApi('Falta la configuración del generador de PDF.');
+  const destino = ES_MOCK ? import.meta.env.BASE_URL.replace(/\/$/, '') + env.VITE_APPS_SCRIPT_URL : env.VITE_APPS_SCRIPT_URL;
+  const resp = await fetch(destino, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secreto: env.VITE_APPS_SCRIPT_SECRET, payload }) });
+  let r: T.RespuestaAppsScript;
+  try { r = await resp.json(); } catch { throw new ErrorApi(`El generador de PDF devolvió una respuesta no válida (HTTP ${resp.status}).`); }
+  if (!resp.ok || !r || !r.ok) throw new ErrorApi((r && r.error) || `El generador de PDF respondió HTTP ${resp.status}.`);
+  if (!r.pdfUrl) throw new ErrorApi('El generador respondió sin enlace al PDF (no se guardó en Drive).');
+  return { pdfUrl: r.pdfUrl, slidesUrl: r.slidesUrl || null };
+}
+/** Flujo completo: payload → Apps Script → `pd_actualizar_pdf`. Si falla, registra el error en el parte y relanza. */
+export async function generarYRegistrarPdf(parteId: number): Promise<{ pdfUrl: string; slidesUrl: string | null }> {
+  try {
+    const payload = await pdPayloadPdf(parteId);
+    const r = await generarPdfEnDrive(payload);
+    await pdActualizarPdf(parteId, 'ok', r.pdfUrl, r.slidesUrl, null);
+    return r;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    try { await pdActualizarPdf(parteId, 'error', null, null, msg); } catch { /* el parte ya quedó guardado */ }
+    throw e;
+  }
+}

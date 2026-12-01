@@ -1,0 +1,129 @@
+import { expect, test } from '@playwright/test';
+import { ingresar, ir, vigilarConsola } from './ayuda';
+
+test.describe('Sesión y navegación', () => {
+  test('contraseña incorrecta muestra el error en línea', async ({ page }) => {
+    await page.goto('./');
+    await page.getByLabel('Clave de voluntario').fill('225');
+    await page.getByLabel('Contraseña', { exact: true }).fill('mala');
+    await page.getByRole('button', { name: 'Ingresar' }).click();
+    await expect(page.getByRole('alert')).toContainText('incorrectos');
+  });
+
+  test('ingresa, recupera la sesión al recargar y el botón Atrás no saca de la app', async ({ page }) => {
+    const errores = vigilarConsola(page);
+    await ingresar(page);
+    await ir(page, 'guardia');
+    await expect(page.getByRole('heading', { name: 'Registrar guardia' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Registrar guardia' })).toBeVisible();
+    await ir(page, 'perfil');
+    await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Registrar guardia' })).toBeVisible();
+    expect(errores).toEqual([]);
+  });
+
+  test('sin sesión, cualquier ruta lleva al ingreso', async ({ page }) => {
+    await ir(page, 'inventario/lista');
+    await expect(page.getByRole('button', { name: 'Ingresar' })).toBeVisible();
+  });
+});
+
+test('Emergencia: se llena en cualquier orden y llega a «Parte registrado»', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  // Primero la asistencia, antes de la fecha.
+  await ir(page, 'emergencia?s=asistencia');
+  await page.getByRole('checkbox', { name: /Andrés Bittner Saldivia/ }).click();
+  await page.getByRole('checkbox', { name: /Camila Rosas Bórquez/ }).click();
+  // Enviar sin el resto: no avanza y lista lo que falta.
+  await ir(page, 'emergencia?s=revisar');
+  await expect(page.getByText(/Faltan \d+ datos/)).toBeVisible();
+  await ir(page, 'emergencia?s=lugar');
+  await page.getByRole('combobox', { name: 'Tipo de acto' }).fill('10-0-1');
+  await page.getByLabel('Dirección', { exact: true }).fill('Urmeneta 480');
+  await page.getByLabel('Ciudad', { exact: true }).fill('Puerto Montt');
+  await ir(page, 'emergencia?s=cuando');
+  await page.getByRole('button', { name: 'Hoy' }).click();
+  await page.getByLabel('Hora de inicio').fill('1520');
+  await page.getByLabel('Hora de término').fill('1605');
+  await expect(page.getByLabel('Hora de término')).toHaveValue('16:05');
+  await page.getByLabel('Mando CBPM').fill('C-2');
+  await page.getByRole('button', { name: /Felipe Andrade Gallardo/ }).click();
+  // El borrador sobrevive a una recarga.
+  await page.reload();
+  await page.getByRole('button', { name: /Continuar/ }).click();
+  await ir(page, 'emergencia?s=revisar');
+  await expect(page.getByText(/Faltan \d+ datos/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Enviar parte' }).click();
+  await expect(page.getByRole('heading', { name: /Parte .+ registrado/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Cierra tu sesión/)).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test('Guardia: carga la existente y guarda', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'guardia');
+  await expect(page.getByText(/Estás editando una guardia existente/)).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Pieza' }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar guardia' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /guardada/ })).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test('Inventario: mapa, compartimento, lista con búsqueda y cargas', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'inventario');
+  await page.getByRole('button', { name: /G3/ }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('G3');
+  await page.keyboard.press('Escape');
+  await ir(page, 'inventario/lista');
+  await page.getByRole('searchbox').first().fill('halligan');
+  await expect(page.getByText(/Halligan/).first()).toBeVisible();
+  await ir(page, 'inventario/cargas');
+  await expect(page.getByText('Vencida').first()).toBeVisible();
+  // La pestaña activa queda siempre a la vista.
+  await expect(page.getByRole('link', { name: 'Niveles de carga' })).toBeInViewport();
+  expect(errores).toEqual([]);
+});
+
+test('Perfil: podio y ranking por mes y año', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'perfil');
+  await expect(page.getByText('Felipe Andrade').first()).toBeVisible();
+  await expect(page.getByText(/Empatado con/).first()).toBeVisible();
+  await expect(page.getByText(/A 0 emergencia/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Año' }).click();
+  await expect(page.getByText('Tú').first()).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test('Admin: partes paginados, KPI «De prueba» y editor', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin');
+  await expect(page.getByText('2026-232').first()).toBeVisible();
+  // «De prueba» se cuenta sobre el total aunque el filtro sea «Solo reales».
+  await expect(page.locator('div').filter({ hasText: /^De prueba1$/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Cargar 20 más · 20 de 252/ })).toBeVisible();
+  await expect(page.getByText('2026-200').first()).toHaveCount(0);
+  await ir(page, 'admin/emergencias/1253');
+  const editor = page.getByRole('dialog');
+  await expect(editor).toContainText('2026-232');
+  await expect(editor.getByLabel(/Hora de inicio/)).toHaveValue('15:43');
+  expect(errores).toEqual([]);
+});
+
+test('Estadísticas: mismos totales que la versión anterior y asistencia por llamado de solo lectura', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/resumen');
+  for (const t of ['252', '2.143', '417', '1 h 49 min']) await expect(page.getByText(t, { exact: true }).first()).toBeVisible();
+  await ir(page, 'admin/estadisticas/llamados');
+  await expect(page.getByText(/Solo lectura/i).first()).toBeVisible();
+  expect(errores).toEqual([]);
+});
