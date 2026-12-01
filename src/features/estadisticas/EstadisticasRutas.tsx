@@ -3,11 +3,12 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import * as api from '@/api';
-import { Button, Card, ErrorState, KpisSkeleton, Skeleton, Tabs, TRAZO, useToast } from '@/components/ui';
+import { Button, Card, ErrorState, KpisSkeleton, Skeleton, TRAZO, useToast } from '@/components/ui';
 import { hoyISO } from '@/lib/fechas';
 import { filtrar, prep, SECCIONES, type Ctx, type Filtros } from '@/lib/estadisticas';
 import { memoria, ProveedorEstadisticas, type OpcionesSeccion, type ValorEstadisticas } from './contexto';
 import { PanelFiltros } from './Filtros';
+import { NavEstadisticas } from './Navegacion';
 import { DialogoInforme } from './Informe';
 import Actos from './secciones/Actos';
 import Asistencia from './secciones/Asistencia';
@@ -21,7 +22,6 @@ import Resumen from './secciones/Resumen';
 import Top from './secciones/Top';
 
 const BASE = '/admin/estadisticas';
-const PESTANAS = SECCIONES.map((s) => ({ a: `${BASE}/${s.id}`, texto: s.titulo }));
 const PANTALLAS: Record<string, JSX.Element> = {
   resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, top: <Top />, asistencia: <Asistencia />,
   canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
@@ -93,7 +93,7 @@ export default function EstadisticasRutas() {
         : (
           <ProveedorEstadisticas value={valor}>
             <PanelFiltros f={f} setF={setF} datos={valor.datos} F={valor.F} hoy={hoy} onInforme={() => setInforme(true)} />
-            <Tabs sub tabs={PESTANAS} etiqueta="Secciones de estadísticas" className="no-imprimir" />
+            <NavEstadisticas />
             <Routes>
               <Route index element={<Navigate to={`${BASE}/resumen`} replace />} />
               {SECCIONES.map((s) => <Route key={s.id} path={s.id} element={PANTALLAS[s.id]} />)}

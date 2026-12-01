@@ -150,3 +150,21 @@ test('Estadísticas · PDFs: informe con hoja oficial y partes en masa', async (
   }
   expect(errores).toEqual([]);
 });
+
+test('Estadísticas: seis pestañas agrupadas sin desbordar y recuerdan la vista elegida', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/resumen');
+  const nav = page.getByRole('navigation', { name: 'Secciones de estadísticas' });
+  await expect(nav.getByRole('link')).toHaveCount(6);
+  for (const l of await nav.getByRole('link').all()) await expect(l).toBeInViewport();
+  await nav.getByRole('link', { name: 'Asistencia' }).click();
+  await page.getByRole('navigation', { name: 'Vistas de Asistencia' }).getByRole('link', { name: 'Canjes' }).click();
+  await expect(page).toHaveURL(/\/admin\/estadisticas\/canjes$/);
+  await nav.getByRole('link', { name: 'PDFs' }).click();
+  await expect(page.getByRole('heading', { name: 'Informes en PDF' })).toBeVisible();
+  await nav.getByRole('link', { name: 'Asistencia' }).click();
+  await expect(page).toHaveURL(/\/admin\/estadisticas\/canjes$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  expect(errores).toEqual([]);
+});
