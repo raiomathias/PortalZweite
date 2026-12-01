@@ -38,8 +38,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   // Sesión inválida al recargar: se limpia el token, como hoy.
   useEffect(() => {
-    if (token && q.isError) { guardarToken(null); setToken(null); qc.removeQueries({ queryKey: CLAVE_DATOS }); }
-  }, [token, q.isError, qc]);
+    // Solo en la carga inicial: si falla un refresco posterior (p. ej. un corte de red) se conservan los datos y la sesión.
+    if (token && q.isError && !q.data) { guardarToken(null); setToken(null); qc.removeQueries({ queryKey: CLAVE_DATOS }); }
+  }, [token, q.isError, q.data, qc]);
 
   const refrescarMenus = useCallback(async () => {
     try { const r = await api.pdAdminMenusDe(); const m = Array.isArray(r?.menus) ? r.menus : []; setAdminMenus(m); return m; }
