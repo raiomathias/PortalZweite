@@ -13,21 +13,33 @@ import {
 } from '@/components/ui';
 import { fFecha, fHora, horaActual, hoyISO } from '@/lib/fechas';
 import { CATEGORIAS, cn, plural, type Categoria } from '@/lib/formato';
+import { escribirIntegrante, leerIntegrante } from '@/lib/guardiaEstado';
 
 type Tipo = 'Diurna' | 'Nocturna';
-interface Integrante { clave: string; nombre: string; foto_url?: string | null; pieza: string; cama: string; observacion: string; deTurno: boolean }
+/** Integrante en el formulario. Inasistencia, motivo, atraso y comentario se guardan en «de turno» + «observación» (ver `guardiaEstado`). */
+interface Integrante {
+  clave: string; nombre: string; foto_url?: string | null; pieza: string; cama: string; deTurno: boolean;
+  inasistencia: boolean; justificada: boolean; motivo: string; atraso: boolean; minutos: string; nota: string;
+}
 interface FormGuardia { jefe: Integrante | null; conductor: Integrante | null; integrantes: Integrante[]; observaciones: string; partes: number[] }
 interface Base { version: number | null; uid: string | null; creadoPor: string | null; vinculadas: number[] }
 
 const PIEZAS = ['1', '2', '3'], CAMAS = ['1', '2', '3', '4'];
 const CATS: Categoria[] = ['activos', 'honorarios', 'confederados', 'aspirantes'];
-const nuevo = (p: Persona): Integrante => ({ clave: p.clave, nombre: p.nombre, foto_url: p.foto_url ?? null, pieza: '', cama: '', observacion: '', deTurno: true });
+const SIN_ESTADO = { inasistencia: false, justificada: false, motivo: '', atraso: false, minutos: '', nota: '' };
+const nuevo = (p: Persona): Integrante => ({ clave: p.clave, nombre: p.nombre, foto_url: p.foto_url ?? null, pieza: '', cama: '', deTurno: true, ...SIN_ESTADO });
+function desdeServidor(deTurno: boolean, observacion: string | null): Pick<Integrante, 'deTurno' | keyof typeof SIN_ESTADO> {
+  const d = leerIntegrante(deTurno, observacion);
+  const inas = d.estado === 'justificada' || d.estado === 'injustificada';
+  return { deTurno, inasistencia: inas, justificada: d.estado === 'justificada', motivo: d.motivo, atraso: d.atraso != null, minutos: d.atraso != null ? String(d.atraso) : '', nota: d.nota };
+}
+const hacia = (i: Integrante) => escribirIntegrante({ deTurno: i.deTurno, inasistencia: i.inasistencia, justificada: i.justificada, motivo: i.motivo, atraso: i.atraso && i.minutos ? Number(i.minutos) : null, nota: i.nota });
 
 /** Guardia del servidor → formulario (como `cargarGuardiaExistente`). Si el jefe también es conductor, queda en ambos roles. */
 function desdeGuardia(g: Guardia | null): { form: FormGuardia; base: Base } {
   const form: FormGuardia = { jefe: null, conductor: null, integrantes: [], observaciones: g?.observaciones || '', partes: (g?.emergencias ?? []).map((e) => e.parte_id) };
   for (const i of g?.integrantes ?? []) {
-    const d: Integrante = { clave: i.clave, nombre: i.nombre, foto_url: i.foto_url ?? null, pieza: i.pieza || '', cama: i.cama || '', observacion: i.observacion || '', deTurno: i.de_turno };
+    const d: Integrante = { clave: i.clave, nombre: i.nombre, foto_url: i.foto_url ?? null, pieza: i.pieza || '', cama: i.cama || '', ...desdeServidor(i.de_turno, i.observacion) };
     if (i.es_jefe) form.jefe = d;
     if (i.es_conductor) form.conductor = i.es_jefe ? { ...d } : d;
     if (!i.es_jefe && !i.es_conductor) form.integrantes.push(d);
@@ -44,23 +56,64 @@ function construirPayload(fecha: string, tipo: Tipo, f: FormGuardia, base: Base,
   return {
     fecha, tipo, observaciones: f.observaciones,
     versionBase: base.version === null ? null : String(base.version),
-    integrantes: final.map((i) => ({ clave: i.clave, esJefe: i.esJefe, esConductor: i.esConductor, pieza: i.pieza, cama: i.cama, observacion: i.observacion, deTurno: i.deTurno })),
+    integrantes: final.map((i) => { const g = hacia(i); return { clave: i.clave, esJefe: i.esJefe, esConductor: i.esConductor, pieza: i.pieza, cama: i.cama, observacion: g.observacion, deTurno: g.deTurno }; }),
     parteIds,
   };
 }
 
-/** Pieza (1–3), Cama (1–4), De turno y Observación de una persona. Tocar el número marcado lo quita. */
+/** Pieza, Cama, De turno, Inasistencia (justificada o no, con motivo), Atraso (minutos) y comentario de una persona. */
 function CamposIntegrante({ i, onCambio }: { i: Integrante; onCambio: (p: Partial<Integrante>) => void }) {
   const con = (base: string[], v: string) => (v && !base.includes(v) ? [...base, v] : base);
+  const id = `gi-${i.clave.replace(/[^\w-]/g, '_')}`;
+  const apoyo = !i.deTurno && !i.inasistencia;
+  const minErr = i.atraso && !(Number(i.minutos) > 0) ? 'Indica los minutos de atraso.' : null;
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
         <SelectorNumero etiqueta="Pieza" valor={i.pieza || null} opciones={con(PIEZAS, i.pieza)} onCambio={(v) => onCambio({ pieza: v === i.pieza ? '' : v })} />
         <SelectorNumero etiqueta="Cama" valor={i.cama || null} opciones={con(CAMAS, i.cama)} onCambio={(v) => onCambio({ cama: v === i.cama ? '' : v })} />
-        <div className="flex items-center gap-2.5"><span className="text-[13px] font-semibold text-tinta2">De turno</span><Switch etiqueta={`${i.nombre}: de turno`} activo={i.deTurno} onCambio={(deTurno) => onCambio({ deTurno })} /></div>
+        <div className="flex items-center gap-2.5"><span className="text-[13px] font-semibold text-tinta2">De turno</span>
+          <Switch etiqueta={`${i.nombre}: de turno`} activo={i.deTurno} disabled={i.inasistencia} onCambio={(deTurno) => onCambio({ deTurno, ...(deTurno ? {} : { atraso: false, minutos: '' }) })} /></div>
+        {apoyo && <Badge tono="pri" title="Está en la guardia sin estar de turno">Apoyo</Badge>}
       </div>
-      <Input value={i.observacion} aria-label={`Observación de ${i.nombre}`} placeholder="Observación (opcional)" autoComplete="off" onChange={(e) => onCambio({ observacion: e.target.value })} />
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <fieldset className={cn('flex min-w-0 flex-col gap-2 rounded-xl border p-2.5', i.inasistencia ? (i.justificada ? 'border-aviso/40 bg-aviso-soft' : 'border-rojo-600/40 bg-peligro-soft') : 'border-linea')}>
+          <legend className="px-1 text-[12px] font-semibold tracking-wide text-tinta3 uppercase">Inasistencia</legend>
+          <Casilla id={`${id}-inas`} marcada={i.inasistencia} onCambio={(v) => onCambio(v ? { inasistencia: true, deTurno: false, atraso: false, minutos: '' } : { inasistencia: false, justificada: false, motivo: '', deTurno: true })}>No asistió</Casilla>
+          {i.inasistencia && (
+            <>
+              <Casilla id={`${id}-just`} marcada={i.justificada} onCambio={(v) => onCambio({ justificada: v })}>Justificado</Casilla>
+              <p className={cn('text-[12.5px] font-semibold', i.justificada ? 'text-aviso' : 'text-peligro')} aria-live="polite">{i.justificada ? 'Inasistencia justificada' : 'Inasistencia injustificada'}</p>
+              <Input value={i.motivo} aria-label={`Motivo de la inasistencia de ${i.nombre}`} placeholder="Motivo (opcional)" autoComplete="off" onChange={(e) => onCambio({ motivo: e.target.value })} />
+            </>
+          )}
+        </fieldset>
+        <fieldset disabled={!i.deTurno} className={cn('flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 disabled:opacity-50', i.atraso ? 'border-aviso/40 bg-aviso-soft' : 'border-linea')}>
+          <legend className="px-1 text-[12px] font-semibold tracking-wide text-tinta3 uppercase">Atraso</legend>
+          <Casilla id={`${id}-atr`} marcada={i.atraso} onCambio={(v) => onCambio({ atraso: v, minutos: v ? i.minutos : '' })}>Llegó atrasado</Casilla>
+          {i.atraso && (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <Input type="number" inputMode="numeric" min={1} max={999} value={i.minutos} invalido={!!minErr} aria-label={`Minutos de atraso de ${i.nombre}`} placeholder="Minutos" className="w-28 tabular-nums" onChange={(e) => onCambio({ minutos: e.target.value.replace(/\D/g, '').slice(0, 3) })} />
+                <span className="text-[13px] text-tinta2">minutos</span>
+              </div>
+              {minErr && <p role="alert" className="text-[12.5px] font-medium text-peligro">{minErr}</p>}
+            </div>
+          )}
+          {!i.deTurno && <p className="text-[12px] text-tinta3">Solo para quien está de turno.</p>}
+        </fieldset>
+      </div>
+      {!i.inasistencia && <Input value={i.nota} aria-label={`Observación de ${i.nombre}`} placeholder="Observación (opcional)" autoComplete="off" onChange={(e) => onCambio({ nota: e.target.value })} />}
     </>
+  );
+}
+
+function Casilla({ id, marcada, onCambio, children }: { id: string; marcada: boolean; onCambio: (v: boolean) => void; children: ReactNode }) {
+  return (
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[14px] font-medium">
+      <input id={id} type="checkbox" checked={marcada} onChange={(e) => onCambio(e.target.checked)} className="peer sr-only" />
+      <Marca activa={marcada} className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-pri" />{children}
+    </label>
   );
 }
 
@@ -125,6 +178,8 @@ function Formulario({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRec
       document.getElementById(!f.jefe ? 'gu-jefe' : 'gu-conductor')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
+    const sinMinutos = [f.jefe, f.conductor, ...f.integrantes].find((i) => i && i.atraso && !(Number(i.minutos) > 0));
+    if (sinMinutos) { toast.error(`Indica los minutos de atraso de ${sinMinutos.nombre}.`); return; }
     // Emergencias marcadas del día; si la lista no cargó, se conservan las que ya estaban vinculadas.
     const parteIds = emergencias.isSuccess ? emergencias.data.filter((e) => f.partes.includes(e.parte_id)).map((e) => String(e.parte_id)) : base.vinculadas.map(String);
     ocupado.current = true; setGuardando(true);

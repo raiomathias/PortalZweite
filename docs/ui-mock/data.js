@@ -181,7 +181,7 @@ for (let f = '2026-05-28'; f <= HOY; f = addDays(f, 1)) {
       const deTurno = c === jefe || c === cond || r > 0.18;
       return {
         clave: c, nombre: nombre(c), pieza: String(randInt(1, 3)), cama: String(randInt(1, 4)),
-        observacion: deTurno ? (R() < 0.1 ? 'Llega 23:30' : '') : (r < 0.08 ? 'Justificado' : r < 0.13 ? 'Falla' : ''),
+        observacion: deTurno ? (R() < 0.1 ? 'Atraso ' + (5 + (gid * 7 + i * 13) % 46) + ' min' : '') : (r < 0.08 ? 'Justificado' : r < 0.13 ? 'Falla' : ''),
         de_turno: deTurno, es_jefe: c === jefe, es_conductor: c === cond
       };
     });

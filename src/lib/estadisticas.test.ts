@@ -107,6 +107,35 @@ function norm(n: Nodo): Nodo {
 }
 const cuenta = (ns: Nodo[], tipo: string): number => ns.reduce((s, n) => s + (n.tipo === tipo ? 1 : 0) + (n.hijos ? cuenta(n.hijos, tipo) : 0), 0);
 
+
+// ───────── Cambios pedidos después de la migración ─────────
+// Inasistencias (antes «justificados» y «fallas»), apoyos y atrasos (ver `guardiaEstado`). Para seguir comprobando que
+// todo lo demás es idéntico a la versión anterior, se quitan de la salida nueva antes de comparar.
+const RENOMBRES: Record<string, string> = {
+  'Inas. justif.': 'Justif.', 'Inas. injustif.': 'Fallas', 'Inasistencias justificadas': 'Justificados', 'Inasistencias injustificadas': 'Fallas',
+  'Inasistencias justif. / injustif.': 'Justificadas / fallas', 'Más inasistencias justificadas (top 10)': 'Más justificaciones (top 10)',
+  'Más inasistencias injustificadas (top 10)': 'Más fallas', 'presentes ÷ (presentes + inasistencias)': 'presentes ÷ (presentes + justificados + fallas)',
+};
+const KPIS_NUEVOS = new Set(['Apoyos', 'Atrasos']);
+const TARJETAS_NUEVAS = new Set(['Más minutos de atraso (top 10)', 'Más atrasos (top 10)', 'Más apoyos (top 10)']);
+const CAMPOS_NUEVOS = ['atr', 'atrMin'];
+const ESTADO_ANTES: Record<string, string> = { 'Inasistencia justificada': 'Justificado', 'Inasistencia injustificada': 'Falla', Apoyo: 'No de turno' };
+const ren = (x: string) => RENOMBRES[x] ?? x.replace(/^Inasistencias: (.*) justificadas · (.*) injustificadas$/, '$1 justificadas · $2 fallas');
+const sinCampos = (o: any) => { if (!o || typeof o !== 'object') return o; const r = { ...o }; CAMPOS_NUEVOS.forEach((k) => delete r[k]); return r; };
+const esNuevo = (n: Nodo) => n.tipo === 'tarjeta' && TARJETAS_NUEVAS.has(n.titulo) || (n.tipo === 'fila' && n.hijos.every(esNuevo));
+function comoAntes(n: Nodo): Nodo {
+  switch (n.tipo) {
+    case 'kpis': return { ...n, items: n.items.filter((k: any) => !KPIS_NUEVOS.has(k[0])).map((k: any) => [ren(k[0]), k[1], ren(k[2])]) };
+    case 'tarjeta': return { ...n, titulo: ren(n.titulo), hijos: n.hijos.filter((h: Nodo) => !esNuevo(h)).map(comoAntes) };
+    case 'fila': return { ...n, hijos: n.hijos.filter((h: Nodo) => !esNuevo(h)).map(comoAntes) };
+    case 'tabla': return { ...n, cols: n.cols.filter((c: any) => !CAMPOS_NUEVOS.includes(c.k)).map((c: any) => ({ ...c, t: ren(c.t) })),
+      filas: n.filas.map((f: any) => { const r = sinCampos(f); if (typeof r.est === 'string') r.est = ESTADO_ANTES[r.est] ?? r.est.replace(/^Presente · atraso \d+ min$/, 'Presente'); return r; }) };
+    default: return n;
+  }
+}
+const nuevo = (bs: E.Bloque[]) => bs.map(norm).filter((n) => !esNuevo(n)).map(comoAntes);
+const sinCamposMapa = (m: Map<string, any>) => new Map(Array.from(m.entries()).map(([k, v]) => [k, sinCampos(v)]));
+
 // ───────── Juegos de filtros ─────────
 const base = E.FILTROS_INICIALES;
 const rap = (k: string) => E.aplicarRapido(base, k, HOY);
@@ -192,9 +221,9 @@ describe.each(Object.entries(FILTROS))('filtros: %s', (_nombre, f) => {
     const FL = L.filtrar();
     for (const cat of [null, 'activos', 'honorarios', 'confederados', 'aspirantes']) {
       expect(E.personasPartes(F, cat)).toEqual(L.personasPartes(FL, cat));
-      expect(E.personasTabla(F, datos, cat)).toEqual(L.personasTabla(FL, cat));
+      expect(E.personasTabla(F, datos, cat).map(sinCampos)).toEqual(L.personasTabla(FL, cat));
     }
-    expect(E.personasGuardias(F)).toEqual(L.personasGuardias(FL));
+    expect(sinCamposMapa(E.personasGuardias(F))).toEqual(L.personasGuardias(FL));
   });
   it('totales del período', () => {
     L.ES.f = { ...f };
@@ -210,21 +239,21 @@ describe.each(Object.entries(FILTROS))('filtros: %s', (_nombre, f) => {
   it('Mejores asistencias (métricas y categorías)', () => {
     for (const met of ['partes', 'guardias', 'combinado'] as const) {
       for (const cat of ['todas', 'activos', 'honorarios', 'confederados', 'aspirantes']) {
-        expect(E.sTop(F, ctx, met, cat).map(norm)).toEqual(seccionLegacy('top', f, { topMetrica: met, topCat: cat }));
+        expect(nuevo(E.sTop(F, ctx, met, cat))).toEqual(seccionLegacy('top', f, { topMetrica: met, topCat: cat }));
       }
     }
   });
   it('Asistencia general', () => {
     for (const cat of ['todas', 'activos', 'honorarios', 'confederados', 'aspirantes']) {
-      expect(E.sAsistencia(F, ctx, cat).map(norm)).toEqual(seccionLegacy('asistencia', f, { genCat: cat }));
+      expect(nuevo(E.sAsistencia(F, ctx, cat))).toEqual(seccionLegacy('asistencia', f, { genCat: cat }));
     }
   });
-  it('Canjes y participantes', () => { expect(E.sCanjes(F, ctx).map(norm)).toEqual(seccionLegacy('canjes', f)); });
-  it('Aspirantes', () => { expect(E.sAspirantes(F, ctx).map(norm)).toEqual(seccionLegacy('aspirantes', f)); });
-  it('Guardias', () => { expect(E.sGuardias(F, ctx).map(norm)).toEqual(seccionLegacy('guardias', f)); });
+  it('Canjes y participantes', () => { expect(nuevo(E.sCanjes(F, ctx))).toEqual(seccionLegacy('canjes', f)); });
+  it('Aspirantes', () => { expect(nuevo(E.sAspirantes(F, ctx))).toEqual(seccionLegacy('aspirantes', f)); });
+  it('Guardias', () => { expect(nuevo(E.sGuardias(F, ctx))).toEqual(seccionLegacy('guardias', f)); });
   it('Ficha por persona', () => {
     for (const c of ['', '225', '226', '215', 'Asp-3', datos.personas[5][0], 'no-existe']) {
-      expect(E.sPersona(F, ctx, c).map(norm)).toEqual(seccionLegacy('persona', f, { persona: c }));
+      expect(nuevo(E.sPersona(F, ctx, c))).toEqual(seccionLegacy('persona', f, { persona: c }));
     }
   });
 });

@@ -4,6 +4,7 @@
  * «hoy» y los filtros llegan como parámetros. Cada sección devuelve una lista de bloques (KPIs, gráficos, tablas)
  * que la interfaz dibuja; `estadisticas.test.ts` compara esos bloques con los que produce la versión anterior.
  */
+import { leerIntegrante, textoIntegrante } from './guardiaEstado';
 import type { StatsDatos } from '@/api/types';
 import { fFecha } from '@/lib/fechas';
 
@@ -186,7 +187,8 @@ const indice = (bk: Cubetas, f: string): number | null => { const k = bk.keyOf(f
 
 // ───────── Agregados por persona ─────────
 export interface PersonaPartes { c: string; partes: number; pri: string | null; ult: string | null; actos: Map<string, number>; maq: Map<string, number>; dow: number[] }
-export interface PersonaGuardias { c: string; gd: number; gn: number; just: number; falla: number; apoyo: number; jefe: number; cond: number }
+/** `just` y `falla`: inasistencias justificadas e injustificadas. `atr` y `atrMin`: atrasos y sus minutos (ver `guardiaEstado`). */
+export interface PersonaGuardias { c: string; gd: number; gn: number; just: number; falla: number; apoyo: number; jefe: number; cond: number; atr: number; atrMin: number }
 export function personasPartes(F: { partes: ParteStats[] }, cat?: string | null): Map<string, PersonaPartes> {
   const m = new Map<string, PersonaPartes>();
   F.partes.forEach((p) => {
@@ -205,10 +207,11 @@ export function personasGuardias(F: { guardias: GuardiaStats[] }): Map<string, P
   F.guardias.forEach((g) => {
     g.i.forEach((r) => {
       let o = m.get(r[0]);
-      if (!o) { o = { c: r[0], gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0 }; m.set(r[0], o); }
-      if (r[1]) { if (g.t === 'Diurna') o.gd++; else o.gn++; if (r[3]) o.jefe++; if (r[4]) o.cond++; }
-      else if (r[2] === 'Justificado') o.just++;
-      else if (r[2] === 'Falla') o.falla++;
+      if (!o) { o = { c: r[0], gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0, atr: 0, atrMin: 0 }; m.set(r[0], o); }
+      const e = leerIntegrante(!!r[1], r[2]);
+      if (e.estado === 'presente') { if (g.t === 'Diurna') o.gd++; else o.gn++; if (r[3]) o.jefe++; if (r[4]) o.cond++; if (e.atraso) { o.atr++; o.atrMin += e.atraso; } }
+      else if (e.estado === 'justificada') o.just++;
+      else if (e.estado === 'injustificada') o.falla++;
       else o.apoyo++;
     });
   });
@@ -220,17 +223,17 @@ const sinPartes = (): Omit<PersonaPartes, 'c'> => ({ partes: 0, pri: null, ult: 
 
 export interface FilaPersona extends Fila {
   c: string; n: string; cat: string; partes: number; pct: number; gd: number; gn: number; g: number; just: number; falla: number; apoyo: number;
-  jefe: number; cond: number; cumpl: number | null; comb: number; pri: string | null; ult: string | null; topActo: string; a: Omit<PersonaPartes, 'c'> | PersonaPartes;
+  jefe: number; cond: number; atr: number; atrMin: number; cumpl: number | null; comb: number; pri: string | null; ult: string | null; topActo: string; a: Omit<PersonaPartes, 'c'> | PersonaPartes;
 }
 export function personasTabla(F: Filtrado, d: DatosStats, cat: string | null): FilaPersona[] {
   const pp = personasPartes(F, cat), pg = personasGuardias(F), claves = new Set(pp.keys());
   pg.forEach((_, c) => { if (!cat || catDe(d, c) === cat) claves.add(c); });
   return Array.from(claves).map((c) => {
-    const a = pp.get(c) || sinPartes(), g = pg.get(c) || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0 };
+    const a = pp.get(c) || sinPartes(), g = pg.get(c) || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0, atr: 0, atrMin: 0 };
     const asig = g.gd + g.gn + g.just + g.falla;
     return {
       c, n: nombre(d, c), cat: catDe(d, c), partes: a.partes, pct: Math.round(pct(a.partes, F.partes.length) * 10) / 10, gd: g.gd, gn: g.gn, g: g.gd + g.gn,
-      just: g.just, falla: g.falla, apoyo: g.apoyo, jefe: g.jefe, cond: g.cond, cumpl: asig ? Math.round(pct(g.gd + g.gn, asig) * 10) / 10 : null,
+      just: g.just, falla: g.falla, apoyo: g.apoyo, jefe: g.jefe, cond: g.cond, atr: g.atr, atrMin: g.atrMin, cumpl: asig ? Math.round(pct(g.gd + g.gn, asig) * 10) / 10 : null,
       comb: a.partes + g.gd + g.gn, pri: a.pri, ult: a.ult, topActo: (topN(a.actos, 1)[0] || [''])[0], a,
     };
   });
@@ -449,7 +452,7 @@ export function sAsistencia(F: Filtrado, ctx: Ctx, genCat: string): Bloque[] {
     ),
     card('Asistencias por categoría en el tiempo', columnas(bk.labels, cats.map((c) => ({ n: CATS[c], c: catColor(c), v: vec(bk, P, (p) => p.as.filter((a) => a[1] === c).length) })), { aria: 'Asistencias por categoría' }), { s: 'Asistencias ' + granTxt(bk) + ', apiladas por categoría.', w: true }),
     card('Partes con más asistentes', tabla('llenos', [{ k: 'c', t: 'Parte' }, { k: 'f', t: 'Fecha', fmt: 'fecha' }, { k: 'acto', t: 'Acto' }, { k: 'd', t: 'Dirección' }, { k: 'na', t: 'Asistentes', num: true }], llenos, { sort: 'na', lim: 10, csv: 'partes_concurridos' }), { w: true }),
-    card('Asistencia por persona', ([tabla('gen' + genCat, [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'cat', t: 'Categoría', fmt: 'cat' }, { k: 'partes', t: 'Partes', num: true }, { k: 'pct', t: '% partes', num: true }, { k: 'g', t: 'Guardias', num: true }, { k: 'just', t: 'Justif.', num: true }, { k: 'falla', t: 'Fallas', num: true }, { k: 'ult', t: 'Última asistencia', fmt: 'fecha' }], gcat, { sort: 'partes', lim: 20, csv: 'asistencia_personas' })] as Bloque[])
+    card('Asistencia por persona', ([tabla('gen' + genCat, [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'cat', t: 'Categoría', fmt: 'cat' }, { k: 'partes', t: 'Partes', num: true }, { k: 'pct', t: '% partes', num: true }, { k: 'g', t: 'Guardias', num: true }, { k: 'just', t: 'Inas. justif.', num: true }, { k: 'falla', t: 'Inas. injustif.', num: true }, { k: 'atrMin', t: 'Min. de atraso', num: true }, { k: 'ult', t: 'Última asistencia', fmt: 'fecha' }], gcat, { sort: 'partes', lim: 20, csv: 'asistencia_personas' })] as Bloque[])
       .concat(sinAs.length ? [{ tipo: 'detalle', resumen: 'Ver personas de la lista sin ninguna asistencia (' + sinAs.length + ')', texto: sinAs.map((c) => nombre(d, c) + ' (' + c + ')').join(' · ') }] : []), { w: true, id: 'genCat' }),
   ];
 }
@@ -463,9 +466,9 @@ export function sGrupo(cat: string, titulo: string, singular: string) {
     const asGr = sum(P, (p) => p.as.filter((a) => a[1] === cat).length);
     const enCat = Object.keys(d.P).filter((c) => d.P[c].cat === cat);
     const filas = Array.from(new Set(enCat.concat(Array.from(pp.keys())))).map((c) => {
-      const a = pp.get(c) || sinPartes(), g = pg.get(c) || { gd: 0, gn: 0, just: 0, falla: 0 };
+      const a = pp.get(c) || sinPartes(), g = pg.get(c) || { gd: 0, gn: 0, just: 0, falla: 0, atr: 0, atrMin: 0 };
       return {
-        n: nombre(d, c), c, partes: a.partes, pct: Math.round(pct(a.partes, P.length) * 10) / 10, g: g.gd + g.gn, just: g.just, falla: g.falla, pri: a.pri, ult: a.ult,
+        n: nombre(d, c), c, partes: a.partes, pct: Math.round(pct(a.partes, P.length) * 10) / 10, g: g.gd + g.gn, just: g.just, falla: g.falla, atrMin: g.atrMin, pri: a.pri, ult: a.ult,
         acto: (topN(a.actos, 1)[0] || [''])[0], dias: a.ult ? Math.round((ms(ctx.hoy) - ms(a.ult)) / 864e5) : null,
       };
     });
@@ -481,7 +484,7 @@ export function sGrupo(cat: string, titulo: string, singular: string) {
         kn('Asistencias (persona-parte)', asGr, nf(pct(asGr, totAs)) + '% de todas las asistencias'),
         kn('Partes con al menos 1', conGr.length, nf(pct(conGr.length, P.length)) + '% de los partes'),
         kn('Promedio por parte (donde asisten)', promPar, 'personas de la categoría'),
-        kn('Guardias cumplidas', sum(filas, (r) => r.g), nf(sum(filas, (r) => r.just)) + ' justificadas · ' + nf(sum(filas, (r) => r.falla)) + ' fallas'),
+        kn('Guardias cumplidas', sum(filas, (r) => r.g), 'Inasistencias: ' + nf(sum(filas, (r) => r.just)) + ' justificadas · ' + nf(sum(filas, (r) => r.falla)) + ' injustificadas'),
       ] },
       card(titulo + ' en el tiempo', columnas(bk.labels, serTot, { aria: 'Asistencias de ' + titulo }), { s: 'Asistencias ' + granTxt(bk) + '.', w: true }),
       grid(
@@ -493,7 +496,7 @@ export function sGrupo(cat: string, titulo: string, singular: string) {
         card('Día de la semana', columnas(DIAS, [{ n: 'Asistencias', c: catColor(cat), v: dowv }], { h: 200, aria: 'Asistencias por día' })),
         card('Máquinas en las que participan', barrasH(MAQS.map((q) => ({ label: q, v: maq.get(q) || 0, c: maqColor(q) }))), { s: 'Asistencias en partes donde salió cada máquina.' }),
       ),
-      card('Detalle por persona', tabla('grp' + cat, [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'partes', t: 'Partes', num: true }, { k: 'pct', t: '% partes', num: true }, { k: 'g', t: 'Guardias', num: true }, { k: 'just', t: 'Justif.', num: true }, { k: 'falla', t: 'Fallas', num: true }, { k: 'pri', t: 'Primera', fmt: 'fecha' }, { k: 'ult', t: 'Última', fmt: 'fecha' }, { k: 'dias', t: 'Días desde la última', num: true }, { k: 'acto', t: 'Acto más frecuente' }], filas, { sort: 'partes', lim: 20, csv: 'detalle_' + cat }), { w: true }),
+      card('Detalle por persona', tabla('grp' + cat, [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'partes', t: 'Partes', num: true }, { k: 'pct', t: '% partes', num: true }, { k: 'g', t: 'Guardias', num: true }, { k: 'just', t: 'Inas. justif.', num: true }, { k: 'falla', t: 'Inas. injustif.', num: true }, { k: 'atrMin', t: 'Min. de atraso', num: true }, { k: 'pri', t: 'Primera', fmt: 'fecha' }, { k: 'ult', t: 'Última', fmt: 'fecha' }, { k: 'dias', t: 'Días desde la última', num: true }, { k: 'acto', t: 'Acto más frecuente' }], filas, { sort: 'partes', lim: 20, csv: 'detalle_' + cat }), { w: true }),
     ];
   };
 }
@@ -504,8 +507,8 @@ export function sGuardias(F: Filtrado, ctx: Ctx): Bloque[] {
   const G = F.guardias; if (!G.length) return [vacio('No hay guardias en este período')];
   const d = ctx.datos, bk = cubetas({ partes: [], guardias: G }, ctx.f.gran), pers = personasGuardias(F);
   const ND = G.filter((g) => g.t === 'Nocturna'), DD = G.filter((g) => g.t === 'Diurna');
-  let pres = 0, jus = 0, fal = 0, apo = 0;
-  G.forEach((g) => { g.i.forEach((r) => { if (r[1]) pres++; else if (r[2] === 'Justificado') jus++; else if (r[2] === 'Falla') fal++; else apo++; }); });
+  let pres = 0, jus = 0, fal = 0, apo = 0, atr = 0, atrMin = 0;
+  G.forEach((g) => { g.i.forEach((r) => { const e = leerIntegrante(!!r[1], r[2]); if (e.estado === 'presente') { pres++; if (e.atraso) { atr++; atrMin += e.atraso; } } else if (e.estado === 'justificada') jus++; else if (e.estado === 'injustificada') fal++; else apo++; }); });
   const asig = pres + jus + fal, presG = (g: GuardiaStats) => g.i.filter((r) => r[1]).length;
   const fechas = G.map((g) => g.f).sort(), ini = ctx.f.desde || fechas[0], fin = ctx.f.hasta || fechas[fechas.length - 1], tengo = new Set(ND.map((g) => g.f)), faltan: string[] = [];
   let c = ini, k = 0;
@@ -513,16 +516,20 @@ export function sGuardias(F: Filtrado, ctx: Ctx): Bloque[] {
   const diasRango = Math.round((ms(fin) - ms(ini)) / 864e5) + 1;
   const avgV = (items: GuardiaStats[]) => { const t = bk.keys.map(() => [0, 0]); items.forEach((g) => { const i = indice(bk, g.f); if (i != null) { t[i][0] += presG(g); t[i][1]++; } }); return t.map((x) => (x[1] ? Math.round(x[0] / x[1] * 10) / 10 : null)); };
   const dN = [0, 0, 0, 0, 0, 0, 0], dD = [0, 0, 0, 0, 0, 0, 0]; ND.forEach((g) => { dN[g.dow]++; }); DD.forEach((g) => { dD[g.dow]++; });
-  const rows = Array.from(pers.values()).map((r) => { const asg = r.gd + r.gn + r.just + r.falla; return { n: nombre(d, r.c), c: r.c, cat: catDe(d, r.c), gd: r.gd, gn: r.gn, g: r.gd + r.gn, just: r.just, falla: r.falla, apoyo: r.apoyo, jefe: r.jefe, cond: r.cond, cumpl: asg ? Math.round(pct(r.gd + r.gn, asg) * 10) / 10 : null }; });
-  type KeyG = 'g' | 'just' | 'falla' | 'jefe' | 'cond';
-  const rk = (key: KeyG) => barrasH(rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key] || a.n.localeCompare(b.n, 'es')).slice(0, 10).map((r) => ({ label: r.n + ' (' + r.c + ')', v: r[key], c: 'c1' })));
+  const rows = Array.from(pers.values()).map((r) => { const asg = r.gd + r.gn + r.just + r.falla; return { n: nombre(d, r.c), c: r.c, cat: catDe(d, r.c), gd: r.gd, gn: r.gn, g: r.gd + r.gn, just: r.just, falla: r.falla, apoyo: r.apoyo, jefe: r.jefe, cond: r.cond, atr: r.atr, atrMin: r.atrMin, cumpl: asg ? Math.round(pct(r.gd + r.gn, asg) * 10) / 10 : null }; });
+  type KeyG = 'g' | 'just' | 'falla' | 'jefe' | 'cond' | 'apoyo' | 'atr' | 'atrMin';
+  const rk = (key: KeyG, txt?: (r: (typeof rows)[number]) => string) => barrasH(rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key] || a.n.localeCompare(b.n, 'es')).slice(0, 10)
+    .map((r) => ({ label: r.n + ' (' + r.c + ')', v: r[key], c: 'c1', ...(txt ? { txt: txt(r) } : {}) })));
+  const vacioRk = (t: string): Bloque => ({ tipo: 'texto', texto: t });
   return [
     { tipo: 'kpis', items: [
       kn('Guardias registradas', G.length, nf(ND.length) + ' nocturnas · ' + nf(DD.length) + ' diurnas'),
       kn('Presencias (de turno)', pres, nf(G.length ? pres / G.length : 0) + ' por guardia'),
-      kn('Justificados', jus, nf(pct(jus, asig)) + '% de las asignaciones'),
-      kn('Fallas', fal, nf(pct(fal, asig)) + '% de las asignaciones'),
-      kp('Cumplimiento', nf(pct(pres, asig)) + '%', 'presentes ÷ (presentes + justificados + fallas)'),
+      kn('Inasistencias justificadas', jus, nf(pct(jus, asig)) + '% de las asignaciones'),
+      kn('Inasistencias injustificadas', fal, nf(pct(fal, asig)) + '% de las asignaciones'),
+      kp('Cumplimiento', nf(pct(pres, asig)) + '%', 'presentes ÷ (presentes + inasistencias)'),
+      kn('Apoyos', apo, 'en la guardia sin estar de turno'),
+      kn('Atrasos', atr, nf(atrMin) + ' min en total' + (atr ? ' · ' + nf(atrMin / atr) + ' min promedio' : '')),
       kp('Noches con guardia registrada', nf(ND.length) + ' de ' + nf(diasRango), nf(pct(ND.length, diasRango)) + '% del período'),
       kn('Personas distintas', pers.size, nf(apo) + ' participaciones de apoyo (no de turno)'),
     ] },
@@ -533,16 +540,21 @@ export function sGuardias(F: Filtrado, ctx: Ctx): Bloque[] {
     ),
     grid(
       card('Más guardias cumplidas (top 10)', rk('g')),
-      card('Más justificaciones (top 10)', rk('just')),
+      card('Más inasistencias justificadas (top 10)', rk('just')),
     ),
     grid(
-      card('Más fallas', rk('falla')),
+      card('Más inasistencias injustificadas (top 10)', rk('falla')),
       card('Jefes de guardia y conductores', [{ tipo: 'h4', texto: 'Jefe de guardia' }, rk('jefe'), { tipo: 'h4', texto: 'Conductor' }, rk('cond')]),
     ),
+    grid(
+      card('Más minutos de atraso (top 10)', atr ? rk('atrMin', (r) => nf(r.atrMin) + ' min · ' + nf(r.atr) + (r.atr === 1 ? ' atraso' : ' atrasos')) : vacioRk('Sin atrasos registrados en el período.'), { s: 'Suma de minutos de atraso por persona.' }),
+      card('Más atrasos (top 10)', atr ? rk('atr', (r) => nf(r.atr) + ' · ' + nf(r.atrMin) + ' min') : vacioRk('Sin atrasos registrados en el período.'), { s: 'Cantidad de guardias en que llegó atrasado.' }),
+    ),
+    card('Más apoyos (top 10)', apo ? rk('apoyo') : vacioRk('Sin apoyos en el período.'), { s: 'Veces en la guardia sin estar de turno.' }),
     card('Noches sin guardia registrada', ([{ tipo: 'texto', texto: nf(faltan.length) + ' noche(s) del período no tienen guardia nocturna registrada.' }] as Bloque[])
       .concat(faltan.length ? [{ tipo: 'detalle', resumen: 'Ver fechas', texto: faltan.slice(0, 200).map(fecha).join(' · ') + (faltan.length > 200 ? '…' : '') }] : []),
     { s: 'Considera desde ' + fecha(ini) + ' hasta ' + fecha(fin) + '. Útil para detectar guardias que faltan por cargar.', w: true }),
-    card('Detalle por persona', tabla('guardias', [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'cat', t: 'Categoría', fmt: 'cat' }, { k: 'gn', t: 'Nocturnas', num: true }, { k: 'gd', t: 'Diurnas', num: true }, { k: 'g', t: 'Total', num: true }, { k: 'just', t: 'Justif.', num: true }, { k: 'falla', t: 'Fallas', num: true }, { k: 'apoyo', t: 'Apoyo', num: true }, { k: 'jefe', t: 'Jefe', num: true }, { k: 'cond', t: 'Conductor', num: true }, { k: 'cumpl', t: 'Cumplimiento %', num: true, fmt: 'pct' }], rows, { sort: 'g', lim: 20, csv: 'guardias_personas' }), { w: true }),
+    card('Detalle por persona', tabla('guardias', [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'cat', t: 'Categoría', fmt: 'cat' }, { k: 'gn', t: 'Nocturnas', num: true }, { k: 'gd', t: 'Diurnas', num: true }, { k: 'g', t: 'Total', num: true }, { k: 'just', t: 'Inas. justif.', num: true }, { k: 'falla', t: 'Inas. injustif.', num: true }, { k: 'apoyo', t: 'Apoyo', num: true }, { k: 'atr', t: 'Atrasos', num: true }, { k: 'atrMin', t: 'Min. de atraso', num: true }, { k: 'jefe', t: 'Jefe', num: true }, { k: 'cond', t: 'Conductor', num: true }, { k: 'cumpl', t: 'Cumplimiento %', num: true, fmt: 'pct' }], rows, { sort: 'g', lim: 20, csv: 'guardias_personas' }), { w: true }),
   ];
 }
 
@@ -553,18 +565,19 @@ export function opcionesPersona(d: DatosStats): Array<[string, string]> {
 export function sPersona(F: Filtrado, ctx: Ctx, c: string): Bloque[] {
   if (!c) return [{ tipo: 'vacio', titulo: 'Elige una persona para ver su ficha', texto: 'Muestra sus asistencias a emergencias y guardias dentro de los filtros activos.' }];
   const d = ctx.datos, ps = F.partes.filter((p) => p.as.some((a) => a[0] === c)), gs = F.guardias.filter((g) => g.i.some((r) => r[0] === c));
-  const bk = cubetas({ partes: ps, guardias: gs }, ctx.f.gran), pg = personasGuardias({ guardias: gs }).get(c) || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0 };
+  const bk = cubetas({ partes: ps, guardias: gs }, ctx.f.gran), pg = personasGuardias({ guardias: gs }).get(c) || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0, atr: 0, atrMin: 0 };
   const actos = new Map<string, number>(), maq = new Map<string, number>(), dow = [0, 0, 0, 0, 0, 0, 0]; ps.forEach((p) => { inc(actos, p.acto); p.mq.forEach((q) => { inc(maq, q); }); if (p.dow != null) dow[p.dow]++; });
   const info: Partial<PersonaInfo> = d.P[c] || {};
   const fs = ps.map((p) => p.f).sort(), asg = pg.gd + pg.gn + pg.just + pg.falla;
   const filas = ps.slice().sort((a, b) => (a.f < b.f ? 1 : -1)).map((p) => ({ c: p.c, f: p.f, acto: p.acto, d: p.d || '', cat: (p.as.filter((a) => a[0] === c)[0] || [])[1] }));
-  const gl = gs.slice().sort((a, b) => (a.f < b.f ? 1 : -1)).map((g) => { const r = g.i.filter((x) => x[0] === c)[0]; return { f: g.f, t: g.t, est: r[1] ? 'Presente' : (r[2] || 'No de turno') }; });
+  const gl = gs.slice().sort((a, b) => (a.f < b.f ? 1 : -1)).map((g) => { const r = g.i.filter((x) => x[0] === c)[0]; return { f: g.f, t: g.t, est: textoIntegrante(leerIntegrante(!!r[1], r[2])) }; });
   return [
     { tipo: 'kpis', items: [
       kp('Persona', info.n || c, (CATS[info.cat || ''] || info.cat || '') + ' · ' + (info.perm || '')),
       kn('Partes asistidos', ps.length, nf(pct(ps.length, F.partes.length)) + '% de los partes del filtro'),
       kn('Guardias cumplidas', pg.gd + pg.gn, nf(pg.gn) + ' noct. · ' + nf(pg.gd) + ' diurnas'),
-      kp('Justificadas / fallas', nf(pg.just) + ' / ' + nf(pg.falla), asg ? nf(pct(pg.gd + pg.gn, asg)) + '% de cumplimiento' : ''),
+      kp('Inasistencias justif. / injustif.', nf(pg.just) + ' / ' + nf(pg.falla), asg ? nf(pct(pg.gd + pg.gn, asg)) + '% de cumplimiento' : ''),
+      kp('Atrasos', nf(pg.atr), nf(pg.atrMin) + ' min en total'),
       kp('Primera / última asistencia', fs.length ? fecha(fs[0]) + ' → ' + fecha(fs[fs.length - 1]) : '—'),
     ] },
     card('Partes asistidos en el tiempo', columnas(bk.labels, [{ n: 'Partes', c: 'c1', v: vec(bk, ps) }], { aria: 'Partes por período', h: 200 }), { w: true }),

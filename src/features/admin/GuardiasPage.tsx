@@ -1,3 +1,4 @@
+import { ETIQUETA_ESTADO, leerIntegrante } from '@/lib/guardiaEstado';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -36,10 +37,10 @@ function Detalle({ g }: { g: Guardia }) {
                   {i.es_jefe && <Badge tono="pri">Jefe de guardia</Badge>}
                   {i.es_conductor && <Badge tono="pri">Conductor</Badge>}
                   {!i.es_jefe && !i.es_conductor && <Badge>Voluntario</Badge>}
-                  <Badge tono={i.de_turno ? 'exito' : 'neutro'}>{i.de_turno ? 'De turno' : 'Fuera de turno'}</Badge>
+                  <EstadoBadges deTurno={i.de_turno} observacion={i.observacion} />
                 </div>
                 <div className="mt-0.5 text-[12.5px] text-tinta2">Pieza {i.pieza || '—'} · Cama {i.cama || '—'}</div>
-                {i.observacion && <div className="mt-0.5 text-[13px] [overflow-wrap:anywhere]">Observación: {i.observacion}</div>}
+                <DetalleObs deTurno={i.de_turno} observacion={i.observacion} />
               </div>
             </div>
           ))}
@@ -118,4 +119,20 @@ export default function GuardiasPage() {
       </Sheet>
     </>
   );
+}
+
+/** Estado del integrante (presente, apoyo, inasistencia) y atraso, leídos de «de turno» + «observación». */
+function EstadoBadges({ deTurno, observacion }: { deTurno: boolean; observacion: string | null }) {
+  const e = leerIntegrante(deTurno, observacion);
+  return (
+    <>
+      <Badge tono={e.estado === 'presente' ? 'exito' : e.estado === 'apoyo' ? 'pri' : e.estado === 'justificada' ? 'aviso' : 'peligro'}>{ETIQUETA_ESTADO[e.estado]}</Badge>
+      {e.atraso != null && <Badge tono="aviso">Atraso {e.atraso} min</Badge>}
+    </>
+  );
+}
+function DetalleObs({ deTurno, observacion }: { deTurno: boolean; observacion: string | null }) {
+  const e = leerIntegrante(deTurno, observacion);
+  const t = e.motivo ? 'Motivo: ' + e.motivo : e.nota ? 'Observación: ' + e.nota : '';
+  return t ? <div className="mt-0.5 text-[13px] [overflow-wrap:anywhere]">{t}</div> : null;
 }
