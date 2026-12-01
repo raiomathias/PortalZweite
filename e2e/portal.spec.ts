@@ -168,3 +168,35 @@ test('Estadísticas: seis pestañas agrupadas sin desbordar y recuerdan la vista
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   expect(errores).toEqual([]);
 });
+
+test('Guardia: inasistencia justificada con motivo y atraso en minutos; se ven en Estadísticas', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'guardia');
+  await expect(page.getByText(/Estás editando una guardia existente/)).toBeVisible();
+  // Se marca tocando el texto de cada casilla, como lo haría una persona.
+  const noAsistio = page.locator('label', { hasText: 'No asistió' });
+  const llego = page.locator('label', { hasText: 'Llegó atrasado' });
+  // Primer integrante del resto: inasistencia justificada con motivo. Segundo: atraso de 25 minutos.
+  const n = await noAsistio.count();
+  await noAsistio.nth(n - 2).click();
+  await page.locator('label', { hasText: /^Justificado$/ }).first().click();
+  await expect(page.getByText('Inasistencia justificada', { exact: true }).first()).toBeVisible();
+  await page.getByLabel(/Motivo de la inasistencia/).first().fill('Trabajo');
+  await llego.nth(n - 1).click();
+  const pedido = page.waitForRequest((r) => r.url().includes('/rpc/pd_guardar_guardia'));
+  await page.getByRole('button', { name: 'Guardar guardia' }).click();
+  await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: /minutos de atraso/ }).first()).toBeVisible();
+  await page.getByLabel(/Minutos de atraso/).first().fill('25');
+  await page.getByRole('button', { name: 'Guardar guardia' }).click();
+  const datos = JSON.parse((await pedido).postData() || '{}').p_datos;
+  const obs = datos.integrantes.map((i: { observacion: string; deTurno: boolean }) => [i.deTurno, i.observacion]);
+  expect(obs).toContainEqual([false, 'Justificado – Trabajo']);
+  expect(obs).toContainEqual([true, 'Atraso 25 min']);
+  // Estadísticas: atrasos y nuevas etiquetas.
+  await ir(page, 'admin/estadisticas/guardias');
+  await expect(page.getByText('Inasistencias injustificadas').first()).toBeVisible();
+  await expect(page.getByText('Más minutos de atraso (top 10)')).toBeVisible();
+  await expect(page.getByText(/ min · \d+ atraso/).first()).toBeVisible();
+  expect(errores).toEqual([]);
+});

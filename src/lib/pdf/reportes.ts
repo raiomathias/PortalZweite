@@ -6,6 +6,7 @@
 import type { ItemInventario, ParteAdmin } from '@/api/types';
 import { CAT_ORD, CATS, nombre, personasGuardias, personasPartes, type DatosStats, type Filtrado, type ParteStats } from '@/lib/estadisticas';
 import { diasHasta, estadoCarga, nivelDe } from '@/lib/inventario';
+import { leerIntegrante } from '@/lib/guardiaEstado';
 import { ACTOS_NOMBRE, periodoTexto, palabras } from './informe';
 import { CW, crearHoja, fechaCorta, fechaLarga, pct1, type Libs } from './hoja';
 
@@ -51,11 +52,10 @@ export function pdfFichaVoluntario(libs: Libs, d: DatosStats, F: Filtrado, clave
   }
 
   h.titulo('2.  GUARDIAS:');
-  const g = pg || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0 };
+  const g = pg || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0, atr: 0, atrMin: 0 };
   const asig = g.gd + g.gn + g.just + g.falla;
-  h.tabla({ head: ['Diurnas', 'Nocturnas', 'Total', 'Como jefe', 'Como conductor', 'Justificadas', 'Fallas', 'Cumplimiento'], borde: 'negro',
-    body: [[g.gd, g.gn, g.gd + g.gn, g.jefe, g.cond, g.just, g.falla, asig ? pct1(g.gd + g.gn, asig) : '—']], columnStyles: Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i, { halign: 'center' }])) });
-
+  h.tabla({ head: ['Diurnas', 'Nocturnas', 'Total', 'Jefe', 'Conductor', 'Apoyos', 'Inas. justif.', 'Inas. injustif.', 'Atrasos', 'Min. atraso', 'Cumplim.'], borde: 'negro', tam: 7.5,
+    body: [[g.gd, g.gn, g.gd + g.gn, g.jefe, g.cond, g.apoyo, g.just, g.falla, g.atr, g.atrMin, asig ? pct1(g.gd + g.gn, asig) : '—']], columnStyles: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [i, { halign: 'center' }])) });
   if (asis) {
     h.titulo('3.  DETALLE DE ACTOS ASISTIDOS:');
     const ps = F.partes.filter((p) => p.as.some((a) => a[0] === clave)).sort(porFecha);
@@ -72,21 +72,21 @@ export function pdfNominaAsistencia(libs: Libs, d: DatosStats, F: Filtrado, o: O
   const total = F.partes.length;
   const pp = personasPartes(F), pg = personasGuardias(F);
   const claves = new Set<string>([...pp.keys(), ...pg.keys(), ...Object.keys(d.P).filter((c) => d.P[c].lista)]);
-  h.parrafo('En la siguiente nómina se presenta la asistencia a actos de servicio y guardias de todo el personal ' + rango(o) +
+  h.parrafo('En la siguiente nómina se presenta la asistencia a actos de servicio y guardias, las inasistencias y los minutos de atraso de todo el personal ' + rango(o) +
     ', ordenada por categoría y por número de asistencias. Se incluye al personal sin participación en el período. Total de actos de servicio del período: ' + total + '.', { primera: 28, despues: 14 });
   let sec = 0;
   const catDe = (c: string) => cat(d, c) || 'activos';
   const cats = [...CAT_ORD, ...Array.from(new Set(Array.from(claves).map(catDe))).filter((c) => !CAT_ORD.includes(c)).sort()];
   cats.forEach((ct) => {
     const filas = Array.from(claves).filter((c) => catDe(c) === ct)
-      .map((c) => { const a = pp.get(c), g = pg.get(c); return { c, n: nombre(d, c), p: a ? a.partes : 0, g: g ? g.gd + g.gn : 0, f: g ? g.falla : 0 }; })
+      .map((c) => { const a = pp.get(c), g = pg.get(c); return { c, n: nombre(d, c), p: a ? a.partes : 0, g: g ? g.gd + g.gn : 0, j: g ? g.just : 0, f: g ? g.falla : 0, m: g ? g.atrMin : 0 }; })
       .sort((a, b) => b.p - a.p || b.g - a.g || a.n.localeCompare(b.n, 'es'));
     if (!filas.length) return;
     sec++;
     h.titulo(sec + '.  ' + (CATS[ct] || ct || 'Sin categoría').toUpperCase() + ':');
-    h.tabla({ head: ['LUGAR', 'NOMBRE', 'CLAVE', 'ASISTENCIAS', '%', 'GUARDIAS', 'FALLAS'],
-      body: filas.map((r, i) => [i + 1, r.n, r.c, r.p, pct1(r.p, total), r.g, r.f]),
-      columnStyles: { 0: { halign: 'center', cellWidth: 40 }, 1: { cellWidth: 160 }, 2: { halign: 'center', cellWidth: 48 }, 3: { halign: 'center', cellWidth: 62 }, 4: { halign: 'center', cellWidth: 46 }, 5: { halign: 'center', cellWidth: 48 }, 6: { halign: 'center', cellWidth: 40 } } });
+    h.tabla({ head: ['LUGAR', 'NOMBRE', 'CLAVE', 'ASIST.', '%', 'GUARDIAS', 'INAS. JUSTIF.', 'INAS. INJUST.', 'MIN. ATRASO'], tam: 8,
+      body: filas.map((r, i) => [i + 1, r.n, r.c, r.p, pct1(r.p, total), r.g, r.j, r.f, r.m]),
+      columnStyles: { 0: { halign: 'center', cellWidth: 34 }, 1: { cellWidth: 130 }, 2: { halign: 'center', cellWidth: 44 }, 3: { halign: 'center', cellWidth: 38 }, 4: { halign: 'center', cellWidth: 40 }, 5: { halign: 'center', cellWidth: 44 }, 6: { halign: 'center', cellWidth: 38 }, 7: { halign: 'center', cellWidth: 38 }, 8: { halign: 'center', cellWidth: 38 } } });
   });
   return h.cerrar(o.firmas);
 }
@@ -97,15 +97,20 @@ export function pdfLibroGuardias(libs: Libs, d: DatosStats, F: Filtrado, o: Opci
   const gs = F.guardias.slice().sort((a, b) => a.f.localeCompare(b.f) || (a.t === 'Diurna' ? -1 : 1));
   const nd = gs.filter((g) => g.t === 'Diurna').length;
   h.parrafo('Se registraron ' + palabras(gs.length) + ' (' + gs.length + ') guardias ' + rango(o) + ': ' + nd + ' diurnas y ' + (gs.length - nd) +
-    ' nocturnas. Para cada guardia se indica el jefe, el conductor, el personal de turno y las novedades (justificados, fallas y apoyos).', { primera: 28, despues: 12 });
+    ' nocturnas. Para cada guardia se indica el jefe, el conductor, el personal de turno y las novedades (inasistencias justificadas e injustificadas, atrasos y apoyos).', { primera: 28, despues: 12 });
   const nm = (c: string) => nombre(d, c);
   h.tabla({ head: ['Fecha', 'Turno', 'Jefe de guardia', 'Conductor', 'Personal de turno', 'Novedades'], tam: 7.5,
     body: gs.map((g) => {
-      const de = g.i.filter((r) => r[1]), jefe = de.find((r) => r[3]), cond = de.find((r) => r[4]);
+      const est = g.i.map((r) => ({ r, e: leerIntegrante(!!r[1], r[2]) }));
+      const de = est.filter((x) => x.e.estado === 'presente').map((x) => x.r), jefe = de.find((r) => r[3]), cond = de.find((r) => r[4]);
       const resto = de.filter((r) => r !== jefe && r !== cond).map((r) => nm(r[0]));
-      const nov = (k: string, f: (r: typeof g.i[number]) => boolean) => { const l = g.i.filter(f).map((r) => nm(r[0])); return l.length ? k + ': ' + l.join(', ') + '.' : ''; };
+      const nov = (k: string, l: string[]) => (l.length ? k + ': ' + l.join(', ') + '.' : '');
+      const con = (x: { r: typeof g.i[number]; e: ReturnType<typeof leerIntegrante> }) => nm(x.r[0]) + (x.e.motivo ? ' (' + x.e.motivo + ')' : '');
       return [fechaCorta(g.f), g.t, jefe ? nm(jefe[0]) : '—', cond ? nm(cond[0]) : '—', resto.join(', ') || '—',
-        [nov('Justificado', (r) => !r[1] && r[2] === 'Justificado'), nov('Falla', (r) => !r[1] && r[2] === 'Falla'), nov('Apoyo', (r) => !r[1] && r[2] !== 'Justificado' && r[2] !== 'Falla')].filter(Boolean).join(' ') || 'Sin novedades'];
+        [nov('Inasistencia justificada', est.filter((x) => x.e.estado === 'justificada').map(con)),
+          nov('Inasistencia injustificada', est.filter((x) => x.e.estado === 'injustificada').map(con)),
+          nov('Atraso', est.filter((x) => x.e.atraso).map((x) => nm(x.r[0]) + ' (' + x.e.atraso + ' min)')),
+          nov('Apoyo', est.filter((x) => x.e.estado === 'apoyo').map((x) => nm(x.r[0])))].filter(Boolean).join(' ') || 'Sin novedades'];
     }),
     columnStyles: { 0: { halign: 'center', cellWidth: 50 }, 1: { halign: 'center', cellWidth: 44 }, 2: { cellWidth: 70 }, 3: { cellWidth: 70 }, 4: { cellWidth: 120 }, 5: { cellWidth: 90 } } });
   if (!gs.length) h.parrafo('No hay guardias registradas en el período.');
@@ -118,10 +123,10 @@ export function pdfResumenGuardias(libs: Libs, d: DatosStats, F: Filtrado, o: Op
   const filas = Array.from(personasGuardias(F).values()).map((g) => ({ ...g, n: nombre(d, g.c), t: g.gd + g.gn, asig: g.gd + g.gn + g.just + g.falla }))
     .sort((a, b) => b.t - a.t || a.falla - b.falla || a.n.localeCompare(b.n, 'es'));
   h.parrafo('En el siguiente cuadro se presenta, por voluntario, el número de guardias cumplidas ' + rango(o) + ' (' + F.guardias.length +
-    ' guardias registradas), los turnos como jefe y conductor, y las inasistencias justificadas y fallas. El cumplimiento se calcula sobre las guardias asignadas.', { primera: 28, despues: 12 });
-  h.tabla({ head: ['LUGAR', 'NOMBRE', 'CLAVE', 'DIUR.', 'NOCT.', 'TOTAL', 'JEFE', 'COND.', 'JUST.', 'FALLAS', 'CUMPL.'], tam: 8,
-    body: filas.map((r, i) => [i + 1, r.n, r.c, r.gd, r.gn, r.t, r.jefe, r.cond, r.just, r.falla, r.asig ? pct1(r.t, r.asig) : '—']),
-    columnStyles: { 0: { halign: 'center', cellWidth: 34 }, 1: { cellWidth: 122 }, 2: { halign: 'center', cellWidth: 38 }, ...Object.fromEntries([3, 4, 5, 6, 7, 8].map((i) => [i, { halign: 'center', cellWidth: 30 }])), 9: { halign: 'center', cellWidth: 36 }, 10: { halign: 'center', cellWidth: 34 } } });
+    ' guardias registradas), los turnos como jefe y conductor, las inasistencias justificadas e injustificadas y los atrasos. El cumplimiento se calcula sobre las guardias asignadas (presentes más inasistencias).', { primera: 28, despues: 12 });
+  h.tabla({ head: ['LUGAR', 'NOMBRE', 'CLAVE', 'DIUR.', 'NOCT.', 'TOTAL', 'JEFE', 'COND.', 'INAS. J.', 'INAS. I.', 'ATR.', 'MIN. ATR.', 'CUMPL.'], tam: 7.5,
+    body: filas.map((r, i) => [i + 1, r.n, r.c, r.gd, r.gn, r.t, r.jefe, r.cond, r.just, r.falla, r.atr, r.atrMin, r.asig ? pct1(r.t, r.asig) : '—']),
+    columnStyles: { 0: { halign: 'center', cellWidth: 30 }, 1: { cellWidth: 108 }, 2: { halign: 'center', cellWidth: 36 }, ...Object.fromEntries([3, 4, 5, 6, 7, 8, 9, 10].map((i) => [i, { halign: 'center', cellWidth: 26 }])), 11: { halign: 'center', cellWidth: 30 }, 12: { halign: 'center', cellWidth: 32 } } });
   return h.cerrar(o.firmas);
 }
 
