@@ -115,4 +115,3 @@ export interface StatsDatos {
 }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
 export type PayloadPdf = Record<string, unknown> & { idParte: string };
-export interface RespuestaAppsScript { ok: boolean; pdfUrl?: string; slidesUrl?: string; error?: string }

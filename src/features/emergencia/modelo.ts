@@ -112,7 +112,7 @@ export function borrarBorrador() { try { localStorage.removeItem(CLAVE_BORRADOR)
 // ── Resultado (pantalla «Parte registrado») ──
 export const CLAVE_RESULTADO = 'pz-parte-listo';
 export interface ResultadoParte {
-  id: number; codigo: string; pdfUrl: string | null; error: string | null;
+  id: number; codigo: string;
   resumen: { tipoActo: string; direccion: string; fecha: string; horaInicio: string; horaTermino: string; asistentes: number };
 }
 export function guardarResultado(r: ResultadoParte | null) {
@@ -121,5 +121,3 @@ export function guardarResultado(r: ResultadoParte | null) {
 export function leerResultado(): ResultadoParte | null {
   try { const r = JSON.parse(sessionStorage.getItem(CLAVE_RESULTADO) || 'null'); return r && typeof r.id === 'number' && typeof r.codigo === 'string' ? r : null; } catch { return null; }
 }
-/** PDF que quedó a medias (p. ej. se recargó la página mientras se generaba). */
-export const PDF_PENDIENTE = 'El PDF no alcanzó a generarse.';

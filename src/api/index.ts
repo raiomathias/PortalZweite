@@ -43,9 +43,8 @@ export const eliminarUsuario = (usuario: string) => rpc<unknown>('eliminar_usuar
 export const pdDirectorio = () => rpc<T.Directorio>('pd_directorio');
 export const pdEmergenciasDelDia = (fecha: string) => rpc<T.EmergenciaDelDia[]>('pd_emergencias_del_dia', { p_fecha: fecha });
 export const pdGuardarEmergencia = (datos: T.EmergenciaPayload) => rpc<{ id: number; codigo: string }>('pd_guardar_emergencia', { p_datos: datos });
+/** Datos del parte para armar su PDF oficial en el navegador (`@/lib/pdf/parte`). El PDF no se guarda: se genera al abrirlo. */
 export const pdPayloadPdf = (id: number) => rpc<T.PayloadPdf>('pd_payload_pdf', { p_id: id });
-export const pdActualizarPdf = (id: number, estado: 'ok' | 'error', pdfUrl: string | null, slidesUrl: string | null, error: string | null) =>
-  rpc<unknown>('pd_actualizar_pdf', { p_id: id, p_estado: estado, p_slides_url: slidesUrl, p_pdf_url: pdfUrl, p_error: error });
 export const pdObtenerGuardia = (fecha: string, tipo: string) => rpc<T.Guardia | null>('pd_obtener_guardia', { p_fecha: fecha, p_tipo: tipo });
 export const pdGuardarGuardia = (datos: T.GuardiaPayload) => rpc<{ id: number; uid: string; version: number }>('pd_guardar_guardia', { p_datos: datos });
 export const pdPerfil = (desde: Fecha, hasta: Fecha, clave: string | null = null) => rpc<T.Perfil>('pd_perfil', { p_clave: clave, p_desde: desde, p_hasta: hasta });
@@ -85,30 +84,4 @@ export function escucharInventario(alCambiar: () => void): () => void {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'inventario_materiales' }, () => alCambiar())
     .subscribe();
   return () => { void supabase.removeChannel(canal); };
-}
-
-// ── Apps Script: genera el PDF oficial en Drive ──
-export async function generarPdfEnDrive(payload: T.PayloadPdf): Promise<{ pdfUrl: string; slidesUrl: string | null }> {
-  const env = import.meta.env;
-  if (!env.VITE_APPS_SCRIPT_URL || !env.VITE_APPS_SCRIPT_SECRET) throw new ErrorApi('Falta la configuración del generador de PDF.');
-  const destino = ES_MOCK ? import.meta.env.BASE_URL.replace(/\/$/, '') + env.VITE_APPS_SCRIPT_URL : env.VITE_APPS_SCRIPT_URL;
-  const resp = await fetch(destino, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secreto: env.VITE_APPS_SCRIPT_SECRET, payload }) });
-  let r: T.RespuestaAppsScript;
-  try { r = await resp.json(); } catch { throw new ErrorApi(`El generador de PDF devolvió una respuesta no válida (HTTP ${resp.status}).`); }
-  if (!resp.ok || !r || !r.ok) throw new ErrorApi((r && r.error) || `El generador de PDF respondió HTTP ${resp.status}.`);
-  if (!r.pdfUrl) throw new ErrorApi('El generador respondió sin enlace al PDF (no se guardó en Drive).');
-  return { pdfUrl: r.pdfUrl, slidesUrl: r.slidesUrl || null };
-}
-/** Flujo completo: payload → Apps Script → `pd_actualizar_pdf`. Si falla, registra el error en el parte y relanza. */
-export async function generarYRegistrarPdf(parteId: number): Promise<{ pdfUrl: string; slidesUrl: string | null }> {
-  try {
-    const payload = await pdPayloadPdf(parteId);
-    const r = await generarPdfEnDrive(payload);
-    await pdActualizarPdf(parteId, 'ok', r.pdfUrl, r.slidesUrl, null);
-    return r;
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    try { await pdActualizarPdf(parteId, 'error', null, null, msg); } catch { /* el parte ya quedó guardado */ }
-    throw e;
-  }
 }

@@ -11,7 +11,7 @@ import { Aviso, Button, Card, ErrorState, Kv, Skeleton, TRAZO, useConfirmar, use
 import { fFecha, fFechaHora, fHora, horaActual } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
 import {
-  CAMPOS, MAQUINAS, PDF_PENDIENTE, SECCIONES, borrarBorrador, construirPayload, esSeccion, formVacio, guardarBorrador, guardarResultado, leerBorrador,
+  CAMPOS, MAQUINAS, SECCIONES, borrarBorrador, construirPayload, esSeccion, formVacio, guardarBorrador, guardarResultado, leerBorrador,
   maquinasConcurrentes, tieneContenido, totalAsistentes, validar,
   type Borrador, type Campo, type FormEmergencia, type ResultadoParte, type Seccion,
 } from './modelo';
@@ -45,16 +45,16 @@ function NavSecciones({ actual, estados, irA }: { actual: Seccion; estados: Reco
   );
 }
 
-/** Progreso del envío: Guardando → Generando PDF → Listo. Cubre la pantalla para evitar un segundo envío. */
-function Progreso({ paso }: { paso: 0 | 1 | 2 }) {
-  const pasos = ['Guardando el parte', 'Generando el PDF', 'Listo'];
+/** Progreso del envío: Guardando → Listo. Cubre la pantalla para evitar un segundo envío. */
+function Progreso({ paso }: { paso: 0 | 1 }) {
+  const pasos = ['Guardando el parte', 'Listo'];
   return (
     <motion.div role="status" aria-live="polite" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}
       className="fixed inset-0 z-[55] flex flex-col items-center justify-center gap-6 bg-fondo p-6">
-      <h2 className="titulo text-[24px]">{paso === 2 ? 'Parte enviado' : 'Enviando el parte'}</h2>
+      <h2 className="titulo text-[24px]">{paso === 1 ? 'Parte enviado' : 'Enviando el parte'}</h2>
       <ol className="flex flex-col gap-3.5">
         {pasos.map((t, i) => {
-          const hecho = i < paso || paso === 2, ahora = i === paso && !hecho;
+          const hecho = i < paso || paso === 1, ahora = i === paso && !hecho;
           return (
             <motion.li key={t} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, delay: i * 0.06, ease: 'easeOut' }}
               aria-current={ahora ? 'step' : undefined} className={cn('flex items-center gap-3 text-[15px] font-medium', hecho ? 'text-exito' : ahora ? 'text-tinta' : 'text-tinta3')}>
@@ -151,7 +151,7 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
   const [mostrarTodo, setMostrarTodo] = useState(!!inicial?.sinConfirmar);
   const [sinConfirmar, setSinConfirmar] = useState(!!inicial?.sinConfirmar);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
-  const [progreso, setProgreso] = useState<null | 0 | 1 | 2>(null);
+  const [progreso, setProgreso] = useState<null | 0 | 1>(null);
   const ocupado = useRef(false);   // protección contra doble envío
   const terminado = useRef(false); // el parte ya se guardó: no se vuelve a escribir el borrador
 
@@ -229,18 +229,15 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
       return;
     }
     terminado.current = true; borrarBorrador();
+    // El PDF no se genera aquí: se arma desde los datos guardados cuando alguien lo abre.
     const resultado: ResultadoParte = {
-      id: guardado.id, codigo: guardado.codigo, pdfUrl: null, error: null,
+      id: guardado.id, codigo: guardado.codigo,
       resumen: { tipoActo: f.tipoActo.trim(), direccion: f.direccion.trim(), fecha: f.fecha, horaInicio: f.horaInicio, horaTermino: f.horaTermino, asistentes: totalAsistentes(f) },
     };
-    guardarResultado({ ...resultado, error: PDF_PENDIENTE });
-    setProgreso(1);
-    try { resultado.pdfUrl = (await api.generarYRegistrarPdf(guardado.id)).pdfUrl; }
-    catch (e) { resultado.error = mensajeDe(e) || 'Error desconocido al generar el PDF.'; }
     guardarResultado(resultado);
     void qc.invalidateQueries({ queryKey: ['emergencias-dia'] });
     void qc.invalidateQueries({ queryKey: ['ranking'] });
-    setProgreso(2);
+    setProgreso(1);
     await espera(750);
     navigate('/emergencia/listo', { replace: true, state: resultado });
   }
@@ -251,7 +248,7 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
   const yaRegistrado = () => {
     terminado.current = true; borrarBorrador();
     void qc.invalidateQueries({ queryKey: ['emergencias-dia'] });
-    toast.info('Borrador descartado. Si el PDF del parte no aparece, avisa a un administrador para que lo genere.');
+    toast.info('Borrador descartado. El parte ya estaba registrado.');
     navigate('/', { replace: true });
   };
 
