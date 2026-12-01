@@ -127,3 +127,22 @@ test('Estadísticas: mismos totales que la versión anterior y asistencia por ll
   await expect(page.getByText(/Solo lectura/i).first()).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('Estadísticas · PDFs: informe con hoja oficial y partes en masa', async ({ page }, info) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/pdfs');
+  await expect(page.getByRole('heading', { name: 'Informes en PDF' })).toBeVisible();
+  await page.getByRole('region', { name: 'Guardias' }).getByRole('button', { name: 'Generar PDF' }).first().click();
+  const dialogo = page.getByRole('dialog');
+  await expect(dialogo.getByLabel('Firma 1', { exact: true })).toHaveValue('Ayudante');
+  const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Generar y descargar' }).click()]);
+  expect(descarga.suggestedFilename()).toMatch(/^Libro_de_Guardias_\d{4}-\d{2}-\d{2}_a_2026-11-27\.pdf$/);
+  if (info.project.name === 'escritorio') {
+    await page.getByRole('button', { name: 'Mes actual' }).click();
+    await expect(page.getByText(/17 partes\)/)).toBeVisible();
+    const [masivo] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.getByRole('button', { name: 'Un solo PDF con todos' }).click()]);
+    expect(masivo.suggestedFilename()).toBe('Partes_2026-11-01_a_2026-11-27.pdf');
+  }
+  expect(errores).toEqual([]);
+});
