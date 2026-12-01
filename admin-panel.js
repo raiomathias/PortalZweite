@@ -299,7 +299,8 @@ async function pzDibujarPDF(contenedor, bytes) {
   }
 }
 
-async function verPDFParteAdmin(id) {
+async function verPDFParteAdmin(id, opts) {
+  const soloLectura = !!(opts && opts.soloLectura) || !esAdminSistema();
   if (!SESION || !SESION.token || !cliente) { alert('La sesión no está disponible. Vuelve a iniciar sesión.'); return; }
   const previo = document.getElementById('pzVisorPDF'); if (previo) previo.remove();
   const visor = document.createElement('div');
@@ -311,7 +312,7 @@ async function verPDFParteAdmin(id) {
     '<p id="pzVisorMsg" class="mensaje" role="status"></p>' +
     '<div class="pz-visor-acc"><button type="button" class="btn-principal" id="pzVisorDescargar" disabled>⬇ Descargar PDF</button>' +
     '<button type="button" class="btn-secundario" id="pzVisorNueva" disabled>↗ Abrir en pestaña nueva</button>' +
-    '<button type="button" class="btn-secundario" id="pzVisorDrive" disabled>☁ Guardar copia en Drive</button></div></div>';
+    (soloLectura ? '' : '<button type="button" class="btn-secundario" id="pzVisorDrive" disabled>☁ Guardar copia en Drive</button>') + '</div></div>';
   document.body.appendChild(visor);
 
   const $ = sel => visor.querySelector(sel);
@@ -350,8 +351,8 @@ async function verPDFParteAdmin(id) {
     };
     $('#pzVisorNueva').disabled = false;
     $('#pzVisorNueva').onclick = () => window.open(urlBlob, '_blank', 'noopener');
-    $('#pzVisorDrive').disabled = false;
-    $('#pzVisorDrive').onclick = () => regenerarPDFParteAdmin(id, { sinConfirmar: true, boton: $('#pzVisorDrive'), mensaje: setMsg });
+    if (!soloLectura) $('#pzVisorDrive').disabled = false;
+    if (!soloLectura) $('#pzVisorDrive').onclick = () => regenerarPDFParteAdmin(id, { sinConfirmar: true, boton: $('#pzVisorDrive'), mensaje: setMsg });
   } catch (err) {
     cuerpo.innerHTML = '<p class="nota">No se pudo generar el PDF.</p>';
     setMsg(String((err && err.message) || err), false);

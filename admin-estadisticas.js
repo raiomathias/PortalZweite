@@ -1,4 +1,4 @@
-// PORTAL ZWEITE · Estadísticas del Panel Administrador · v1.1
+// PORTAL ZWEITE · Estadísticas del Panel Administrador · v1.3
 // Se carga después de admin-panel.js. Agrega la pestaña "Estadísticas" (partes y guardias).
 // Todos los datos llegan con una sola función SQL (pd_admin_stats_datos) y se filtran/agregan en el navegador.
 (function () {
@@ -18,7 +18,7 @@
 
   var ES = {
     datos: null, F: null, sub: 'resumen', actoNivel: 'detalle',
-    topMetrica: 'partes', topCat: 'todas', genCat: 'todas', persona: '',
+    topMetrica: 'partes', topCat: 'todas', genCat: 'todas', persona: '', ll: { fecha: '', q: '', abierto: null },
     f: { rapido: 'todo', desde: '', hasta: '', pruebas: 'reales', origen: 'todos', acto: '', maq: '', gt: '', gran: 'auto' }
   };
   var TB = {};
@@ -592,12 +592,110 @@
       card('Guardias', tabla('pers_guardias', [{ k: 'f', t: 'Fecha', f: fecha }, { k: 't', t: 'Tipo' }, { k: 'est', t: 'Estado' }], gl, { sort: 'f', lim: 10, csv: 'guardias_persona' }), { w: true });
   }
 
+
+  // ───────── Asistencia por llamado (solo lectura) ─────────
+  // Busca un parte por fecha y/o texto y muestra quiénes asistieron, la ficha completa y el PDF. No permite editar.
+  var CAT_ORD = ['activos', 'honorarios', 'confederados', 'aspirantes'];
+  function llPartes() {
+    var L = ES.ll, q = String(L.q || '').trim().toLowerCase(), pr = ES.f.pruebas;
+    return ES.datos.partes.filter(function (p) {
+      if (pr === 'reales' && p.p) return false;
+      if (pr === 'pruebas' && !p.p) return false;
+      if (L.fecha && p.f !== L.fecha) return false;
+      if (!q) return true;
+      return [p.c, p.t, p.acto, p.d, p.hi, p.mq.join(' ')].some(function (x) { return String(x || '').toLowerCase().indexOf(q) >= 0; }) ||
+        p.as.some(function (a) { return a[0].toLowerCase().indexOf(q) >= 0 || nombre(a[0]).toLowerCase().indexOf(q) >= 0; });
+    }).sort(function (a, b) { return (b.f || '').localeCompare(a.f || '') || (b.hi || '').localeCompare(a.hi || '') || b.id - a.id; });
+  }
+  function llAsistentes(p) {
+    return p.as.map(function (a) { return { c: a[0], n: nombre(a[0]), cat: a[1] }; }).sort(function (x, y) {
+      var i = CAT_ORD.indexOf(x.cat), j = CAT_ORD.indexOf(y.cat);
+      return (i < 0 ? 9 : i) - (j < 0 ? 9 : j) || x.n.localeCompare(y.n, 'es');
+    });
+  }
+  function llBuscarParte(id) { return ES.datos.partes.filter(function (p) { return p.id === id; })[0]; }
+  function llResultados() {
+    var ps = llPartes(), lim = ES.ll.fecha || ES.ll.q ? 100 : 30, shown = ps.slice(0, lim);
+    if (!ps.length) return vacio('No hay partes con esa fecha o búsqueda');
+    return '<p class="nota">' + nf(ps.length) + ' parte(s)' + (ps.length > lim ? ' · se muestran los ' + lim + ' más recientes; elige una fecha para acotar' : '') + '.</p>' + shown.map(function (p) {
+      var abierto = ES.ll.abierto === p.id, as = abierto ? llAsistentes(p) : [];
+      return '<article class="es-card es-ll-parte"><div class="es-ll-cab"><div><strong>' + esc(p.c || ('Parte #' + p.id)) + '</strong>' + (p.p ? ' <span class="badge badge-warning">PRUEBA</span>' : '') +
+        '<div class="es-ll-datos"><span><b>Fecha:</b> ' + fecha(p.f) + (p.hi ? ' ' + esc(p.hi) : '') + (p.ht ? ' – ' + esc(p.ht) : '') + '</span><span><b>Acto:</b> ' + esc(p.t || '—') + '</span><span><b>Dirección:</b> ' + esc(p.d || '—') + '</span><span><b>Máquinas:</b> ' + esc(p.mq.join(', ') || '—') + '</span><span><b>Asistentes:</b> ' + nf(p.na) + '</span></div></div>' +
+        '<div class="es-ll-acc"><button type="button" class="btn-secundario" onclick="esLlAbrir(' + Number(p.id) + ')">' + (abierto ? 'Ocultar asistencia' : '👥 Ver asistencia') + '</button><button type="button" class="btn-texto" onclick="esLlFicha(' + Number(p.id) + ')">📋 Ficha completa</button><button type="button" class="btn-texto" onclick="verPDFParteAdmin(' + Number(p.id) + ',{soloLectura:true})">📄 PDF</button></div></div>' +
+        (abierto ? '<div class="es-ll-asis">' + (as.length ?
+          '<div class="es-tb-bar"><span class="nota">' + nf(as.length) + ' asistente(s)</span><span><button type="button" class="btn-texto" onclick="esLlCopiar(' + Number(p.id) + ',this)">📋 Copiar lista</button><button type="button" class="btn-texto" onclick="esLlCsv(' + Number(p.id) + ')">⬇ Descargar CSV</button></span></div>' +
+          '<div class="es-tb-w"><table class="es-t"><thead><tr><th class="num">#</th><th>Clave</th><th>Nombre</th><th>Categoría</th></tr></thead><tbody>' +
+          as.map(function (a, i) { return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(a.c) + '</td><td>' + esc(a.n) + '</td><td>' + esc(CATS[a.cat] || a.cat || '—') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+          : '<p class="nota">Este parte no tiene asistencia registrada.</p>') + '</div>' : '') + '</article>';
+    }).join('');
+  }
+  function sLlamados() {
+    var L = ES.ll;
+    return card('Asistencia por llamado', '<div class="es-ctl es-ll-ctl"><label>Fecha del llamado<input type="date" value="' + esc(L.fecha) + '" onchange="esLlFecha(this.value)"></label>' +
+      '<label>Buscar<input type="search" value="' + esc(L.q) + '" placeholder="Código, acto (ej. 10-2-1), hora, dirección, clave o nombre..." oninput="esLlTexto(this.value)"></label>' +
+      '<button type="button" class="btn-texto" onclick="esLlLimpiar()">Limpiar</button></div>',
+      { s: 'Elige la fecha que informa la Central y abre el parte para ver quiénes asistieron. Solo lectura: aquí no se puede editar. Esta sección no usa los filtros de arriba, salvo «Partes» (reales / de prueba).', w: true }) +
+      '<div id="esLlRes">' + llResultados() + '</div>';
+  }
+  function llPintarRes() { var r = document.getElementById('esLlRes'); if (r) r.innerHTML = llResultados(); }
+  window.esLlFecha = function (v) { ES.ll.fecha = v; ES.ll.abierto = null; llPintarRes(); };
+  window.esLlTexto = function (v) { ES.ll.q = v; clearTimeout(window.__esLlT); window.__esLlT = setTimeout(llPintarRes, 200); };
+  window.esLlLimpiar = function () { ES.ll = { fecha: '', q: '', abierto: null }; pintar(); };
+  window.esLlAbrir = function (id) { ES.ll.abierto = ES.ll.abierto === id ? null : id; llPintarRes(); };
+  window.esLlCopiar = function (id, btn) {
+    var p = llBuscarParte(id); if (!p) return;
+    var txt = 'Parte ' + (p.c || id) + ' · ' + fecha(p.f) + (p.hi ? ' ' + p.hi : '') + ' · ' + (p.t || '') + '\n' +
+      llAsistentes(p).map(function (a, i) { return (i + 1) + '. ' + a.c + ' - ' + a.n + ' (' + (CATS[a.cat] || a.cat || '') + ')'; }).join('\n');
+    var ok = function () { if (btn) { var t = btn.textContent; btn.textContent = '✔ Copiado'; setTimeout(function () { btn.textContent = t; }, 1500); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, function () { window.prompt('Copia la lista:', txt); });
+    else window.prompt('Copia la lista:', txt);
+  };
+  window.esLlCsv = function (id) {
+    var p = llBuscarParte(id); if (!p) return;
+    function cel(v) { v = v == null ? '' : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var csv = '﻿' + ['Parte', 'Fecha', 'Hora', 'Acto', 'Clave', 'Nombre', 'Categoría'].join(';') + '\n' + llAsistentes(p).map(function (a) {
+      return [p.c, p.f, p.hi, p.t, a.c, a.n, CATS[a.cat] || a.cat].map(cel).join(';');
+    }).join('\n');
+    var el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    el.download = 'asistencia_' + String(p.c || id).replace(/[^\w-]+/g, '_') + '.csv'; document.body.appendChild(el); el.click(); el.remove();
+  };
+  // Ficha completa en solo lectura (texto, sin campos editables).
+  window.esLlFicha = async function (id) {
+    var prev = document.getElementById('esLlFicha'); if (prev) prev.remove();
+    var m = document.createElement('div'); m.id = 'esLlFicha'; m.className = 'pz-visor';
+    m.innerHTML = '<div class="pz-visor-caja" role="dialog" aria-modal="true" aria-label="Ficha del parte"><div class="pz-visor-cab"><div><strong>Ficha del parte</strong><span class="nota">Solo lectura</span></div><button type="button" class="btn-icono" aria-label="Cerrar">✕</button></div><div class="pz-visor-cuerpo es-ll-ficha"><p class="nota">Cargando ficha…</p></div></div>';
+    document.body.appendChild(m);
+    var cerrar = function () { document.removeEventListener('keydown', tecla); m.remove(); };
+    var tecla = function (e) { if (e.key === 'Escape') cerrar(); };
+    document.addEventListener('keydown', tecla);
+    m.querySelector('.btn-icono').onclick = cerrar;
+    m.addEventListener('mousedown', function (e) { if (e.target === m) cerrar(); });
+    var cuerpo = m.querySelector('.pz-visor-cuerpo');
+    var res = await cliente.rpc('pd_stats_ver_parte', { p_token: SESION.token, p_id: id });
+    if (res.error || !res.data || !res.data.parte) { cuerpo.innerHTML = '<div class="admin-vacio admin-error"><strong>No se pudo abrir el parte</strong><p>' + esc(res.error ? res.error.message : 'No se recibieron datos.') + '</p></div>'; return; }
+    var p = res.data.parte, U = res.data.unidades || [], A = res.data.asistencia || [];
+    var v = function (x) { return Array.isArray(x) ? (x.length ? x.join(', ') : '—') : (x == null || x === '' ? '—' : x); };
+    var hm = function (t) { return t ? String(t).slice(0, 5) : '—'; };
+    var dl = function (titulo, pares) { return '<section class="es-card"><h3>' + titulo + '</h3><dl class="es-ll-dl">' + pares.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></section>'; };
+    m.querySelector('.pz-visor-cab strong').textContent = 'Parte ' + (p.codigo || ('#' + p.id)) + (p.es_prueba ? ' (PRUEBA)' : '');
+    cuerpo.innerHTML =
+      dl('Identificación y tiempos', [['Código', v(p.codigo)], ['Año / N°', v(p.anio) + ' / ' + v(p.numero)], ['Fecha', fecha(p.fecha_inicio)], ['Hora inicio', hm(p.hora_inicio)], ['Hora término', hm(p.hora_termino)], ['Hora cierre', hm(p.hora_cierre)], ['Reportado por', v(p.reportado_por_nombre) + ' (' + v(p.reportado_por) + ')']]) +
+      dl('Mando, ubicación y clasificación', [['Tipo de acto', v(p.tipo_acto)], ['Dirección', v(p.direccion)], ['Ciudad', v(p.ciudad)], ['Mando CBPM', v(p.mando_cbpm)], ['Mando de compañía', v(p.mando_compania)], ['Máquinas concurrentes', v(p.maquinas_concurrentes)], ['RUT propietario', v(p.propietario_rut)], ['RUT encargado', v(p.encargado_rut)], ['Contacto', v(p.contacto)]]) +
+      dl('Antecedentes y recursos', [['Antecedentes y observaciones', v(p.observaciones_antecedentes)], ['Material mayor', v(p.material_mayor)], ['Bomba interna', v(p.bomba_interna)], ['Observaciones material mayor', v(p.observaciones_material_mayor)]]) +
+      '<section class="es-card"><h3>Unidades participantes</h3>' + (U.length ? '<div class="es-tb-w"><table class="es-t"><thead><tr><th>Unidad</th><th>Conductor</th><th>KM salida</th><th>KM regreso</th><th>Bomba interna</th><th>Material menor</th></tr></thead><tbody>' +
+        U.map(function (u) { return '<tr><td>' + esc(v(u.unidad)) + '</td><td>' + esc(u.conductor ? nombre(u.conductor) + ' (' + u.conductor + ')' : '—') + '</td><td>' + esc(v(u.km_salida)) + '</td><td>' + esc(v(u.km_regreso)) + '</td><td>' + (u.bomba_interna ? 'Sí' : 'No') + '</td><td>' + esc(v(u.material_menor)) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="nota">Sin unidades registradas.</p>') + '</section>' +
+      '<section class="es-card"><h3>Asistencia (' + A.length + ')</h3>' + (A.length ? '<div class="es-tb-w"><table class="es-t"><thead><tr><th class="num">#</th><th>Clave</th><th>Nombre</th><th>Categoría</th></tr></thead><tbody>' +
+        A.map(function (a, i) { return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(v(a.clave)) + '</td><td>' + esc(a.nombre || nombre(a.clave)) + '</td><td>' + esc(CATS[a.categoria] || a.categoria || '—') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="nota">Sin asistencia registrada.</p>') + '</section>' +
+      dl('Documentos', [['Creado en', p.creado_en ? new Date(p.creado_en).toLocaleString('es-CL', { timeZone: 'America/Santiago' }) : '—'], ['Estado PDF', v(p.pdf_estado)]]) +
+      (p.pdf_url ? '<p><a href="' + esc(p.pdf_url) + '" target="_blank" rel="noopener noreferrer">Abrir PDF guardado</a></p>' : '');
+  };
+
   var SECCIONES = {
     resumen: ['Resumen', sResumen], maquinas: ['Movimientos de máquinas', sMaquinas], actos: ['Actos de servicio', sActos],
     top: ['Mejores asistencias (10)', sTop], asistencia: ['Asistencia general', sAsistencia],
     canjes: ['Canjes y participantes', sGrupo('confederados', 'Asistencia de canjes y participantes', 'Confederados')],
     aspirantes: ['Aspirantes', sGrupo('aspirantes', 'Asistencia de aspirantes', 'Aspirantes')],
-    guardias: ['Guardias', sGuardias], persona: ['Ficha por persona', sPersona]
+    guardias: ['Guardias', sGuardias], persona: ['Ficha por persona', sPersona], llamados: ['Asistencia por llamado', sLlamados]
   };
 
   // ───────── Pantalla, filtros y eventos ─────────
@@ -637,7 +735,7 @@
     document.querySelectorAll('[data-estab]').forEach(function (b) { b.classList.toggle('activo', b.dataset.estab === ES.sub); });
     var r = document.getElementById('esResumenFiltro');
     if (r) r.textContent = nf(ES.F.partes.length) + ' parte(s) y ' + nf(ES.F.guardias.length) + ' guardia(s) con los filtros actuales. Acto y máquina filtran solo partes; el tipo de guardia filtra solo guardias.';
-    try { cuerpo.innerHTML = (ES.sub === 'resumen' ? '' : totales(ES.F)) + SECCIONES[ES.sub][1](ES.F); }
+    try { cuerpo.innerHTML = (ES.sub === 'resumen' || ES.sub === 'llamados' ? '' : totales(ES.F)) + SECCIONES[ES.sub][1](ES.F); }
     catch (e) { console.error(e); cuerpo.innerHTML = '<div class="admin-vacio admin-error"><strong>No se pudo dibujar esta sección</strong><p>' + esc(e.message) + '</p></div>'; }
   }
   window.renderAdminEstadisticas = async function (forzar) {
