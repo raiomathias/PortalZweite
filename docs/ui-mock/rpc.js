@@ -85,6 +85,8 @@ const ESTADOS = [
 ];
 
 const opts = { failPerfil: false };
+const INV = {};
+let INV_N = 0;
 
 function handle(name, a) {
   a = a || {};
@@ -136,6 +138,29 @@ function handle(name, a) {
     case 'pd_guardar_emergencia': return { id: D.partes[D.partes.length - 1].id, codigo: '2026-' + String(D.partes.filter(p => p.anio === 2026).length + 1).padStart(3, '0') };
     case 'pd_guardar_guardia': return { id: 999, uid: 'G-20261127-D', version: 3 };
     case 'pd_actualizar_pdf': case 'registrar_bitacora': return { ok: true };
+    // Invitaciones personales (simuladas en memoria). Código especial «VENCIDA» para probar el error.
+    case 'pd_admin_crear_invitaciones': {
+      const exp = new Date(Date.parse(D.HOY + 'T15:42:00-03:00') + (a.p_dias || 7) * 864e5).toISOString();
+      return (a.p_usuarios || []).map((u) => {
+        const codigo = ('MOCK' + String(u).replace(/[^A-Z0-9]/gi, '').toUpperCase() + 'N' + String(++INV_N).padStart(4, '0') + 'ABCDEFGH').slice(0, 16);
+        INV[codigo] = { usuario: u, expira_en: exp, usado: false };
+        return { usuario: u, nombre: nombre(u), codigo, expira_en: exp };
+      });
+    }
+    case 'pd_admin_invitaciones': {
+      const r = { '226': { creado_en: '2026-11-20T10:00:00-03:00', expira_en: '2026-11-27T10:00:00-03:00', usado_en: '2026-11-21T19:30:00-03:00', estado: 'usada' } };
+      Object.values(INV).forEach((v) => { r[v.usuario] = { creado_en: D.HOY, expira_en: v.expira_en, usado_en: v.usado ? D.HOY : null, estado: v.usado ? 'usada' : 'pendiente' }; });
+      return r;
+    }
+    case 'pd_invitacion_info': case 'pd_activar_cuenta': {
+      const c = String(a.p_codigo || '').trim().toUpperCase();
+      const inv = INV[c] || (c.startsWith('MOCK') ? (INV[c] = { usuario: '227', expira_en: '2026-12-04T15:42:00-03:00', usado: false }) : null);
+      if (!inv || inv.usado) return { __error: { message: 'Esta invitación no es válida, ya se usó o venció. Pide una nueva al administrador.', code: 'P0001' } };
+      if (name === 'pd_invitacion_info') return { usuario: inv.usuario, nombre: nombre(inv.usuario), expira_en: inv.expira_en };
+      if (!a.p_contrasena || a.p_contrasena.length < 8) return { __error: { message: 'La contraseña debe tener al menos 8 caracteres.', code: 'P0001' } };
+      inv.usado = true;
+      return { token: '00000000-0000-4000-8000-000000000002', nombre: nombre(inv.usuario), permisos: 'Voluntario' };
+    }
     default: return null;
   }
 }

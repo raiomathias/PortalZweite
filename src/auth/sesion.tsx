@@ -21,6 +21,8 @@ interface Ctx {
   puedeMenuAdmin: (m: MenuAdmin) => boolean;
   primerMenuAdmin: () => MenuAdmin;
   ingresar: (usuario: string, contrasena: string) => Promise<void>;
+  /** Entra con un token ya emitido por el servidor (p. ej. al activar la cuenta con una invitación). */
+  entrarConToken: (token: string) => Promise<void>;
   salir: () => Promise<void>;
   /** Vuelve a pedir los menús permitidos (se llama al abrir el panel admin). */
   refrescarMenus: () => Promise<MenuAdmin[]>;
@@ -48,13 +50,17 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { if (token && q.data) void refrescarMenus(); }, [token, q.data?.sesion.usuario, refrescarMenus]); // eslint-disable-line
 
-  const ingresar = useCallback(async (usuario: string, contrasena: string) => {
-    const r = await api.login(usuario.trim(), contrasena);
-    guardarToken(r.token);
+  const entrarConToken = useCallback(async (t: string) => {
+    qc.clear();
+    guardarToken(t);
     try { const d = await api.obtenerDatosIniciales(); qc.setQueryData(CLAVE_DATOS, d); }
     catch (e) { guardarToken(null); throw e; }
-    setToken(r.token);
+    setToken(t);
   }, [qc]);
+  const ingresar = useCallback(async (usuario: string, contrasena: string) => {
+    const r = await api.login(usuario.trim(), contrasena);
+    await entrarConToken(r.token);
+  }, [entrarConToken]);
 
   const salir = useCallback(async () => {
     try { await api.cerrarSesion(); } catch { /* se cierra igual en este equipo */ }
@@ -75,9 +81,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       sesion, permisos: datos?.permisos_rol ?? null, datos, adminMenus, esAdminSistema,
       tieneAdmin: esAdminSistema || adminMenus.length > 0,
       puedeMenuAdmin, primerMenuAdmin: () => MENUS_ADMIN_ORDEN.find(puedeMenuAdmin) ?? 'emergencias',
-      ingresar, salir, refrescarMenus, refrescarDatos,
+      ingresar, entrarConToken, salir, refrescarMenus, refrescarDatos,
     };
-  }, [token, q.data, adminMenus, ingresar, salir, refrescarMenus, refrescarDatos]);
+  }, [token, q.data, adminMenus, ingresar, entrarConToken, salir, refrescarMenus, refrescarDatos]);
 
   return <SesionCtx.Provider value={valor}>{children}</SesionCtx.Provider>;
 }
