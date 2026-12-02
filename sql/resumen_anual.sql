@@ -4,6 +4,9 @@
 -- Duración = hora de término − hora de inicio (+24 h si cruza la medianoche); se ignoran las
 -- vacías o mayores a 12 h, igual que en Estadísticas.
 -- Guardias = aquellas en que la persona figura sin inasistencia («Justificado…» / «Falla…»).
+-- companero = con quién más llamados compartió (puede no ser recíproco); companeros = los 3 primeros.
+-- dupla = parejas armadas para toda la compañía, iguales para ambos: se toma el par con más llamados
+-- juntos, se empareja, y así sucesivamente entre los que siguen libres (mínimo 3 llamados juntos).
 
 CREATE OR REPLACE FUNCTION public.pd_resumen_anual(p_token uuid, p_anio int, p_clave text DEFAULT NULL)
 RETURNS jsonb
@@ -17,6 +20,9 @@ DECLARE
   d1 date; d2 date;
   v_nombre text;
   v_res jsonb;
+  v_dupla jsonb;
+  usados text[] := '{}';
+  r record;
 BEGIN
   IF c IS DISTINCT FROM a->>'clave' AND NOT (a->>'admin')::boolean THEN
     RAISE EXCEPTION 'Solo puedes ver tu propio resumen anual';
@@ -26,6 +32,29 @@ BEGIN
 
   SELECT u.nombre_persona INTO v_nombre FROM usuarios u WHERE u.usuario = c;
   IF v_nombre IS NULL THEN RAISE EXCEPTION 'No existe la persona con clave %', c; END IF;
+
+  FOR r IN
+    WITH em AS (
+      SELECT p.id FROM partes_emergencia p
+      WHERE NOT p.es_prueba AND p.fecha_inicio BETWEEN d1 AND d2 AND p.tipo_acto ~ '^\s*(10|6)\s*([-–—]|$)'
+    ), asis AS (SELECT DISTINCT s.parte_id, s.clave FROM partes_asistencia s JOIN em ON em.id = s.parte_id)
+    SELECT x.clave c1, y.clave c2, count(*) n
+    FROM asis x JOIN asis y ON x.parte_id = y.parte_id AND x.clave < y.clave
+    GROUP BY 1, 2 HAVING count(*) >= 3
+    ORDER BY n DESC, c1, c2
+  LOOP
+    CONTINUE WHEN r.c1 = ANY (usados) OR r.c2 = ANY (usados);
+    IF r.c1 = c OR r.c2 = c THEN
+      v_dupla := jsonb_build_object('clave', CASE WHEN r.c1 = c THEN r.c2 ELSE r.c1 END, 'juntos', r.n);
+      EXIT;
+    END IF;
+    usados := usados || r.c1 || r.c2;
+  END LOOP;
+  IF v_dupla IS NOT NULL THEN
+    v_dupla := v_dupla || jsonb_build_object('nombre', coalesce(
+      (SELECT u.nombre_persona FROM usuarios u WHERE u.usuario = v_dupla->>'clave'),
+      (SELECT max(s.nombre) FROM partes_asistencia s WHERE s.clave = v_dupla->>'clave'), v_dupla->>'clave'));
+  END IF;
 
   WITH em AS (           -- emergencias de la compañía en el año
     SELECT p.id, p.fecha_inicio, p.tipo_acto,
@@ -45,6 +74,13 @@ BEGIN
       AND NOT (NOT coalesce(i.de_turno, false)
                AND coalesce(i.observacion, '') ~* '^\s*(falla|injustificad[oa]s?|justificad[oa]s?)(\s|$|[–—:·,-])')
     ORDER BY g.id, i.es_jefe DESC, i.es_conductor DESC
+  ), comp AS (          -- los 3 con más llamados compartidos
+    SELECT s.clave, coalesce(max(u.nombre_persona), max(s.nombre)) AS nombre, count(DISTINCT s.parte_id) AS juntos,
+      row_number() OVER (ORDER BY count(DISTINCT s.parte_id) DESC, s.clave) AS orden
+    FROM partes_asistencia s JOIN mias m ON m.id = s.parte_id
+    LEFT JOIN usuarios u ON u.usuario = s.clave
+    WHERE s.clave <> c
+    GROUP BY s.clave ORDER BY juntos DESC, s.clave LIMIT 3
   )
   SELECT jsonb_build_object(
     'anio', p_anio, 'clave', c, 'nombre', v_nombre,
@@ -63,11 +99,9 @@ BEGIN
     'noches', (SELECT count(*) FROM gu WHERE tipo = 'Nocturna'),
     'jefe', (SELECT count(*) FROM gu WHERE es_jefe),
     'conductor', (SELECT count(*) FROM gu WHERE es_conductor AND NOT es_jefe),
-    'companero', (SELECT jsonb_build_object('clave', s.clave, 'nombre', coalesce(max(u.nombre_persona), max(s.nombre)), 'juntos', count(DISTINCT s.parte_id))
-                  FROM partes_asistencia s JOIN mias m ON m.id = s.parte_id
-                  LEFT JOIN usuarios u ON u.usuario = s.clave
-                  WHERE s.clave <> c
-                  GROUP BY s.clave ORDER BY count(DISTINCT s.parte_id) DESC, s.clave LIMIT 1)
+    'companero', (SELECT to_jsonb(k) - 'orden' FROM comp k ORDER BY k.orden LIMIT 1),
+    'companeros', coalesce((SELECT jsonb_agg(to_jsonb(k) - 'orden' ORDER BY k.orden) FROM comp k), '[]'::jsonb),
+    'dupla', v_dupla
   ) INTO v_res;
   RETURN v_res;
 END $function$;

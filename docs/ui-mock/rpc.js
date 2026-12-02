@@ -60,7 +60,15 @@ function resumenAnual(anio, clave) {
   const meses = Array(12).fill(0); mias.forEach(p => { meses[+p.fecha_inicio.slice(5, 7) - 1]++; });
   const conD = mias.map(p => ({ p, d: dur(p) })).filter(x => x.d != null).sort((a, b) => b.d - a.d || a.p.fecha_inicio.localeCompare(b.p.fecha_inicio));
   const junto = {}; mias.forEach(p => p._asis.forEach(o => { if (o !== c) junto[o] = (junto[o] || 0) + 1; }));
-  const top = Object.keys(junto).sort((a, b) => junto[b] - junto[a] || a.localeCompare(b))[0];
+  const orden = Object.keys(junto).sort((a, b) => junto[b] - junto[a] || a.localeCompare(b)); const top = orden[0];
+  // Duplas para toda la compañía: el par con más llamados juntos, y así entre los que siguen libres (mín. 3).
+  const pares = {}; em.forEach(p => { const as = [...new Set(p._asis)].sort(); as.forEach((x, i) => as.slice(i + 1).forEach(y => { const k = x + '|' + y; pares[k] = (pares[k] || 0) + 1; })); });
+  const usados = new Set(); let dupla = null;
+  for (const [k, n] of Object.entries(pares).filter(e => e[1] >= 3).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+    const [x, y] = k.split('|'); if (usados.has(x) || usados.has(y)) continue;
+    if (x === c || y === c) { const o = x === c ? y : x; dupla = { clave: o, nombre: nombre(o), juntos: n }; break; }
+    usados.add(x); usados.add(y);
+  }
   const inas = i => !i.de_turno && /^\s*(falla|injustificad[oa]s?|justificad[oa]s?)(\s|$|[–—:·,-])/i.test(i.observacion || '');
   const gu = D.guardias.filter(g => g.fecha >= d1 && g.fecha <= d2).map(g => ({ g, i: g.integrantes.find(i => i.clave === c && !inas(i)) })).filter(x => x.i);
   return {
@@ -70,7 +78,8 @@ function resumenAnual(anio, clave) {
     tipos: Object.keys(tipos).map(k => ({ acto: k, n: tipos[k] })).sort((a, b) => b.n - a.n || a.acto.localeCompare(b.acto)),
     meses, guardias: gu.length, noches: gu.filter(x => x.g.tipo === 'Nocturna').length,
     jefe: gu.filter(x => x.i.es_jefe).length, conductor: gu.filter(x => x.i.es_conductor && !x.i.es_jefe).length,
-    companero: top ? { clave: top, nombre: nombre(top), juntos: junto[top] } : null
+    companero: top ? { clave: top, nombre: nombre(top), juntos: junto[top] } : null,
+    companeros: orden.slice(0, 3).map(o => ({ clave: o, nombre: nombre(o), juntos: junto[o] })), dupla
   };
 }
 function fichaParte(id) {

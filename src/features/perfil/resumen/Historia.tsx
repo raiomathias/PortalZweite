@@ -14,7 +14,7 @@ const DURACION = 6500;
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : 'Ocurrió un problema inesperado. Intenta de nuevo.');
 const ETIQUETA: Record<IdLamina, string> = {
   portada: 'portada', emergencias: 'emergencias', horas: 'horas', tipos: 'tipos', guardias: 'guardias',
-  mes: 'mes', dupla: 'dupla', insignias: 'insignias', resumen: 'resumen',
+  mes: 'mes', compartidos: 'llamados-compartidos', dupla: 'dupla', insignias: 'insignias', resumen: 'resumen',
 };
 
 export interface PropsHistoria { abierto: boolean; onCerrar: () => void; anio: number; enCurso: boolean; clave: string | null }
@@ -195,10 +195,12 @@ function Reproductor({ r, enCurso, onCerrar, onFondo }: { r: ResumenAnual; enCur
       {/* Copia fija de la lámina para la imagen (1080 × 1920). */}
       <div className="rs-captura" aria-hidden>
         <div ref={captura} data-lamina={id} className="rs rs-estatica" style={{ position: 'relative', width: 360, height: 640, overflow: 'hidden', background: est.fondo, '--rs-acento': est.acento } as React.CSSProperties}>
-          <div className="rs-cabecera">
-            <img src={escudoUrl} alt="" />
-            <div><strong>Mi {r.anio} en la Segunda</strong><small>{r.nombre} · Clave {r.clave}</small></div>
-          </div>
+          {!final && (
+            <div className="rs-cabecera">
+              <img src={escudoUrl} alt="" />
+              <div><strong>Mi {r.anio} en la Segunda</strong><small>{r.nombre} · Clave {r.clave}</small></div>
+            </div>
+          )}
           <ContenidoLamina id={id} r={r} enCurso={enCurso} fijo />
           <div className="rs-marca">2ª Compañía de Bomberos «Germania» · Puerto Montt</div>
         </div>

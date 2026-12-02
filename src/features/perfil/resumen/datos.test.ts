@@ -33,8 +33,15 @@ describe('resumen anual', () => {
     expect(insignias(base).map((i) => [i.id, i.ok])).toEqual([['noche', true], ['listo', true], ['maraton', true], ['mando', false]]);
   });
   it('solo las láminas con datos', () => {
-    expect(laminasDe(base)).toEqual(['portada', 'emergencias', 'horas', 'tipos', 'guardias', 'mes', 'dupla', 'insignias', 'resumen']);
-    const vacio = { ...base, emergencias: 0, minutos: 0, tipos: [], guardias: 0, noches: 0, companero: null, larga: null, meses: Array(12).fill(0) };
+    // Sin dupla de la compañía: solo «más llamados compartidos».
+    expect(laminasDe(base)).toEqual(['portada', 'emergencias', 'horas', 'tipos', 'guardias', 'mes', 'compartidos', 'insignias', 'resumen']);
+    // Dupla distinta de quien más salió: las dos láminas.
+    const otra = { ...base, dupla: { clave: '273', nombre: 'Guarda D. Cristóbal A.', juntos: 109 } };
+    expect(laminasDe(otra).filter((l) => l === 'compartidos' || l === 'dupla')).toEqual(['compartidos', 'dupla']);
+    // La misma persona: una sola lámina.
+    const misma = { ...base, dupla: { ...base.companero! } };
+    expect(laminasDe(misma).filter((l) => l === 'compartidos' || l === 'dupla')).toEqual(['dupla']);
+    const vacio = { ...base, dupla: null, companeros: [], emergencias: 0, minutos: 0, tipos: [], guardias: 0, noches: 0, companero: null, larga: null, meses: Array(12).fill(0) };
     expect(laminasDe(vacio)).toEqual(['portada', 'insignias', 'resumen']);
     expect(insignias(vacio).every((i) => !i.ok)).toBe(true);
   });

@@ -132,6 +132,29 @@ export function IlusDupla({ yo, otro, juntos }: { yo: string; otro: string; junt
   );
 }
 
+/** Tú al centro y tus 3 compañeros con más llamados alrededor, unidos por líneas. */
+export function IlusCompartidos({ yo, otros }: { yo: string; otros: Array<{ ini: string; juntos: number }> }) {
+  const pos = [{ x: 150, y: 48, r: 34 }, { x: 52, y: 150, r: 27 }, { x: 248, y: 150, r: 27 }];
+  return (
+    <svg viewBox="0 0 300 240" aria-hidden>
+      {otros.map((o, i) => (
+        <line key={`l${i}`} x1="150" y1="178" x2={pos[i].x} y2={pos[i].y} stroke="rgba(127,214,255,.55)" strokeWidth={i ? 3 : 5} strokeDasharray="2 9" strokeLinecap="round"
+          style={{ animation: `rs-titilar 2.4s ${i * 0.4}s ease-in-out infinite` }} />
+      ))}
+      {otros.map((o, i) => (
+        <g key={`c${i}`} className="rs-fb" style={{ animation: `rs-pop .6s ${0.25 + i * 0.15}s both` }}>
+          <circle cx={pos[i].x} cy={pos[i].y} r={pos[i].r} fill={i ? 'rgba(255,255,255,.14)' : '#7fd6ff'} />
+          <text x={pos[i].x} y={pos[i].y + (i ? 7 : 9)} textAnchor="middle" fontFamily={FT} fontWeight="700" fontSize={i ? 20 : 26} fill={i ? '#fff' : '#062033'}>{o.ini}</text>
+          <rect x={pos[i].x - 18} y={pos[i].y + pos[i].r - 6} width="36" height="18" rx="9" fill="#c81e1e" />
+          <text x={pos[i].x} y={pos[i].y + pos[i].r + 7} textAnchor="middle" fontFamily={FT} fontWeight="700" fontSize="12" fill="#fff">{o.juntos}</text>
+        </g>
+      ))}
+      <circle cx="150" cy="186" r="30" fill="#f2c318" />
+      <text x="150" y="194" textAnchor="middle" fontFamily={FT} fontWeight="700" fontSize="22" fill="#1a1400">{yo}</text>
+    </svg>
+  );
+}
+
 export function Medalla({ i }: { i: Insignia }) {
   const icono = {
     noche: <path d="M40 24a14 14 0 1 0 10 22a12 12 0 0 1-10-22z" fill="#fff" />,
