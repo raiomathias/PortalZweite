@@ -49,6 +49,30 @@ function perfil(desde, hasta) {
     emergenciasFuera: ps.filter(p => !fechasG.has(p.fecha_inicio)).reverse().map(p => ({ codigo: p.codigo, fecha: p.fecha_inicio, tipoActo: p.tipo_acto, enGuardia: false }))
   };
 }
+function resumenAnual(anio, clave) {
+  const c = clave || ADMIN; const d1 = anio + '-01-01', d2 = anio + '-12-31';
+  if (!P[c]) throw new Error('No existe la persona con clave ' + c);
+  const em = D.partes.filter(p => !p.es_prueba && p.fecha_inicio >= d1 && p.fecha_inicio <= d2 && /^\s*(10|6)\s*([-–—]|$)/.test(p.tipo_acto));
+  const mias = em.filter(p => p._asis.includes(c));
+  const dur = p => { if (!p.hora_inicio || !p.hora_termino) return null; const m = s => +s.slice(0, 2) * 60 + +s.slice(3, 5); const d = (m(p.hora_termino) - m(p.hora_inicio) + 1440) % 1440; return d > 0 && d <= 720 ? d : null; };
+  const fam = t => { const m = String(t).trim().replace(/[–—]/g, '-').match(/^(\d+(?:-\d+)?)/); return m ? m[1] : 'Otros'; };
+  const tipos = {}; mias.forEach(p => { const f = fam(p.tipo_acto); tipos[f] = (tipos[f] || 0) + 1; });
+  const meses = Array(12).fill(0); mias.forEach(p => { meses[+p.fecha_inicio.slice(5, 7) - 1]++; });
+  const conD = mias.map(p => ({ p, d: dur(p) })).filter(x => x.d != null).sort((a, b) => b.d - a.d || a.p.fecha_inicio.localeCompare(b.p.fecha_inicio));
+  const junto = {}; mias.forEach(p => p._asis.forEach(o => { if (o !== c) junto[o] = (junto[o] || 0) + 1; }));
+  const top = Object.keys(junto).sort((a, b) => junto[b] - junto[a] || a.localeCompare(b))[0];
+  const inas = i => !i.de_turno && /^\s*(falla|injustificad[oa]s?|justificad[oa]s?)(\s|$|[–—:·,-])/i.test(i.observacion || '');
+  const gu = D.guardias.filter(g => g.fecha >= d1 && g.fecha <= d2).map(g => ({ g, i: g.integrantes.find(i => i.clave === c && !inas(i)) })).filter(x => x.i);
+  return {
+    anio, clave: c, nombre: nombre(c), emergencias: mias.length, totalCia: em.length,
+    minutos: conD.reduce((s, x) => s + x.d, 0), conDuracion: conD.length,
+    larga: conD[0] ? { min: conD[0].d, fecha: conD[0].p.fecha_inicio, tipo: conD[0].p.tipo_acto.trim() } : null,
+    tipos: Object.keys(tipos).map(k => ({ acto: k, n: tipos[k] })).sort((a, b) => b.n - a.n || a.acto.localeCompare(b.acto)),
+    meses, guardias: gu.length, noches: gu.filter(x => x.g.tipo === 'Nocturna').length,
+    jefe: gu.filter(x => x.i.es_jefe).length, conductor: gu.filter(x => x.i.es_conductor && !x.i.es_jefe).length,
+    companero: top ? { clave: top, nombre: nombre(top), juntos: junto[top] } : null
+  };
+}
 function fichaParte(id) {
   const p = D.partes.find(x => x.id === Number(id)); if (!p) return null;
   return {
@@ -104,6 +128,7 @@ function handle(name, a) {
     case 'cerrar_sesion': return null;
     case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas'] };
     case 'pd_directorio': return directorio();
+    case 'pd_resumen_anual': return resumenAnual(Number(a.p_anio), a.p_clave);
     case 'pd_perfil': return perfil(a.p_desde, a.p_hasta);
     case 'pd_ranking_asistencia': return ranking(a.p_desde, a.p_hasta);
     case 'pd_emergencias_del_dia':

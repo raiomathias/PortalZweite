@@ -10,6 +10,7 @@ import { fFecha, hoyISO, nombreMes } from '@/lib/fechas';
 import { useCambiarFoto } from './foto';
 import { Podio } from './Podio';
 import { FilaRank, ListaRank, textoDistancia, textoEmpate } from './Ranking';
+import { TarjetaAnual } from './resumen/TarjetaAnual';
 
 type Modo = 'actual' | 'mes' | 'anual';
 
@@ -129,6 +130,8 @@ export default function PerfilPage() {
             onClick={() => toast.info('El cambio de contraseña y el tema están en Ajustes: toca tu foto, arriba a la derecha.')}>Ajustes y contraseña</Button>
         </div>
       </Card>
+
+      <TarjetaAnual esAdmin={esAdmin} />
 
       <Segmented<Modo> etiqueta="Período" valor={modo} onCambio={setModo} opciones={[{ valor: 'actual', texto: 'Mes actual' }, { valor: 'mes', texto: 'Otro mes' }, { valor: 'anual', texto: 'Año' }]} />
       {modo !== 'actual' && (
