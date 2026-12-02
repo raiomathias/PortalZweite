@@ -130,5 +130,10 @@ export interface ResumenAnual {
   tipos: Array<{ acto: string; n: number }>;
   meses: number[];
   guardias: number; noches: number; jefe: number; conductor: number;
+  /** Con quién más llamados compartió (no siempre es recíproco). */
   companero: { clave: string; nombre: string; juntos: number } | null;
+  /** Los 3 con más llamados compartidos. */
+  companeros?: Array<{ clave: string; nombre: string; juntos: number }>;
+  /** Pareja armada para toda la compañía: la misma para ambos (mínimo 3 llamados juntos). */
+  dupla?: { clave: string; nombre: string; juntos: number } | null;
 }

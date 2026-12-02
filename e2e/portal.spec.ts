@@ -256,6 +256,8 @@ test('Resumen anual: historia en Mi perfil, cada lámina se comparte como imagen
     await page.getByRole('button', { name: 'Lámina siguiente' }).click();
   }
   await expect(page.getByText(/Gracias por este año de servicio, Matías/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Más llamados con' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dupla del año' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar' }).click();
   // Vista de administrador: el de otra persona.
   await page.getByLabel('Como administrador, puedes ver el de cualquier voluntario:').selectOption('226');

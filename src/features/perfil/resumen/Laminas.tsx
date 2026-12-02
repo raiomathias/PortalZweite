@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ResumenAnual } from '@/api/types';
 import escudoUrl from '@/illustrations/escudo.webp';
-import { fechaLarga, hm, iniciales, insignias, mesMax, MESES_CORTOS, nf, primerNombre, tiposTop, type IdLamina } from './datos';
-import { Brasas, Confeti, IlusCarro, IlusDupla, IlusEscudo, IlusNoche, IlusReloj, Medalla } from './Ilustraciones';
+import { fechaLarga, hm, iniciales, insignias, mesMax, MESES_CORTOS, mismaDupla, nf, primerNombre, tiposTop, type IdLamina } from './datos';
+import { Brasas, Confeti, IlusCarro, IlusCompartidos, IlusDupla, IlusEscudo, IlusNoche, IlusReloj, Medalla } from './Ilustraciones';
 
 type Estilo = CSSProperties & Record<`--${string}`, string | number>;
 const NOMBRE_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -136,13 +136,31 @@ export function ContenidoLamina({ id, r, enCurso, fijo, acciones }: PropsLamina)
         </Lamina>
       );
     }
-    case 'dupla': {
-      const c = r.companero!;
+    case 'compartidos': {
+      const lista = (r.companeros?.length ? r.companeros : r.companero ? [r.companero] : []).slice(0, 3);
+      const c = lista[0];
       return (
-        <Lamina ilus={<IlusDupla yo={iniciales(r.nombre)} otro={iniciales(c.nombre)} juntos={c.juntos} />}>
-          <div className="rs-eyebrow">Tu dupla del año</div>
+        <Lamina ilus={<IlusCompartidos yo={iniciales(r.nombre)} otros={lista.map((x) => ({ ini: iniciales(x.nombre), juntos: x.juntos }))} />}>
+          <div className="rs-eyebrow">Más llamados compartidos</div>
           <div className="rs-unidad grande">{c.nombre}</div>
-          <p className="rs-frase">Coincidieron en <b>{c.juntos} {c.juntos === 1 ? 'emergencia' : 'emergencias'}</b>. Nadie salió más veces contigo.</p>
+          <p className="rs-frase">
+            Salieron juntos a <b>{c.juntos} {c.juntos === 1 ? 'llamado' : 'llamados'}</b>. Nadie compartió más emergencias contigo
+            {lista.length > 1 && <>; le siguen <b>{lista.slice(1).map((x) => x.nombre).join(' y ')}</b></>}.
+          </p>
+        </Lamina>
+      );
+    }
+    case 'dupla': {
+      const d = r.dupla!, mismo = mismaDupla(r);
+      return (
+        <Lamina ilus={<IlusDupla yo={iniciales(r.nombre)} otro={iniciales(d.nombre)} juntos={d.juntos} />}>
+          <div className="rs-eyebrow">Tu dupla del año</div>
+          <div className="rs-unidad grande">{d.nombre}</div>
+          <p className="rs-frase">
+            {mismo
+              ? <>Compartieron <b>{d.juntos} llamados</b>: es con quien más saliste y tú también eres su dupla.</>
+              : <>Compartieron <b>{d.juntos} llamados</b>. Las duplas se arman para toda la compañía, una por persona, y son las mismas para los dos.</>}
+          </p>
         </Lamina>
       );
     }
@@ -169,22 +187,40 @@ export function ContenidoLamina({ id, r, enCurso, fijo, acciones }: PropsLamina)
     }
     case 'resumen': {
       const logradas = insignias(r).filter((x) => x.ok);
+      const comp = (r.companeros?.length ? r.companeros : r.companero ? [r.companero] : []).slice(0, 3);
+      const tipos = tiposTop(r, 3).filter((t) => t.acto !== 'Otros').slice(0, 3);
+      const { i: iMax, n: nMax } = mesMax(r);
       return (
-        <Lamina ilus={
-          <div className="rs-resumen">
-            <div className="rs-res-cab"><img src={escudoUrl} alt="" /><div><strong>{r.nombre}</strong><small>Clave {r.clave} · Mi {r.anio} en la Segunda</small></div></div>
-            <div className="rs-res-grid">
-              <div><b>{nf(r.emergencias)}</b><span>emergencias</span></div>
-              <div><b>{nf(Math.round(r.minutos / 60))} h</b><span>en emergencias</span></div>
-              <div><b>{nf(r.guardias)}</b><span>guardias</span></div>
-              <div><b>{nf(r.noches)}</b><span>noches</span></div>
-            </div>
-            {logradas.length > 0 && <div className="rs-res-ins">{logradas.map((x) => <span key={x.id}>{x.titulo}</span>)}</div>}
+        <div className="rs-lamina rs-wr">
+          <div className="rs-wr-cab rs-entra">
+            <img src={escudoUrl} alt="" />
+            <div><strong>{r.nombre}</strong><small>Mi {r.anio} en la Segunda · Clave {r.clave}</small></div>
           </div>
-        }>
-          <p className="rs-frase" style={{ marginTop: 0 }}>Gracias por {enCurso ? 'este' : 'un'} año de servicio, {pn}.</p>
+          <div className="rs-wr-listas rs-anim">
+            <div>
+              <h4>Más llamados con</h4>
+              {comp.length ? <ol>{comp.map((x) => <li key={x.clave}><span>{x.nombre}</span></li>)}</ol> : <p>Sin llamados compartidos</p>}
+            </div>
+            <div>
+              <h4>Lo que más atendiste</h4>
+              {tipos.length ? <ol>{tipos.map((t) => <li key={t.acto}><span>{t.acto}</span><em>{t.n}</em></li>)}</ol> : <p>Sin emergencias</p>}
+            </div>
+          </div>
+          <div className="rs-wr-datos rs-anim">
+            <div><h4>Emergencias</h4><b>{nf(r.emergencias)}</b></div>
+            <div><h4>Horas en terreno</h4><b>{nf(Math.round(r.minutos / 60))}<small> h</small></b></div>
+            <div><h4>Guardias</h4><b>{nf(r.guardias)}</b><small>{nf(r.noches)} {r.noches === 1 ? 'noche' : 'noches'}</small></div>
+            <div><h4>Mes más intenso</h4><b className="txt">{nMax ? NOMBRE_MES[iMax] : '—'}</b></div>
+          </div>
+          {(r.dupla || logradas.length > 0) && (
+            <div className="rs-wr-pie rs-anim">
+              {r.dupla && <div><h4>Dupla del año</h4><b>{r.dupla.nombre}</b></div>}
+              {logradas.length > 0 && <div className="rs-res-ins">{logradas.map((x) => <span key={x.id}>{x.titulo}</span>)}</div>}
+            </div>
+          )}
+          <p className="rs-wr-gracias">Gracias por {enCurso ? 'este' : 'un'} año de servicio, {pn}.</p>
           {acciones}
-        </Lamina>
+        </div>
       );
     }
   }

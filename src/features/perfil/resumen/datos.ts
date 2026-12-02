@@ -1,7 +1,7 @@
 import type { ResumenAnual } from '@/api/types';
 import { nombreMes } from '@/lib/fechas';
 
-export type IdLamina = 'portada' | 'emergencias' | 'horas' | 'tipos' | 'guardias' | 'mes' | 'dupla' | 'insignias' | 'resumen';
+export type IdLamina = 'portada' | 'emergencias' | 'horas' | 'tipos' | 'guardias' | 'mes' | 'compartidos' | 'dupla' | 'insignias' | 'resumen';
 
 /** Fondo y color de acento de cada lámina (la historia tiene una sola estética oscura). */
 export const ESTILO: Record<IdLamina, { fondo: string; acento: string }> = {
@@ -11,9 +11,10 @@ export const ESTILO: Record<IdLamina, { fondo: string; acento: string }> = {
   tipos: { fondo: 'linear-gradient(170deg, #3a1608 0%, #6e2a0c 50%, #1f0b04 100%)', acento: '#ffb547' },
   guardias: { fondo: 'linear-gradient(175deg, #1a1550 0%, #2a2470 55%, #0e0b33 100%)', acento: '#b8b3ff' },
   mes: { fondo: 'linear-gradient(170deg, #0b3a3a 0%, #0f5450 50%, #062424 100%)', acento: '#f2c318' },
+  compartidos: { fondo: 'linear-gradient(170deg, #0d4a63 0%, #0b3550 55%, #061c2c 100%)', acento: '#7fd6ff' },
   dupla: { fondo: 'linear-gradient(170deg, #14508f 0%, #0b2a52 60%, #061428 100%)', acento: '#f2c318' },
   insignias: { fondo: 'radial-gradient(110% 60% at 50% 25%, #2b5a2f 0%, #123a1d 50%, #08200f 100%)', acento: '#f2c318' },
-  resumen: { fondo: 'linear-gradient(175deg, #0b2a52 0%, #071a33 100%)', acento: '#f2c318' },
+  resumen: { fondo: 'linear-gradient(160deg, #123c73 0%, #0b2a52 45%, #2a0b0b 100%)', acento: '#f2c318' },
 };
 
 /** Láminas que tienen algo que mostrar; la portada, las insignias y el resumen van siempre. */
@@ -24,10 +25,15 @@ export function laminasDe(r: ResumenAnual): IdLamina[] {
   if (r.tipos.length > 0) l.push('tipos');
   if (r.guardias > 0) l.push('guardias');
   if (r.emergencias > 0) l.push('mes');
-  if (r.companero) l.push('dupla');
+  // Si la dupla es la misma persona con quien más salió, va una sola lámina («dupla»).
+  if (r.companero && !mismaDupla(r)) l.push('compartidos');
+  if (r.dupla) l.push('dupla');
   l.push('insignias', 'resumen');
   return l;
 }
+
+/** La dupla de la compañía coincide con quien más llamados compartió. */
+export const mismaDupla = (r: ResumenAnual) => !!r.dupla && r.dupla.clave === r.companero?.clave;
 
 export interface Insignia { id: 'noche' | 'listo' | 'maraton' | 'mando'; titulo: string; detalle: string; ok: boolean; color: string }
 /** Umbrales: 10 noches, 50 emergencias, una emergencia de 5 h o más, 5 guardias como jefe. */
