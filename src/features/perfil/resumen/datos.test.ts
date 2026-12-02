@@ -39,3 +39,15 @@ describe('resumen anual', () => {
     expect(insignias(vacio).every((i) => !i.ok)).toBe(true);
   });
 });
+
+describe('cuándo y qué año se muestra', async () => {
+  const { anioResumen, resumenEnInicio } = await import('./TarjetaAnual');
+  it('en Inicio solo diciembre y enero', () => {
+    expect(['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-15', '2027-02-01'].map(resumenEnInicio)).toEqual([false, true, true, true, false]);
+  });
+  it('en enero se resume el año que terminó', () => {
+    expect(anioResumen('2026-12-02')).toBe(2026);
+    expect(anioResumen('2027-01-20')).toBe(2026);
+    expect(anioResumen('2027-02-01')).toBe(2027);
+  });
+});

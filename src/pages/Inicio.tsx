@@ -9,6 +9,7 @@ import { Badge, Skeleton, TRAZO } from '@/components/ui';
 import { fFechaLarga, fHora, horaActual, hoyISO, nombreMes, rangoMes } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
 import { cargasVencidas } from '@/lib/inventario';
+import { resumenEnInicio, TarjetaAnual } from '@/features/perfil/resumen/TarjetaAnual';
 
 const I = { size: 20, strokeWidth: TRAZO };
 function Acceso({ a, icono, titulo, children }: { a: string; icono: ReactNode; titulo: string; children: ReactNode }) {
@@ -35,6 +36,7 @@ export default function Inicio() {
   return (
     <Pagina titulo="Portal Zweite">
       <div><p className="text-tinta2">{fFechaLarga(hoy)}</p><h2 className="titulo text-[28px] leading-tight">Hola, {sesion?.nombre.split(' ')[0]}</h2></div>
+      {resumenEnInicio(hoy) && <TarjetaAnual compacta />}
       <Link to="/emergencia" className="flex items-center gap-3.5 rounded-2xl bg-rojo-600 p-4 text-white no-underline shadow-[0_6px_18px_rgba(200,30,30,.28)] transition-transform duration-150 ease-out active:scale-[0.98]">
         <span className="grid size-[52px] shrink-0 place-items-center rounded-[14px] bg-white/15"><Siren size={26} strokeWidth={TRAZO} /></span>
         <span className="flex-1"><b className="titulo block text-[21px] leading-tight">Registrar emergencia</b>Parte de emergencia por secciones</span>

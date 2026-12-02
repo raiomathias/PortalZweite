@@ -6,15 +6,44 @@ import escudoUrl from '@/illustrations/escudo.webp';
 import { hoyISO } from '@/lib/fechas';
 import { HistoriaAnual } from './Historia';
 
-/** Acceso a «Tu año en la Segunda» desde Mi perfil. El Administrador de sistema puede abrir el de cualquiera. */
-export function TarjetaAnual({ esAdmin }: { esAdmin: boolean }) {
-  const hoy = hoyISO();
+/** Año que se resume: en enero, el que acaba de terminar; el resto del año, el que está en curso. */
+export function anioResumen(hoy: string): number {
   const anio = Number(hoy.slice(0, 4));
+  return hoy.slice(5, 7) === '01' ? anio - 1 : anio;
+}
+/** En Inicio la tarjeta se muestra solo en diciembre y enero. */
+export const resumenEnInicio = (hoy: string) => ['12', '01'].includes(hoy.slice(5, 7));
+
+/**
+ * Acceso a «Tu año en la Segunda». En Mi perfil va completa (y el Administrador de sistema puede abrir el de
+ * cualquiera); en Inicio, `compacta`: una sola fila con el botón.
+ */
+export function TarjetaAnual({ esAdmin = false, compacta = false }: { esAdmin?: boolean; compacta?: boolean }) {
+  const hoy = hoyISO();
+  const anio = anioResumen(hoy);
   const [abierta, setAbierta] = useState<{ clave: string | null } | null>(null);
   const [otra, setOtra] = useState('');
   const { dir } = useDirectorio();
   const personas = useMemo(() => [...dir.todos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')), [dir.todos]);
 
+  const historia = <HistoriaAnual abierto={!!abierta} onCerrar={() => setAbierta(null)} anio={anio} enCurso={hoy < `${anio}-12-31`} clave={abierta?.clave ?? null} />;
+  if (compacta) {
+    return (
+      <section className="relative flex items-center gap-3.5 overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#0b2a52_0%,#14508f_100%)] p-4 text-white shadow-[0_6px_18px_rgba(7,26,51,.25)]">
+        <img src={escudoUrl} alt="" className="h-[52px] w-auto shrink-0 drop-shadow-[0_2px_4px_rgba(0,0,0,.35)]" />
+        <div className="min-w-0 flex-1">
+          <div className="text-[11.5px] font-semibold tracking-[0.07em] text-oro-400 uppercase">Resumen anual</div>
+          <b className="titulo block text-[21px] leading-tight">Tu {anio} en la Segunda</b>
+          <span className="text-[12.5px] text-white/80">Mira tu año y compártelo en Instagram o WhatsApp</span>
+        </div>
+        <button type="button" onClick={() => setAbierta({ clave: null })}
+          className="inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-oro-400 px-3.5 font-semibold text-[#1a1400] hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+          <Sparkles size={17} strokeWidth={TRAZO} /><span className="max-[380px]:sr-only">Ver mi año</span>
+        </button>
+        {historia}
+      </section>
+    );
+  }
   return (
     <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(135deg,#0b2a52_0%,#14508f_100%)] p-4 text-white shadow-[0_10px_30px_rgba(7,26,51,.25)]">
       <img src={escudoUrl} alt="" className="pointer-events-none absolute -top-5 -right-7 h-[130px] w-auto rotate-[10deg] opacity-15" />
@@ -42,7 +71,7 @@ export function TarjetaAnual({ esAdmin }: { esAdmin: boolean }) {
           </div>
         )}
       </div>
-      <HistoriaAnual abierto={!!abierta} onCerrar={() => setAbierta(null)} anio={anio} enCurso={hoy < `${anio}-12-31`} clave={abierta?.clave ?? null} />
+      {historia}
     </section>
   );
 }
