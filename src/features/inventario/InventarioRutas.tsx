@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { BatteryCharging, ClipboardList, History, List, Map as MapIcon, Plus, QrCode, Users } from 'lucide-react';
+import { BatteryCharging, ClipboardList, History, IdCard, List, Map as MapIcon, Plus, QrCode, Truck, Users } from 'lucide-react';
 import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
 import { Pagina } from '@/components/layout/Pagina';
 import { IconButton, ListaSkeleton, Tabs, TRAZO, useToast, type TabDef } from '@/components/ui';
 import { FILTROS_VACIOS, InvCtx, useCacheInventario, type ClaveFiltros, type CtxInv, type Filtros, type Vista } from './comunes';
 import Mapa from './Mapa';
+import Carros from './Carros';
+import Conductores from './Conductores';
 import Lista from './Lista';
 import Bitacora from './Bitacora';
 import Cargas from './Cargas';
@@ -62,10 +64,12 @@ export default function InventarioRutas() {
     usuarios: permisos.acceso_panel_usuarios === true, auditoria: esAdminSistema,
   };
   const tabs: TabDef[] = [
+    { a: `${BASE}/carros`, texto: 'Carros', icono: <Truck {...IT} /> },
     { a: `${BASE}/mapa`, texto: 'Mapa del carro', icono: <MapIcon {...IT} /> },
     { a: `${BASE}/lista`, texto: 'Lista', icono: <List {...IT} /> },
     ...(ve.bitacora ? [{ a: `${BASE}/bitacora`, texto: 'Bitácora', icono: <ClipboardList {...IT} /> }] : []),
     ...(ve.cargas ? [{ a: `${BASE}/cargas`, texto: 'Niveles de carga', icono: <BatteryCharging {...IT} /> }] : []),
+    { a: `${BASE}/conductores`, texto: 'Conductores', icono: <IdCard {...IT} /> },
     ...(ve.agregar ? [{ a: `${BASE}/agregar`, texto: 'Agregar', icono: <Plus {...IT} /> }] : []),
     ...(ve.usuarios ? [{ a: `${BASE}/usuarios`, texto: 'Usuarios', icono: <Users {...IT} /> }] : []),
     ...(ve.auditoria ? [{ a: `${BASE}/auditoria`, texto: 'Auditoría', icono: <History {...IT} /> }] : []),
@@ -96,7 +100,9 @@ export default function InventarioRutas() {
         </div>}>
         <div className="contents" style={{ ['--inv-top' as string]: `${tope}px` }}>
           <Routes>
-            <Route index element={aMapa} />
+            <Route index element={<Navigate to={`${BASE}/carros`} replace />} />
+            <Route path="carros" element={<Carros />} />
+            <Route path="conductores" element={<Conductores />} />
             <Route path="mapa" element={<Mapa />} />
             <Route path="lista" element={<Lista />} />
             <Route path="bitacora" element={ve.bitacora ? <Bitacora /> : aMapa} />

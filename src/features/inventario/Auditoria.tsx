@@ -4,8 +4,8 @@ import { ChevronDown, Filter } from 'lucide-react';
 import * as api from '@/api';
 import type { AuditoriaSistema } from '@/api/types';
 import { Titulo } from '@/components/layout/Pagina';
-import { Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, Input, ListaSkeleton, TRAZO, usePaginado } from '@/components/ui';
-import { fFecha, fFechaHora } from '@/lib/fechas';
+import { Badge, BotonExcel, Button, Card, EmptyState, ErrorState, FechaInput, Field, Input, ListaSkeleton, TRAZO, usePaginado } from '@/components/ui';
+import { fFecha, fFechaHora, hoyISO } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
 import { Entrada, I } from './comunes';
 
@@ -129,7 +129,11 @@ export default function Auditoria() {
           : !lista.length ? <EmptyState tipo="busqueda" titulo="Sin registros" texto="No se encontraron registros de auditoría con estos filtros." />
             : (
               <>
-                <p className="text-[12.5px] text-tinta2" role="status">{plural(lista.length, 'registro', 'registros')}</p>
+                <div className="flex items-center gap-2">
+                  <p className="flex-1 text-[12.5px] text-tinta2" role="status">{plural(lista.length, 'registro', 'registros')}</p>
+                  <BotonExcel archivo={`auditoria_inventario_${hoyISO()}`} hoja="Auditoría inventario" columnas={['Fecha', 'Acción', 'Tabla', 'Registro', 'Responsable', 'Campo', 'Antes', 'Después']}
+                    filas={() => lista.flatMap((l) => { const c = cambiosDe(l.detalles, l.accion).filas; const base = [fFechaHora(l.created_at), ACCIONES[l.accion]?.texto ?? l.accion, TABLAS[l.tabla_afectada] ?? l.tabla_afectada, l.registro_afectado, l.usuario_responsable]; return c.length ? c.map((x) => [...base, x.campo, x.antes, x.despues]) : [base]; })} />
+                </div>
                 <div className="grid items-start gap-3 lg:grid-cols-2">{visibles.map((log, i) => <Entrada key={log.id ?? i} i={i % 20}><TarjetaAuditoria log={log} /></Entrada>)}</div>
                 <div className="flex flex-col items-stretch">{boton}</div>
               </>

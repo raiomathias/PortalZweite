@@ -80,7 +80,7 @@ test('Guardia: carga la existente y guarda', async ({ page }) => {
 test('Inventario: mapa, compartimento, lista con búsqueda y cargas', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'inventario');
+  await ir(page, 'inventario/mapa');
   await page.getByRole('button', { name: /G3/ }).first().click();
   await expect(page.getByRole('dialog')).toContainText('G3');
   await page.keyboard.press('Escape');

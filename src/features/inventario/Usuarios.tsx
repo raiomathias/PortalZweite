@@ -3,14 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, UserPlus } from 'lucide-react';
 import * as api from '@/api';
 import type { Usuario } from '@/api/types';
+import { ROL_ADMIN, useCargos, useSesion } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
+import { hoyISO } from '@/lib/fechas';
 import { Avatar, Aviso, Badge, Buscador, Button, Consulta, DataTable, EmptyState, Field, Input, Select, Sheet, TRAZO, useToast, type Columna } from '@/components/ui';
 import { plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
 import { Entrada, I, msgError, PieHoja, useInv } from './comunes';
 
 const CLAVE = ['inv-usuarios'] as const;
-const ROLES = ['Aspirante', 'Voluntario', 'Encargado de material menor', 'Oficial', 'Administrador de sistema'];
 
 /** Contraseña oculta por defecto, con botón para verla. Solo se muestra si el rol tiene permiso y el servidor la envía. */
 function Contrasena({ u, visible, alternar }: { u: Usuario; visible: boolean; alternar: () => void }) {
@@ -47,7 +48,7 @@ export default function Usuarios() {
       <Titulo detalle="Personas que pueden ingresar al portal y su rol." accion={<Button tam="sm" className="h-11 lg:h-9" icono={<UserPlus {...I} />} onClick={() => setNuevo(true)}>Nuevo usuario</Button>}>Usuarios</Titulo>
       <Consulta q={q} esVacio={(d) => !d || !d.length} vacio={<EmptyState tipo="busqueda" titulo="Aún no hay usuarios" texto="Crea el primero con «Nuevo usuario»." />}>
         {(lista) => {
-          if (esc) return <DataTable columnas={columnas} filas={lista} orden="nombre" dir={1} limite={25} vacio="Nadie coincide con la búsqueda." />;
+          if (esc) return <DataTable columnas={columnas} filas={lista} orden="nombre" dir={1} limite={25} csv={`usuarios_${hoyISO()}.csv`} vacio="Nadie coincide con la búsqueda." />;
           const t = texto.trim().toLowerCase();
           const fil = t ? lista.filter((u) => `${u.nombre} ${u.usuario} ${u.permisos}`.toLowerCase().includes(t)) : lista;
           return (
@@ -84,7 +85,11 @@ function NuevoUsuario({ abierto, onCerrar }: { abierto: boolean; onCerrar: () =>
   const qc = useQueryClient();
   const toast = useToast();
   const id = useId();
-  const VACIO = { usuario: '', nombre: '', contrasena: '', permisos: ROLES[0] };
+  const { esAdminSistema } = useSesion();
+  const { nombres } = useCargos(abierto);
+  // Solo un Administrador de sistema puede crear otro administrador (el servidor también lo exige).
+  const roles = esAdminSistema ? nombres : nombres.filter((r) => r !== ROL_ADMIN);
+  const VACIO = { usuario: '', nombre: '', contrasena: '', permisos: roles.includes('Aspirante') ? 'Aspirante' : roles[0] };
   const [d, setD] = useState(VACIO);
   const [err, setErr] = useState<Partial<Record<'usuario' | 'nombre' | 'contrasena', string>>>({});
   const set = (k: keyof typeof d) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setD((v) => ({ ...v, [k]: e.target.value })); setErr((x) => ({ ...x, [k]: undefined })); };
@@ -107,7 +112,7 @@ function NuevoUsuario({ abierto, onCerrar }: { abierto: boolean; onCerrar: () =>
         <Field etiqueta="Usuario" htmlFor={`${id}-u`} error={err.usuario} ayuda="Normalmente es la clave de la persona, por ejemplo 225."><Input id={`${id}-u`} value={d.usuario} invalido={!!err.usuario} onChange={set('usuario')} autoComplete="off" autoCapitalize="none" /></Field>
         <Field etiqueta="Nombre" htmlFor={`${id}-n`} error={err.nombre}><Input id={`${id}-n`} value={d.nombre} invalido={!!err.nombre} onChange={set('nombre')} autoComplete="off" /></Field>
         <Field etiqueta="Contraseña" htmlFor={`${id}-c`} error={err.contrasena}><Input id={`${id}-c`} value={d.contrasena} invalido={!!err.contrasena} onChange={set('contrasena')} autoComplete="off" autoCapitalize="none" spellCheck={false} /></Field>
-        <Field etiqueta="Permisos" htmlFor={`${id}-p`}><Select id={`${id}-p`} value={d.permisos} onChange={set('permisos')}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field>
+        <Field etiqueta="Permisos" htmlFor={`${id}-p`}><Select id={`${id}-p`} value={d.permisos} onChange={set('permisos')}>{(roles.includes(d.permisos) ? roles : [d.permisos, ...roles]).map((r) => <option key={r}>{r}</option>)}</Select></Field>
         {crear.isError && <Aviso tono="peligro" titulo="No se pudo crear el usuario">{msgError(crear.error)}</Aviso>}
         <PieHoja>
           <Button variante="secundario" onClick={cerrar} disabled={crear.isPending}>Cancelar</Button>

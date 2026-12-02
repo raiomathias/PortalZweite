@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { animate, useInView } from 'motion/react';
-import { ArrowDown, ArrowUp, Download } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FileSpreadsheet } from 'lucide-react';
 import { cn, descargarCSV, fNum } from '@/lib/formato';
 import { useMovimientoReducido } from '@/lib/hooks';
 import { Button, TRAZO } from './basicos';
 import { Buscador } from './campos';
+import { useToast } from './avisos';
+import { descargarExcel, type Celda } from '@/lib/excel';
 
 /** Número que sube de 0 al valor al entrar en pantalla. */
 export function Contador({ valor, dec = 0 }: { valor: number; dec?: number }) {
@@ -66,6 +68,21 @@ export function Barra({ pct, color = 'var(--pz-c1)', alto = 6, className }: { pc
   return <div className={cn('overflow-hidden rounded-full bg-surf2', className)} style={{ height: alto }}><div className="pz-crecer-x h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} /></div>;
 }
 
+const hojaDe = (archivo: string) => archivo.replace(/\.(csv|xlsx)$/i, '').replace(/_\d{4}-\d{2}-\d{2}$/, '').replace(/[_-]+/g, ' ').trim();
+
+/** Botón «Excel»: descarga un .xlsx con las filas (se calculan al hacer clic). */
+export function BotonExcel({ archivo, hoja, columnas, filas, className, texto = 'Excel' }: { archivo: string; hoja?: string; columnas: string[]; filas: () => Celda[][]; className?: string; texto?: string }) {
+  const toast = useToast();
+  const [ocupado, setOcupado] = useState(false);
+  const bajar = async () => {
+    setOcupado(true);
+    try { await descargarExcel(archivo, { nombre: hoja || hojaDe(archivo), columnas, filas: filas() }); }
+    catch { toast.error('No se pudo generar el Excel.'); }
+    finally { setOcupado(false); }
+  };
+  return <Button variante="secundario" tam="sm" className={cn('no-imprimir', className)} cargando={ocupado} icono={<FileSpreadsheet size={16} strokeWidth={TRAZO} />} onClick={() => void bajar()}>{texto}</Button>;
+}
+
 export interface Columna<F> { k: string; t: string; num?: boolean; render?: (f: F) => ReactNode; valor?: (f: F) => string | number | null | undefined; sinOrden?: boolean; ancho?: string }
 /** Tabla con orden por columna, búsqueda, «ver más» y descarga CSV. */
 export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, className }: {
@@ -88,6 +105,7 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
       {(buscar || csv) && (
         <div className="no-imprimir flex flex-wrap items-center gap-2">
           {buscar && <Buscador value={q} onChange={setQ} placeholder="Buscar en la tabla" className="min-w-[180px] flex-1" />}
+          {csv && <BotonExcel archivo={csv} hoja={hojaDe(csv)} columnas={columnas.map((c) => c.t)} filas={() => lista.map((f) => columnas.map((c) => val(f, c)))} />}
           {csv && <Button variante="secundario" tam="sm" icono={<Download size={16} strokeWidth={TRAZO} />} onClick={() => descargarCSV(csv, [columnas.map((c) => c.t), ...lista.map((f) => columnas.map((c) => val(f, c)))])}>CSV</Button>}
         </div>
       )}

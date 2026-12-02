@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { BatteryWarning, CalendarClock, History, Siren, TriangleAlert, Wrench } from 'lucide-react';
 import type { ItemInventario } from '@/api/types';
 import { Titulo } from '@/components/layout/Pagina';
-import { Badge, Barra, Button, EmptyState, TRAZO, usePaginado } from '@/components/ui';
-import { fFecha } from '@/lib/fechas';
+import { Badge, Barra, BotonExcel, Button, EmptyState, TRAZO, usePaginado } from '@/components/ui';
+import { fFecha, hoyISO } from '@/lib/fechas';
 import { cn } from '@/lib/formato';
 import { diasHasta, estadoCarga, nivelDe, type EstadoCarga } from '@/lib/inventario';
 import { BarraFiltros, detalleItem, Entrada, EstadoOperativo, filtrarItems, I, Miniatura, SinCoincidencias, useInv } from './comunes';
@@ -91,6 +91,10 @@ export default function Cargas() {
                 <Badge tono="peligro"><BatteryWarning size={13} strokeWidth={2} />{nv} {nv === 1 ? 'intervención vencida' : 'intervenciones vencidas'}</Badge>
                 <Badge tono="aviso">{np} por vencer</Badge>
                 <Badge tono="exito">{items.length - nv - np} al día</Badge>
+                <span className="flex-1" />
+                <BotonExcel archivo={`niveles_de_carga_${hoyISO()}`} hoja="Niveles de carga"
+                  columnas={['UID', 'Material', 'Máquina', 'Cortina', 'Nivel (%)', 'Fecha del nivel', 'Estado', 'Próxima intervención', 'Estado operativo']}
+                  filas={() => items.map((it) => [it.uid_inventario, it.nombre, it.maquina, it.cortina, nivelDe(it), it.fecha_ultimo_nivel_carga, { vencida: 'Vencida', 'por-vencer': 'Por vencer', 'al-dia': 'Al día' }[estadoCarga(it)], it.proxima_intervencion, it.estado_operativo])} />
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
                 {visibles.map((it, i) => <Entrada key={it.uid_inventario} i={i % 24}><TarjetaCarga item={it} /></Entrada>)}

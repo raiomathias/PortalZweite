@@ -6,8 +6,8 @@ import * as api from '@/api';
 import type { ParteAdmin } from '@/api/types';
 import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
-import { Badge, Buscador, Button, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, ListaSkeleton, Segmented, TRAZO, usePaginado } from '@/components/ui';
-import { fFecha, fHora } from '@/lib/fechas';
+import { Badge, BotonExcel, Buscador, Button, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, ListaSkeleton, Segmented, TRAZO, usePaginado } from '@/components/ui';
+import { fFecha, fHora, hoyISO } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
 import { useEsEscritorio, useRetardo } from '@/lib/hooks';
 import { MenuMas, PanelFiltros, type AccionMenu } from '../comunes';
@@ -67,7 +67,13 @@ export default function EmergenciasPage() {
   return (
     <>
       <Titulo detalle={esAdminSistema ? 'Consulta y administra la ficha completa de cada parte.' : 'Consulta de los partes registrados (solo lectura).'}
-        accion={<IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>}>
+        accion={<div className="flex items-center gap-1.5">
+          {lista.length > 0 && <BotonExcel archivo={`partes_${hoyISO()}`} hoja="Partes" texto="Excel"
+            columnas={['Código', 'Fecha', 'Hora inicio', 'Hora término', 'Acto', 'Dirección', 'Ciudad', 'Mando CBPM', 'Mando Compañía', 'Material mayor', 'Conductores', 'Máquinas concurrentes', 'Asistentes', 'Reportado por', 'Prueba']}
+            filas={() => lista.map((p) => [codigo(p), p.fecha_inicio, fHora(p.hora_inicio), fHora(p.hora_termino), p.tipo_acto, p.direccion, p.ciudad, p.mando_cbpm, p.mando_compania, mayor(p),
+              (p.unidades ?? []).filter((u) => u.conductor).map((u) => `${u.unidad}: ${nombreDe(u.conductor)}`).join(', '), p.maquinas_concurrentes, p.asistentes?.length ?? 0, reporto(p), p.es_prueba ? 'Sí' : 'No'])} />}
+          <IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>
+        </div>}>
         Partes de emergencia
       </Titulo>
 

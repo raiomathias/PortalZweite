@@ -7,8 +7,9 @@ import * as api from '@/api';
 import type { Guardia, IntegranteGuardia } from '@/api/types';
 import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
-import { Avatar, Badge, Button, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, Kv, ListaSkeleton, Sheet, TRAZO, usePaginado } from '@/components/ui';
-import { fFecha, fFechaLarga } from '@/lib/fechas';
+import { Avatar, Badge, BotonExcel, Button, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, Kv, ListaSkeleton, Sheet, TRAZO, usePaginado } from '@/components/ui';
+import { fFecha, fFechaLarga, hoyISO } from '@/lib/fechas';
+import { textoIntegrante } from '@/lib/guardiaEstado';
 import { plural } from '@/lib/formato';
 import { PanelFiltros } from './comunes';
 
@@ -74,7 +75,13 @@ export default function GuardiasPage() {
   return (
     <>
       <Titulo detalle="Guardias diurnas y nocturnas registradas, con sus integrantes."
-        accion={<IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>}>
+        accion={<div className="flex items-center gap-1.5">
+          {lista.length > 0 && <BotonExcel archivo={`guardias_${hoyISO()}`} hoja="Guardias"
+            columnas={['Fecha', 'Tipo', 'Rol', 'Clave', 'Nombre', 'Estado', 'Pieza', 'Cama', 'Observaciones de la guardia', 'Emergencias']}
+            filas={() => lista.flatMap((g) => g.integrantes.map((i) => [g.fecha, g.tipo, i.es_jefe ? 'Jefe de guardia' : i.es_conductor ? 'Conductor' : 'Integrante', i.clave, i.nombre,
+              textoIntegrante(leerIntegrante(i.de_turno, i.observacion)), i.pieza, i.cama, g.observaciones, g.emergencias.map((e) => e.codigo).join(', ')]))} />}
+          <IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>
+        </div>}>
         Guardias
       </Titulo>
       {q.isPending ? <KpisSkeleton n={3} /> : q.isError ? null : (

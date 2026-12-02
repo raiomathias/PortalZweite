@@ -1,6 +1,6 @@
 # Portal Zweite
 
-Portal de la 2ª Compañía de Bomberos «Germania» de Puerto Montt: partes de emergencia, guardias, inventario de material menor, perfil con ranking, panel de administración y estadísticas.
+Portal de la 2ª Compañía de Bomberos «Germania» de Puerto Montt: partes de emergencia, guardias, material mayor (carros y su estado), conductores habilitados por carro, inventario de material menor, perfil con ranking, panel de administración con cargos y permisos configurables, estadísticas y exportación a Excel.
 
 Interfaz en React + TypeScript + Tailwind sobre las mismas funciones (RPC) de Supabase de siempre. El backend no cambió.
 
@@ -27,7 +27,7 @@ npm run build        # compila a dist/
 | `src/features/` | Emergencia, guardia, perfil, inventario, admin, estadísticas |
 | `src/lib/` | Fechas (America/Santiago), formatos es-CL, cálculos de estadísticas, PDF |
 | `legacy/` | La app anterior, intacta. Se publica en `/legacy/` para poder volver atrás |
-| `sql/` | Respaldos de las funciones SQL (sin cambios) |
+| `sql/` | Respaldos de las funciones SQL. Los archivos `2026-12_*.sql` son migraciones ya aplicadas en Supabase (seguridad, material mayor, conductores y cargos) |
 | `docs/` | Plan de rediseño, capturas, prototipo y backend simulado |
 
 ## Publicación

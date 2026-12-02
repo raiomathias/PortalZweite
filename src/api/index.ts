@@ -67,6 +67,25 @@ export const pdAdminAuditoria = (entidad: string | null, texto: string | null) =
 export const pdAdminStatsDatos = () => rpc<T.StatsDatos>('pd_admin_stats_datos');
 export const pdStatsVerParte = (id: number) => rpc<T.FichaParte>('pd_stats_ver_parte', { p_id: id });
 
+// ── Material mayor y conductores ──
+export const pdCarros = () => rpc<T.Carro[]>('pd_carros');
+export const pdCarroDetalle = (maquina: string) => rpc<T.CarroDetalle>('pd_carro_detalle', { p_maquina: maquina });
+export const pdGuardarCarro = (nuevo: boolean, datos: T.DatosCarro) => rpc<T.Carro>('pd_guardar_carro', { p_nuevo: nuevo, p_datos: datos });
+export const pdCarroFoto = (maquina: string, url: string) => rpc<unknown>('pd_carro_foto', { p_maquina: maquina, p_url: url });
+export const pdCarroEstado = (maquina: string, estado: T.EstadoCarro, motivo: string) => rpc<T.Carro>('pd_carro_estado', { p_maquina: maquina, p_estado: estado, p_motivo: motivo });
+export const pdCarroBaja = (maquina: string, baja: boolean, motivo: string) => rpc<T.Carro>('pd_carro_baja', { p_maquina: maquina, p_baja: baja, p_motivo: motivo });
+export const pdConductores = () => rpc<T.Conductor[]>('pd_conductores');
+export const pdHabilitarConductor = (usuario: string, maquina: string, habilitado: boolean, desde: string | null = null) =>
+  rpc<unknown>('pd_habilitar_conductor', { p_usuario: usuario, p_maquina: maquina, p_habilitado: habilitado, p_desde: desde });
+export const pdSetHabilitaciones = (usuario: string, maquinas: string[]) => rpc<unknown>('pd_set_habilitaciones', { p_usuario: usuario, p_maquinas: maquinas });
+
+// ── Cargos y permisos ──
+export const pdCargos = () => rpc<T.Cargo[]>('pd_cargos');
+/** `rol` null crea un cargo nuevo. */
+export const pdAdminGuardarCargo = (rol: string | null, datos: { rol: string; descripcion: string; orden?: number; permisos: Partial<Record<T.PermisoCargo, boolean>>; admin_menus: T.MenuAdmin[] }) =>
+  rpc<{ ok: boolean; rol: string }>('pd_admin_guardar_cargo', { p_rol: rol, p_datos: datos });
+export const pdAdminEliminarCargo = (rol: string, reasignar: string | null) => rpc<unknown>('pd_admin_eliminar_cargo', { p_rol: rol, p_reasignar: reasignar });
+
 // ── Storage (fotos) ──
 /** Sube una foto al bucket y devuelve su URL pública. */
 export async function subirFoto(nombreArchivo: string, archivo: Blob): Promise<string> {
@@ -77,11 +96,12 @@ export async function subirFoto(nombreArchivo: string, archivo: Blob): Promise<s
 }
 
 // ── Realtime ──
-/** Se suscribe al canal `cambios-inventario-global`; devuelve la función para cancelar. */
+/**
+ * Escucha el canal `cambios-inventario-global`: la base avisa (Broadcast, sin datos) cada vez que cambia el inventario o un carro,
+ * y aquí se vuelve a pedir. Devuelve la función para cancelar.
+ */
 export function escucharInventario(alCambiar: () => void): () => void {
   if (ES_MOCK) return () => {};
-  const canal = supabase.channel('cambios-inventario-global')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'inventario_materiales' }, () => alCambiar())
-    .subscribe();
+  const canal = supabase.channel('cambios-inventario-global').on('broadcast', { event: 'cambio' }, () => alCambiar()).subscribe();
   return () => { void supabase.removeChannel(canal); };
 }

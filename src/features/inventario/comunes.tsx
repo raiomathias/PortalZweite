@@ -14,6 +14,9 @@ export const msgError = (e: unknown) => (e instanceof Error && e.message ? e.mes
 export const unicos = (a: Array<string | null | undefined>) => [...new Set(a.filter((x): x is string => !!x))];
 /** Ubicación por defecto de un material: «máquina + cortina» (igual que la app anterior). */
 export const ubicacionPorDefecto = (maquina: string, cortina?: string | null) => (maquina + ' ' + (cortina || '')).trim();
+/** Columnas y filas del inventario para exportar a Excel. */
+export const COLUMNAS_ITEM_EXCEL = ['UID', 'Nombre', 'Máquina', 'Cortina', 'Posición', 'Categoría', 'Subcategoría', 'Marca', 'Modelo', 'N.º de serie', 'Año de fabricación', 'Fecha de adquisición', 'Estado operativo', 'Condición', 'Estado de asignación', 'Ubicación actual', 'Requiere carga', 'Nivel de carga (%)', 'Fecha del nivel', 'Última intervención', 'Próxima intervención'];
+export const filaItemExcel = (it: ItemInventario) => [it.uid_inventario, it.nombre, it.maquina, it.cortina, it.posicion, it.categoria, it.subcategoria, it.marca, it.modelo, it.numero_serie, it.ano_fabricacion ?? (it.anio_fabricacion as string | null), it.fecha_adquirida, it.estado_operativo, it.condicion, it.estado_asignacion, it.ubicacion_actual, it.requiere_carga ? 'Sí' : 'No', it.nivel_carga == null || it.nivel_carga === '' ? null : Number(it.nivel_carga), it.fecha_ultimo_nivel_carga, it.ultima_intervencion, it.proxima_intervencion];
 export const esItem = (x: unknown): x is ItemInventario => !!x && typeof x === 'object' && typeof (x as ItemInventario).uid_inventario === 'string';
 
 // ── Filtros (se conservan al cambiar de pestaña, como en la app anterior) ──

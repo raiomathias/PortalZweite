@@ -4,7 +4,8 @@ import { Search } from 'lucide-react';
 import * as api from '@/api';
 import type { ItemInventario } from '@/api/types';
 import { Titulo } from '@/components/layout/Pagina';
-import { Button, Card, EmptyState, ErrorState, FechaInput, Field, ListaSkeleton, Segmented, Select, usePaginado } from '@/components/ui';
+import { BotonExcel, Button, Card, EmptyState, ErrorState, FechaInput, Field, ListaSkeleton, Segmented, Select, usePaginado } from '@/components/ui';
+import { hoyISO } from '@/lib/fechas';
 import { plural } from '@/lib/formato';
 import { CLAVE_BITACORAS, TarjetaRegistro } from './BitacoraHojas';
 import { BarraFiltros, Entrada, filtrarItems, I, ListaAgrupada, ordenarItems, SinCoincidencias, ubicacionPorDefecto, useInv } from './comunes';
@@ -84,7 +85,12 @@ function HistorialGeneral() {
             : !lista.length ? <EmptyState tipo="busqueda" titulo="Sin registros" texto="No se encontraron registros de bitácora para los filtros seleccionados." />
               : (
                 <>
-                  <p className="text-[12.5px] text-tinta2" role="status">{plural(lista.length, 'registro', 'registros')}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="flex-1 text-[12.5px] text-tinta2" role="status">{plural(lista.length, 'registro', 'registros')}</p>
+                    <BotonExcel archivo={`bitacoras_${consulta.maquina || 'todas'}_${hoyISO()}`} hoja="Bitácoras"
+                      columnas={['Fecha', 'UID', 'Material', 'Máquina', 'Ubicación', 'Nivel de carga', 'Calibración', 'Última intervención', 'Próxima intervención', 'Daños', 'Último uso', 'Último lavado', 'Observaciones', 'Registrado por']}
+                      filas={() => lista.map((r) => [r.fecha_registro, r.uid_inventario, r.nombre_material, r.maquina, r.ubicacion_actual, r.nivel_carga == null ? null : Number(r.nivel_carga), r.historial_calibracion, r.ultima_intervencion, r.proxima_intervencion, r.historial_danos, r.ultimo_uso, r.ultimo_lavado, r.observaciones_adicionales, r.usuario_registro])} />
+                  </div>
                   <div className="grid items-start gap-3 lg:grid-cols-2">
                     {visibles.map((r, i) => <Entrada key={`${r.uid_inventario}-${r.fecha_registro}-${i}`} i={i % 20}><TarjetaRegistro reg={r} conMaterial /></Entrada>)}
                   </div>

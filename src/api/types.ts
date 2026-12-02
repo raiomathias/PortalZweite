@@ -5,6 +5,41 @@ export interface Sesion { nombre: string; permisos: string; usuario: string }
 export interface PermisosRol {
   puede_ver: boolean; puede_agregar_eliminar_material: boolean; acceso_panel_usuarios: boolean; puede_editar_basico: boolean;
   puede_editar_bitacora: boolean; puede_cambiar_uid_maquina: boolean; puede_ver_contrasenas: boolean;
+  /** Nuevos (diciembre 2026); ausentes si el servidor aún no se actualiza. */
+  puede_gestionar_material_mayor?: boolean; puede_gestionar_conductores?: boolean; admin_menus?: string[];
+}
+export type PermisoCargo = 'puede_ver' | 'puede_editar_basico' | 'puede_editar_bitacora' | 'puede_agregar_eliminar_material' | 'puede_cambiar_uid_maquina'
+  | 'puede_gestionar_material_mayor' | 'puede_gestionar_conductores' | 'acceso_panel_usuarios' | 'puede_ver_contrasenas';
+export interface Cargo {
+  rol: string; descripcion: string | null; orden: number; sistema: boolean; admin_menus: MenuAdmin[];
+  permisos: Record<PermisoCargo, boolean>; personas: number;
+}
+
+// ── Material mayor ──
+export type EstadoCarro = 'en_servicio' | 'en_reparacion' | 'fuera_servicio';
+export interface CarroBreve { nombre: string; estado: EstadoCarro; estado_motivo: string | null; descripcion: string | null }
+export interface Carro {
+  nombre: string; activa: boolean; tipo: string | null; descripcion: string | null; marca: string | null; modelo: string | null; anio: number | null;
+  patente: string | null; estado: EstadoCarro; estado_motivo: string | null; estado_desde: string | null; estado_por: string | null;
+  foto_url: string | null; observaciones: string | null; orden: number; baja_motivo: string | null; baja_fecha: string | null;
+  material: { total: number; no_operativos: number; con_carga: number; cargas_vencidas: number; cargas_por_vencer: number };
+  conductores: string[];
+  salidas: { anio: number; mes: number };
+  ultima_salida: { parte_id: number; codigo: string; fecha: string; tipo_acto: string; conductor: string | null } | null;
+  km: number | null;
+}
+export interface CarroDetalle extends Carro {
+  compartimentos: Array<{ cortina: string; total: number; no_operativos: number }>;
+  habilitados: Array<{ usuario: string; nombre: string; foto_url: string | null; desde: string | null; conducciones_anio: number; ultima_conduccion: string | null }>;
+  historial: Array<{ id: number; fecha: string; estado_anterior: string | null; estado: string; motivo: string | null; clave: string | null; nombre: string | null }>;
+  ultimas_salidas: Array<{ parte_id: number; codigo: string; fecha: string; tipo_acto: string; direccion: string; conductor: string | null; km_salida: string | null; km_regreso: string | null }>;
+}
+export interface DatosCarro {
+  nombre: string; tipo?: string; descripcion?: string; marca?: string; modelo?: string; anio?: string; patente?: string; observaciones?: string; orden?: string; copiarDe?: string;
+}
+export interface Conductor {
+  usuario: string; nombre: string; foto_url: string | null; categoria: string | null;
+  habilitaciones: Array<{ maquina: string; desde: string | null }>; conducciones_anio: number; ultima_conduccion: string | null;
 }
 export interface ItemInventario {
   uid_inventario: string; nombre: string; maquina: string; categoria: string; subcategoria: string | null;
@@ -21,14 +56,18 @@ export interface DatosIniciales {
   categorias: Array<{ maquina: string; categoria: string; subcategoria?: string | null }>;
   cortinas: Array<{ maquina: string; cortina: string }>;
   posiciones: string[]; estados: Array<{ tipo: string; opcion: string }>; maquinas: string[];
+  /** Estado de cada carro activo (nuevo; puede faltar). */
+  carros?: CarroBreve[];
 }
 export interface Persona { clave: string; nombre: string; foto_url?: string | null }
 export interface Directorio {
   honorarios: Persona[]; activos: Persona[]; confederados: Persona[]; aspirantes: Persona[];
   conductores: Persona[]; jefes: Persona[]; todos: Persona[];
+  /** Persona → carros que puede conducir (nuevo; puede faltar). */
+  habilitaciones?: Record<string, string[]>;
 }
-export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal';
-export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[] }
+export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal' | 'cargos';
+export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[]; menus_cargo?: MenuAdmin[] }
 
 export interface RegistroBitacora {
   uid_inventario: string; nombre_material: string; maquina: string; fecha_registro: string; ubicacion_actual: string | null;

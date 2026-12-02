@@ -5,10 +5,12 @@ import * as api from '@/api';
 import type { MenuAdmin, Usuario } from '@/api/types';
 import { ROL_ADMIN } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
-import { Avatar, Badge, Buscador, Button, EmptyState, ErrorState, ListaSkeleton, TRAZO, usePaginado } from '@/components/ui';
+import { Avatar, Badge, BotonExcel, Buscador, Button, EmptyState, ErrorState, ListaSkeleton, TRAZO, usePaginado } from '@/components/ui';
 import { CATEGORIAS, plural, type Categoria } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
-import { EditorPersona, ETIQUETA_MENU, type ObjetivoPersona } from './EditorPersona';
+import { ETIQUETA_MENU } from '@/lib/permisos';
+import { hoyISO } from '@/lib/fechas';
+import { EditorPersona, type ObjetivoPersona } from './EditorPersona';
 
 const nombreDe = (p: Usuario) => p.nombre_persona || p.nombre || p.usuario;
 const categoriaDe = (p: Usuario) => CATEGORIAS[(p.categoria || 'activos') as Categoria] ?? String(p.categoria);
@@ -43,7 +45,11 @@ export default function PersonalPage() {
         accion={<Button tam="sm" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setObjetivo({ modo: 'nuevo' })}>Agregar persona</Button>}>
         Personal
       </Titulo>
-      <Buscador value={texto} onChange={setTexto} placeholder="Buscar por nombre, clave o rol" etiqueta="Buscar personal" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Buscador value={texto} onChange={setTexto} placeholder="Buscar por nombre, clave o cargo" etiqueta="Buscar personal" className="min-w-[200px] flex-1" />
+        {lista.length > 0 && <BotonExcel archivo={`personal_${hoyISO()}`} hoja="Personal" columnas={['Nombre', 'Clave', 'Cargo', 'Categoría', 'Encargado', 'Conductor', 'En las listas', 'Panel admin']}
+          filas={() => lista.map((p) => [nombreDe(p), p.usuario, p.permisos, categoriaDe(p), p.es_encargado ? 'Sí' : 'No', p.es_conductor ? 'Sí' : 'No', p.lista === false ? 'No' : 'Sí', p.permisos === ROL_ADMIN ? 'Todo' : textoMenus(p.usuario)])} />}
+      </div>
       {q.isPending ? <ListaSkeleton filas={6} />
         : q.isError ? <ErrorState titulo="No se pudo cargar el personal" error={q.error} onReintentar={() => void q.refetch()} />
         : !lista.length ? <EmptyState tipo="busqueda" titulo="No se encontró a nadie" texto={texto ? 'Revisa el nombre, la clave o el rol que escribiste.' : 'Todavía no hay personal registrado.'} accion={texto ? <Button variante="secundario" onClick={() => setTexto('')}>Limpiar búsqueda</Button> : undefined} />
@@ -52,7 +58,7 @@ export default function PersonalPage() {
             <table className="w-full border-collapse text-[13.5px]">
               <thead>
                 <tr className="[&>th]:border-b [&>th]:border-linea [&>th]:px-3 [&>th]:py-2.5 [&>th]:text-left [&>th]:text-xs [&>th]:font-semibold [&>th]:whitespace-nowrap [&>th]:text-tinta3">
-                  <th scope="col">Nombre</th><th scope="col">Clave</th><th scope="col">Rol</th><th scope="col">Categoría</th><th scope="col">Marcas</th><th scope="col">Acceso al panel</th><th scope="col"><span className="sr-only">Acciones</span></th>
+                  <th scope="col">Nombre</th><th scope="col">Clave</th><th scope="col">Cargo</th><th scope="col">Categoría</th><th scope="col">Marcas</th><th scope="col">Acceso al panel</th><th scope="col"><span className="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>

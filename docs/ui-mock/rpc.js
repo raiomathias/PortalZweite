@@ -1,5 +1,6 @@
 'use strict';
 const D = require('./data');
+const M = require('./material');
 const { P, nombre, ADMIN } = D;
 
 const sinInterno = p => { const o = { ...p }; delete o._asis; return o; };
@@ -9,15 +10,16 @@ function directorio() {
   const per = c => D.PERSONAS.filter(p => p[2] === c).map(p => ({ clave: p[0], nombre: p[1] }));
   return {
     honorarios: per('honorarios'), activos: per('activos'), confederados: per('confederados'), aspirantes: per('aspirantes'),
-    conductores: D.PERSONAS.filter(p => p[4]).map(p => ({ clave: p[0], nombre: p[1] })),
+    conductores: D.PERSONAS.filter(p => M.habilitaciones()[p[0]]).map(p => ({ clave: p[0], nombre: p[1] })),
     jefes: D.PERSONAS.filter(p => p[3] === 'Oficial' || p[0] === ADMIN).map(p => ({ clave: p[0], nombre: p[1] })),
-    todos: D.PERSONAS.map(p => ({ clave: p[0], nombre: p[1] }))
+    todos: D.PERSONAS.map(p => ({ clave: p[0], nombre: p[1] })),
+    habilitaciones: M.habilitaciones()
   };
 }
 function usuarios() {
   return D.PERSONAS.map(p => ({
     usuario: p[0], nombre: p[1], nombre_persona: p[1], permisos: p[3],
-    contrasena: 'Germania' + p[0].replace(/\D/g, '') + '!', es_encargado: p[5], es_conductor: p[4], lista: p[0] !== '251', categoria: p[2], foto_url: null
+    contrasena: 'Germania' + p[0].replace(/\D/g, '') + '!', es_encargado: p[5], es_conductor: !!M.habilitaciones()[p[0]], lista: p[0] !== '251', categoria: p[2], foto_url: null
   })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 function rango(desde, hasta) {
@@ -88,6 +90,8 @@ const opts = { failPerfil: false };
 
 function handle(name, a) {
   a = a || {};
+  const m = M.handle(name, a);
+  if (m !== undefined) return m;
   switch (name) {
     case 'login':
       if (a.p_contrasena === 'mala') return { __error: { message: 'Usuario o contraseña incorrectos', code: 'P0001' } };
@@ -95,12 +99,12 @@ function handle(name, a) {
     case 'obtener_datos_iniciales':
       return {
         sesion: { nombre: nombre(ADMIN), permisos: 'Administrador de sistema', usuario: ADMIN },
-        permisos_rol: { puede_ver: true, puede_agregar_eliminar_material: true, acceso_panel_usuarios: true, puede_editar_basico: true, puede_editar_bitacora: true, puede_cambiar_uid_maquina: true, puede_ver_contrasenas: true },
+        permisos_rol: { puede_ver: true, puede_agregar_eliminar_material: true, acceso_panel_usuarios: true, puede_editar_basico: true, puede_editar_bitacora: true, puede_cambiar_uid_maquina: true, puede_ver_contrasenas: true, puede_gestionar_material_mayor: true, puede_gestionar_conductores: true },
         inventario: D.inventario, categorias: D.categorias, cortinas: D.cortinas,
-        posiciones: ['Superior', 'Media', 'Inferior', 'Puerta', 'Piso'], estados: ESTADOS, maquinas: D.MAQUINAS
+        posiciones: ['Superior', 'Media', 'Inferior', 'Puerta', 'Piso'], estados: ESTADOS, maquinas: M.maquinasActivas(), carros: M.carrosBreve()
       };
     case 'cerrar_sesion': return null;
-    case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas'] };
+    case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'cargos'] };
     case 'pd_directorio': return directorio();
     case 'pd_perfil': return perfil(a.p_desde, a.p_hasta);
     case 'pd_ranking_asistencia': return ranking(a.p_desde, a.p_hasta);

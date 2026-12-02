@@ -4,18 +4,20 @@ import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import * as api from '@/api';
 import type { AuditoriaPd } from '@/api/types';
 import { Titulo } from '@/components/layout/Pagina';
-import { Badge, Buscador, Button, EmptyState, ErrorState, Field, IconButton, KPI, Kpis, KpisSkeleton, ListaSkeleton, Select, TRAZO, usePaginado } from '@/components/ui';
-import { fFechaHora } from '@/lib/fechas';
+import { Badge, BotonExcel, Buscador, Button, EmptyState, ErrorState, Field, IconButton, KPI, Kpis, KpisSkeleton, ListaSkeleton, Select, TRAZO, usePaginado } from '@/components/ui';
+import { fFechaHora, hoyISO } from '@/lib/fechas';
 import { useRetardo } from '@/lib/hooks';
 import { PanelFiltros } from './comunes';
 import { DiffTabla, etiquetaCampo } from './DiffTabla';
 
-const ENTIDADES: Record<string, string> = { '': 'Todo', parte: 'Emergencias', guardia: 'Guardias', usuario: 'Accesos al panel' };
-const ENTIDAD_UNA: Record<string, string> = { parte: 'Emergencia', guardia: 'Guardia', usuario: 'Acceso al panel' };
+const ENTIDADES: Record<string, string> = { '': 'Todo', parte: 'Emergencias', guardia: 'Guardias', usuario: 'Accesos al panel', carro: 'Material mayor', conductor: 'Conductores', cargo: 'Cargos y permisos' };
+const ENTIDAD_UNA: Record<string, string> = { parte: 'Emergencia', guardia: 'Guardia', usuario: 'Acceso al panel', carro: 'Carro', conductor: 'Conductor', cargo: 'Cargo' };
 const ACCIONES: Record<string, { texto: string; tono: 'exito' | 'aviso' | 'peligro' | 'pri' }> = {
   crear: { texto: 'Creación', tono: 'exito' }, actualizar: { texto: 'Actualización', tono: 'aviso' }, actualizar_admin: { texto: 'Edición desde el panel', tono: 'aviso' },
   eliminar: { texto: 'Eliminación', tono: 'peligro' }, eliminar_admin: { texto: 'Eliminación desde el panel', tono: 'peligro' },
   menus_admin: { texto: 'Cambio de acceso al panel', tono: 'pri' }, marcar_prueba: { texto: 'Marca de prueba', tono: 'pri' },
+  editar: { texto: 'Edición', tono: 'aviso' }, estado: { texto: 'Cambio de estado', tono: 'pri' }, baja: { texto: 'Baja', tono: 'peligro' }, reactivar: { texto: 'Reactivación', tono: 'exito' },
+  habilitar: { texto: 'Habilitación', tono: 'exito' }, quitar: { texto: 'Habilitación quitada', tono: 'peligro' }, habilitaciones: { texto: 'Cambio de habilitaciones', tono: 'pri' },
 };
 const accionDe = (a: string) => ACCIONES[a] ?? { texto: etiquetaCampo(a || 'cambio'), tono: 'aviso' as const };
 
@@ -53,8 +55,9 @@ export default function AuditoriaPage() {
 
   return (
     <>
-      <Titulo detalle="Quién creó, editó o eliminó partes, guardias y accesos al panel."
-        accion={<IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>}>
+      <Titulo detalle="Quién creó, editó o eliminó partes, guardias, carros, conductores, cargos y accesos al panel."
+        accion={<div className="flex items-center gap-1.5">{lista.length > 0 && <BotonExcel archivo={`auditoria_${hoyISO()}`} hoja="Auditoría" columnas={['Fecha', 'Tipo', 'Acción', 'Referencia', 'Responsable', 'Clave']}
+          filas={() => lista.map((a) => [fFechaHora(a.fecha), ENTIDAD_UNA[a.entidad] ?? a.entidad, accionDe(a.accion).texto, a.referencia, a.nombre, a.clave])} />}<IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton></div>}>
         Auditoría
       </Titulo>
       {q.isPending ? <KpisSkeleton n={1} /> : q.isError ? null : <Kpis><KPI etiqueta="Registros encontrados" valor={lista.length} detalle="Máximo: los 300 más recientes" /></Kpis>}

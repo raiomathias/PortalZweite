@@ -5,7 +5,9 @@ import { guardarToken, tokenGuardado } from '@/api/client';
 import type { DatosIniciales, Directorio, MenuAdmin, PermisosRol, Sesion } from '@/api/types';
 
 export const ROL_ADMIN = 'Administrador de sistema';
-export const MENUS_ADMIN_ORDEN: MenuAdmin[] = ['emergencias', 'guardias', 'estadisticas', 'auditoria', 'personal'];
+export const MENUS_ADMIN_ORDEN: MenuAdmin[] = ['emergencias', 'guardias', 'estadisticas', 'auditoria', 'personal', 'cargos'];
+/** Menús que nunca se delegan: solo el Administrador de sistema. */
+export const MENUS_SOLO_ADMIN: MenuAdmin[] = ['personal', 'cargos'];
 export const CLAVE_DATOS = ['datos-iniciales'] as const;
 
 interface Ctx {
@@ -17,7 +19,7 @@ interface Ctx {
   esAdminSistema: boolean;
   /** Hay acceso al panel admin (admin de sistema o algún menú delegado). */
   tieneAdmin: boolean;
-  /** «personal» es solo para el Administrador de sistema. */
+  /** «personal» y «cargos» son solo para el Administrador de sistema. */
   puedeMenuAdmin: (m: MenuAdmin) => boolean;
   primerMenuAdmin: () => MenuAdmin;
   ingresar: (usuario: string, contrasena: string) => Promise<void>;
@@ -69,7 +71,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     const datos = token ? q.data ?? null : null;
     const sesion = datos?.sesion ?? null;
     const esAdminSistema = sesion?.permisos === ROL_ADMIN;
-    const puedeMenuAdmin = (m: MenuAdmin) => esAdminSistema || (m !== 'personal' && adminMenus.includes(m));
+    const puedeMenuAdmin = (m: MenuAdmin) => esAdminSistema || (!MENUS_SOLO_ADMIN.includes(m) && adminMenus.includes(m));
     return {
       estado: !token ? 'fuera' : datos ? 'dentro' : 'cargando',
       sesion, permisos: datos?.permisos_rol ?? null, datos, adminMenus, esAdminSistema,
@@ -97,4 +99,13 @@ export function useDirectorio() {
   const nombreDe = useCallback((clave?: string | null) => (clave ? porClave.get(clave)?.nombre ?? clave : '—'), [porClave]);
   const fotoDe = useCallback((clave?: string | null) => (clave ? porClave.get(clave)?.foto_url ?? null : null), [porClave]);
   return { ...q, dir, porClave, nombreDe, fotoDe };
+}
+
+/** Cargos por omisión (si el servidor aún no tiene cargos configurables o no hay permiso para listarlos). */
+export const CARGOS_BASE = ['Aspirante', 'Voluntario', 'Encargado de material menor', 'Oficial', ROL_ADMIN];
+/** Cargos configurados por el administrador (`pd_cargos`), en caché. `nombres` siempre trae al menos los cargos base. */
+export function useCargos(habilitado = true) {
+  const q = useQuery({ queryKey: ['cargos'], queryFn: api.pdCargos, enabled: habilitado, staleTime: 5 * 60_000, retry: false });
+  const nombres = useMemo(() => (q.data?.length ? q.data.map((c) => c.rol) : CARGOS_BASE), [q.data]);
+  return { ...q, nombres };
 }

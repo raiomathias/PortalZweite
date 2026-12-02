@@ -3,18 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, Trash2 } from 'lucide-react';
 import * as api from '@/api';
 import type { MenuAdmin, Usuario } from '@/api/types';
-import { ROL_ADMIN } from '@/auth/sesion';
+import { ROL_ADMIN, useCargos, useDirectorio, useSesion } from '@/auth/sesion';
 import { Aviso, Button, Field, Input, Marca, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { CATEGORIAS } from '@/lib/formato';
+import { ETIQUETA_MENU, MENUS_DELEGABLES } from '@/lib/permisos';
 import { msgError } from './comunes';
 
-export const ROLES = ['Aspirante', 'Voluntario', 'Encargado de material menor', 'Oficial', ROL_ADMIN];
-/** Menús que se pueden delegar («Personal» no se delega). */
-export const MENUS_DELEGABLES: Array<[MenuAdmin, string]> = [['estadisticas', 'Estadísticas'], ['emergencias', 'Emergencias'], ['guardias', 'Guardias'], ['auditoria', 'Auditoría']];
-export const ETIQUETA_MENU: Record<string, string> = Object.fromEntries(MENUS_DELEGABLES);
-
-interface Form { usuario: string; nombre: string; contrasena: string; permisos: string; esEncargado: boolean; esConductor: boolean; lista: boolean; categoria: string; menus: MenuAdmin[] }
-const VACIO: Form = { usuario: '', nombre: '', contrasena: '', permisos: 'Aspirante', esEncargado: false, esConductor: false, lista: true, categoria: 'activos', menus: [] };
+interface Form { usuario: string; nombre: string; contrasena: string; permisos: string; esEncargado: boolean; carros: string[]; lista: boolean; categoria: string; menus: MenuAdmin[] }
+const VACIO: Form = { usuario: '', nombre: '', contrasena: '', permisos: 'Aspirante', esEncargado: false, carros: [], lista: true, categoria: 'activos', menus: [] };
 export type ObjetivoPersona = { modo: 'nuevo' } | { modo: 'editar'; persona: Usuario };
 
 /** Crear o editar una persona (mismos datos que la app anterior) y delegar menús del panel. */
@@ -27,17 +23,29 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
   const [ver, setVer] = useState(false);
   const [ocupado, setOcupado] = useState<null | 'guardar' | 'eliminar'>(null);
   const editando = objetivo?.modo === 'editar' ? objetivo.persona : null;
+  const { datos } = useSesion();
+  const directorio = useDirectorio();
+  const { dir } = directorio;
+  const cargos = useCargos(!!objetivo);
+  const carrosActivos = datos?.maquinas ?? [];
+  // Si el servidor aún no informa habilitaciones por carro, «conductor» equivale a todos los carros (como antes).
+  const conHabilitaciones = !!dir.habilitaciones;
+  const habilitacionesDe = (p: Usuario) => (dir.habilitaciones ? dir.habilitaciones[p.usuario] ?? [] : p.es_conductor ? carrosActivos : []);
+  const cargoActual = cargos.data?.find((c) => c.rol === f.permisos);
+  // Las habilitaciones vienen del directorio: si llega después de abrir el editor, se cargan entonces (y no se guarda antes).
+  useEffect(() => { if (objetivo?.modo === 'editar') setF((x) => ({ ...x, carros: habilitacionesDe(objetivo.persona) })); }, [dir.habilitaciones, objetivo]); // eslint-disable-line
+  const esperandoDirectorio = directorio.isPending;
 
   useEffect(() => {
     if (!objetivo) return;
     setErr({}); setVer(false);
     if (objetivo.modo === 'nuevo') { setF(VACIO); return; }
     const p = objetivo.persona;
-    setF({ usuario: p.usuario, nombre: p.nombre_persona || p.nombre || '', contrasena: '', permisos: p.permisos, esEncargado: p.es_encargado === true, esConductor: p.es_conductor === true, lista: p.lista !== false, categoria: p.categoria || 'activos', menus: menusActuales.filter((m) => m !== 'personal') });
+    setF({ usuario: p.usuario, nombre: p.nombre_persona || p.nombre || '', contrasena: '', permisos: p.permisos, esEncargado: p.es_encargado === true, carros: habilitacionesDe(p), lista: p.lista !== false, categoria: p.categoria || 'activos', menus: menusActuales.filter((m) => m !== 'personal') });
   }, [objetivo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (c: Partial<Form>) => { setF((x) => ({ ...x, ...c })); setErr((e) => { const n = { ...e }; Object.keys(c).forEach((k) => delete n[k as keyof typeof n]); return n; }); };
-  const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: ['admin', 'personal'] }), qc.invalidateQueries({ queryKey: ['admin', 'menus-usuarios'] }), qc.invalidateQueries({ queryKey: ['directorio'] })]);
+  const refrescar = () => Promise.all(['admin', 'directorio', 'conductores', 'carros', 'carro', 'cargos'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
   const guardar = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -51,8 +59,14 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
     if (Object.keys(e).length) return;
     setOcupado('guardar');
     try {
-      const d: api.DatosUsuario = { usuario, nombre, contrasena: f.contrasena ? f.contrasena : editando ? null : '', permisos: f.permisos, esEncargado: f.esEncargado, esConductor: f.esConductor, lista: f.lista, categoria: f.categoria };
+      const d: api.DatosUsuario = { usuario, nombre, contrasena: f.contrasena ? f.contrasena : editando ? null : '', permisos: f.permisos, esEncargado: f.esEncargado, esConductor: f.carros.length > 0, lista: f.lista, categoria: f.categoria };
       if (editando) await api.editarUsuario(d); else await api.agregarUsuario(d);
+      // Carros que puede conducir (solo si cambiaron).
+      const previas = (editando ? habilitacionesDe(editando) : []).slice().sort().join(',');
+      if (conHabilitaciones && f.carros.slice().sort().join(',') !== previas) {
+        try { await api.pdSetHabilitaciones(usuario, f.carros); }
+        catch (ex) { toast.error('Los datos se guardaron, pero no los carros que conduce: ' + msgError(ex)); await refrescar(); return; }
+      }
       // Acceso por menú al panel administrador (solo si cambió).
       const nuevos = f.menus.slice().sort(), previos = (editando ? menusActuales : []).slice().sort();
       if (nuevos.join(',') !== previos.join(',')) {
@@ -78,15 +92,15 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
       pie={<>
         {editando && <Button variante="secundario" className="flex-none! text-peligro!" aria-label="Eliminar persona" title="Eliminar persona" cargando={ocupado === 'eliminar'} disabled={!!ocupado} onClick={() => void eliminar()} icono={<Trash2 size={18} strokeWidth={TRAZO} />}><span className="hidden sm:inline">Eliminar</span></Button>}
         <Button variante="secundario" onClick={onCerrar} disabled={!!ocupado}>Cancelar</Button>
-        <Button type="submit" form="form-persona" cargando={ocupado === 'guardar'} disabled={!!ocupado}>Guardar</Button>
+        <Button type="submit" form="form-persona" cargando={ocupado === 'guardar'} disabled={!!ocupado || esperandoDirectorio}>Guardar</Button>
       </>}>
       <form id="form-persona" onSubmit={guardar} noValidate className="flex flex-col gap-3.5">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field etiqueta="Clave o usuario" htmlFor="ap-usuario" error={err.usuario} ayuda={editando ? 'La clave no se puede cambiar.' : undefined}><Input id="ap-usuario" value={f.usuario} disabled={!!editando} invalido={!!err.usuario} autoComplete="off" onChange={(e) => set({ usuario: e.target.value })} /></Field>
           <Field etiqueta="Nombre completo" htmlFor="ap-nombre" error={err.nombre}><Input id="ap-nombre" value={f.nombre} invalido={!!err.nombre} autoComplete="off" onChange={(e) => set({ nombre: e.target.value })} /></Field>
-          <Field etiqueta="Rol" htmlFor="ap-permisos">
+          <Field etiqueta="Cargo" htmlFor="ap-permisos" ayuda={cargoActual?.descripcion || 'Los permisos de cada cargo se definen en «Cargos».'}>
             <Select id="ap-permisos" value={f.permisos} onChange={(e) => set({ permisos: e.target.value })}>
-              {(ROLES.includes(f.permisos) ? ROLES : [f.permisos, ...ROLES]).map((r) => <option key={r}>{r}</option>)}
+              {(cargos.nombres.includes(f.permisos) ? cargos.nombres : [f.permisos, ...cargos.nombres]).map((r) => <option key={r}>{r}</option>)}
             </Select>
           </Field>
           <Field etiqueta="Categoría" htmlFor="ap-categoria">
@@ -102,7 +116,7 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
           </div>
         </Field>
         <div className="flex flex-col rounded-[14px] border border-linea px-3.5">
-          {([['esEncargado', 'Es encargado', 'Puede figurar como encargado de material.'], ['esConductor', 'Es conductor', 'Aparece en la lista de conductores de las máquinas.'], ['lista', 'Aparece en las listas', 'Se puede elegir en asistencia y guardias.']] as const).map(([k, t, d]) => (
+          {([['esEncargado', 'Es encargado', 'Puede figurar como encargado de material.'], ['lista', 'Aparece en las listas', 'Se puede elegir en asistencia y guardias.']] as const).map(([k, t, d]) => (
             <div key={k} className="flex min-h-[52px] items-center gap-3 border-b border-linea py-2 last:border-b-0">
               <div className="min-w-0 flex-1"><b className="block font-medium">{t}</b><span className="text-[12.5px] text-tinta2">{d}</span></div>
               <Switch activo={f[k]} onCambio={(v) => set({ [k]: v })} etiqueta={t} />
@@ -110,7 +124,22 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
           ))}
         </div>
         <fieldset className="flex flex-col gap-2 rounded-[14px] border border-linea p-3.5">
+          <legend className="px-1 text-[13px] font-semibold text-tinta2">Carros que puede conducir</legend>
+          {carrosActivos.length ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {carrosActivos.map((m) => (
+                <button key={m} type="button" role="checkbox" aria-checked={f.carros.includes(m)} onClick={() => set({ carros: f.carros.includes(m) ? f.carros.filter((x) => x !== m) : [...f.carros, m] })}
+                  className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-linea px-3 text-left hover:bg-surf2">
+                  <Marca activa={f.carros.includes(m)} /><span className="font-medium">{m}</span>
+                </button>
+              ))}
+            </div>
+          ) : <p className="text-[12.5px] text-tinta2">No hay carros activos.</p>}
+          <p className="text-xs text-tinta3">{conHabilitaciones ? 'Solo aparecerá como conductor de esos carros en el parte de emergencia. Sin ninguno, no es conductor.' : 'Marca al menos uno para que sea conductor.'}</p>
+        </fieldset>
+        <fieldset className="flex flex-col gap-2 rounded-[14px] border border-linea p-3.5">
           <legend className="px-1 text-[13px] font-semibold text-tinta2">Acceso al Panel admin (solo lectura)</legend>
+          {!!cargoActual?.admin_menus?.length && f.permisos !== ROL_ADMIN && <p className="text-[12.5px] text-tinta2">Por su cargo ya ve: {cargoActual.admin_menus.map((m) => ETIQUETA_MENU[m] ?? m).join(', ')}. Aquí puedes sumarle otros.</p>}
           <div className="grid grid-cols-2 gap-2">
             {MENUS_DELEGABLES.map(([m, t]) => (
               <button key={m} type="button" role="checkbox" aria-checked={f.menus.includes(m)} onClick={() => alternarMenu(m)} className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-linea px-3 text-left hover:bg-surf2">
@@ -118,7 +147,7 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
               </button>
             ))}
           </div>
-          <p className="text-xs text-tinta3">Solo pueden ver y generar informes; no editan ni eliminan. «Personal» no se puede delegar.</p>
+          <p className="text-xs text-tinta3">Solo pueden ver y generar informes; no editan ni eliminan. «Personal» y «Cargos» no se delegan.</p>
           {f.permisos === ROL_ADMIN && <Aviso tono="info">El Administrador de sistema ya tiene acceso a todo el panel.</Aviso>}
         </fieldset>
       </form>

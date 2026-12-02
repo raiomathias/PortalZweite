@@ -2,7 +2,10 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CircleAlert, Pencil, Plus, X } from 'lucide-react';
-import type { Directorio, Persona } from '@/api/types';
+import type { CarroBreve, Directorio, Persona } from '@/api/types';
+import { useSesion } from '@/auth/sesion';
+import { AvisoEstadoCarro } from '@/features/inventario/AvisoEstadoCarro';
+import { carroDe, textoEstadoCarro } from '@/lib/carros';
 import { Aviso, Badge, Button, Card, Chip, FechaInput, Field, HoraInput, Input, Kv, Marca, PersonaChip, PersonaPicker, PersonasMulti, Switch, TRAZO, Textarea } from '@/components/ui';
 import { fFecha, hoyISO, sumarDias } from '@/lib/fechas';
 import { CATEGORIAS, cn, colorMaquina, plural, type Categoria } from '@/lib/formato';
@@ -159,19 +162,26 @@ function MaterialMenorCampo({ maquina, valores, onCambio }: { maquina: Maquina; 
     </div>
   );
 }
-function TarjetaUnidad({ m, u, conductores, onCambio }: { m: Maquina; u: UnidadForm; conductores: Persona[]; onCambio: (p: Partial<UnidadForm>) => void }) {
+function TarjetaUnidad({ m, u, conductores, todos, carro, onCambio }: { m: Maquina; u: UnidadForm; conductores: Persona[]; todos: Persona[]; carro: CarroBreve | null; onCambio: (p: Partial<UnidadForm>) => void }) {
+  const [verTodos, setVerTodos] = useState(false);
+  const noHabilitado = !!u.conductor && !conductores.some((p) => p.clave === u.conductor!.clave);
+  const fuera = !!carro && carro.estado !== 'en_servicio';
   return (
     <div className={cn('overflow-hidden rounded-[14px] border-[1.5px] bg-surf transition-colors duration-150', u.activa ? 'border-boton' : 'border-linea')}>
       <button type="button" aria-pressed={u.activa} aria-expanded={u.activa} onClick={() => onCambio({ activa: !u.activa })} className="flex min-h-[64px] w-full items-center gap-3 px-3.5 py-3 text-left">
         <span className="titulo grid h-10 w-[62px] shrink-0 place-items-center rounded-[9px] text-[20px] text-white" style={{ background: colorMaquina(m) }}>{m}</span>
-        <span className="min-w-0 flex-1"><b className="block">{DESCRIPCION_MAQUINA[m]}</b><span className="text-[12.5px] text-tinta2">{u.activa ? 'Concurre a la emergencia' : 'Toca para marcar'}</span></span>
+        <span className="min-w-0 flex-1"><b className="block">{DESCRIPCION_MAQUINA[m]}</b><span className={cn('text-[12.5px]', fuera ? 'font-medium text-aviso' : 'text-tinta2')}>{fuera ? textoEstadoCarro(carro!.estado) : u.activa ? 'Concurre a la emergencia' : 'Toca para marcar'}</span></span>
         <Marca activa={u.activa} />
       </button>
       <AnimatePresence initial={false}>
         {u.activa && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }} className="overflow-hidden">
             <div className="flex flex-col gap-3 px-3.5 pt-1 pb-3.5">
-              <PersonaPicker etiqueta={`Conductor de ${m}`} personas={conductores} valor={u.conductor} onCambio={(conductor) => onCambio({ conductor })} max={3} />
+              {fuera && <AvisoEstadoCarro nombre={m} estado={carro!.estado} motivo={carro!.estado_motivo} />}
+              <PersonaPicker etiqueta={`Conductor de ${m}`} personas={verTodos ? todos : conductores} valor={u.conductor} onCambio={(conductor) => onCambio({ conductor })} max={3}
+                placeholder={verTodos ? 'Buscar en todo el personal' : `Buscar entre los ${conductores.length} habilitados para ${m}`} />
+              {!u.conductor && <button type="button" className="-mt-1 self-start text-[12.5px] font-semibold text-pri hover:underline" onClick={() => setVerTodos((v) => !v)}>{verTodos ? `Ver solo los habilitados para ${m}` : 'No está en la lista: buscar en todo el personal'}</button>}
+              {noHabilitado && <Aviso tono="aviso">{u.conductor!.nombre} no está habilitado para conducir {m}. Se registrará igual.</Aviso>}
               <div className="grid grid-cols-2 gap-3">
                 <Field etiqueta="Km de salida" htmlFor={idDe('kms-' + m)}><Input id={idDe('kms-' + m)} value={u.kmSalida} inputMode="numeric" autoComplete="off" className="tabular-nums" onChange={(e) => onCambio({ kmSalida: e.target.value })} /></Field>
                 <Field etiqueta="Km de regreso" htmlFor={idDe('kmr-' + m)}><Input id={idDe('kmr-' + m)} value={u.kmRegreso} inputMode="numeric" autoComplete="off" className="tabular-nums" onChange={(e) => onCambio({ kmRegreso: e.target.value })} /></Field>
@@ -188,12 +198,16 @@ function TarjetaUnidad({ m, u, conductores, onCambio }: { m: Maquina; u: UnidadF
   );
 }
 export function SeccionMaterial({ f, cambiar, dir }: PropsSeccion) {
+  const { datos } = useSesion();
   const conductores = useMemo(() => dir.conductores.slice().sort(porNombre), [dir]);
+  const todos = useMemo(() => dir.todos.slice().sort(porNombre), [dir]);
+  /** Conductores habilitados para cada carro; si el servidor aún no informa habilitaciones, todos los conductores. */
+  const habilitadosPara = (m: string) => (dir.habilitaciones ? conductores.filter((p) => dir.habilitaciones![p.clave]?.includes(m)) : conductores);
   return (
     <>
       <p className="text-[13.5px] text-tinta2">Marca las máquinas de la Compañía que concurrieron para registrar su conductor, kilometraje y material menor.</p>
       {MAQUINAS.map((m) => (
-        <TarjetaUnidad key={m} m={m} u={f.unidades[m]} conductores={conductores} onCambio={(p) => cambiar({ unidades: { ...f.unidades, [m]: { ...f.unidades[m], ...p } } })} />
+        <TarjetaUnidad key={m} m={m} u={f.unidades[m]} conductores={habilitadosPara(m)} todos={todos} carro={carroDe(datos?.carros, m)} onCambio={(p) => cambiar({ unidades: { ...f.unidades, [m]: { ...f.unidades[m], ...p } } })} />
       ))}
       <Field etiqueta="Máquinas concurrentes de otras compañías" htmlFor={idDe('maquinas')} opcional ayuda="Escribe una máquina y presiona coma o Enter para agregarla. Ej.: B1, B3, R4.">
         <EtiquetasTexto id={idDe('maquinas')} valores={f.maquinas} pendiente={f.maquinaPendiente} placeholder="Ej.: B1" onCambio={(maquinas, maquinaPendiente) => cambiar({ maquinas, maquinaPendiente })} />

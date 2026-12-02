@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ClipboardList, List, QrCode } from 'lucide-react';
 import { Titulo } from '@/components/layout/Pagina';
-import { Button, Card, Chip, EmptyState, KPI, Kpis, Segmented, Sheet } from '@/components/ui';
+import { Button, Card, Chip, EmptyState, KPI, Kpis, Punto, Segmented, Sheet } from '@/components/ui';
+import { carroDe, textoEstadoCarro, tonoEstadoCarro } from '@/lib/carros';
+import { AvisoEstadoCarro } from './Carros';
 import { colorMaquina, plural } from '@/lib/formato';
 import { cargasVencidas } from '@/lib/inventario';
 import { Entrada, FilaItem, I, ordenarItems, useInv } from './comunes';
@@ -58,7 +61,9 @@ function Carro({ maquina, lado, existentes, cuenta, onAbrir }: { maquina: string
 
 export default function Mapa() {
   const { datos, permisos, abrir, irA, abrirQR } = useInv();
-  const [maquina, setMaquina] = useState(datos.maquinas[0] ?? '');
+  const [params] = useSearchParams();
+  const pedida = params.get('maquina');
+  const [maquina, setMaquina] = useState(pedida && datos.maquinas.includes(pedida) ? pedida : datos.maquinas[0] ?? '');
   const [lado, setLado] = useState<Lado>('izq');
   const [abierta, setAbierta] = useState<string | null>(null);
   useEffect(() => { if (!datos.maquinas.includes(maquina)) setMaquina(datos.maquinas[0] ?? ''); }, [datos.maquinas, maquina]);
@@ -82,10 +87,18 @@ export default function Mapa() {
       <Titulo detalle="Elige la máquina y toca un compartimento para ver su material y su bitácora.">Mapa del carro</Titulo>
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Máquina" className="flex min-w-0 flex-1 flex-wrap gap-2">
-          {datos.maquinas.map((m) => <Chip key={m} activo={m === maquina} contorno className="h-11 px-4 lg:h-9" onClick={() => setMaquina(m)}>{m}</Chip>)}
+          {datos.maquinas.map((m) => {
+            const e = carroDe(datos.carros, m)?.estado;
+            return (
+              <Chip key={m} activo={m === maquina} contorno className="h-11 px-4 lg:h-9" onClick={() => setMaquina(m)} title={e ? textoEstadoCarro(e) : undefined}>
+                {e && e !== 'en_servicio' && <Punto tono={tonoEstadoCarro(e)} />}{m}
+              </Chip>
+            );
+          })}
         </div>
         <Button variante="secundario" tam="sm" className="h-11 lg:h-9" icono={<QrCode {...I} />} onClick={abrirQR}>Escanear QR</Button>
       </div>
+      {(() => { const c = carroDe(datos.carros, maquina); return c ? <AvisoEstadoCarro nombre={maquina} estado={c.estado} motivo={c.estado_motivo} /> : null; })()}
       <Card className="flex flex-col gap-3">
         <Segmented<Lado> etiqueta="Lado del carro" valor={lado} onCambio={setLado} className="mx-auto w-full max-w-[420px]"
           opciones={[{ valor: 'izq', texto: 'Lado izquierdo' }, { valor: 'der', texto: 'Lado derecho' }]} />

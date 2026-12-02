@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BatteryWarning, BedDouble, Check, ChevronRight, Flame, Package, ShieldCheck, Siren, Trophy } from 'lucide-react';
+import { BatteryWarning, BedDouble, Check, ChevronRight, Flame, Package, ShieldCheck, Siren, Trophy, Truck } from 'lucide-react';
 import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
 import { Pagina } from '@/components/layout/Pagina';
@@ -9,6 +9,7 @@ import { Badge, Skeleton, TRAZO } from '@/components/ui';
 import { fFechaLarga, fHora, horaActual, hoyISO, nombreMes, rangoMes } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
 import { cargasVencidas } from '@/lib/inventario';
+import { textoEstadoCarro } from '@/lib/carros';
 
 const I = { size: 20, strokeWidth: TRAZO };
 function Acceso({ a, icono, titulo, children }: { a: string; icono: ReactNode; titulo: string; children: ReactNode }) {
@@ -31,6 +32,8 @@ export default function Inicio() {
   const ranking = useQuery({ queryKey: ['ranking', mes.desde, mes.hasta], queryFn: () => api.pdRankingAsistencia(mes.desde, mes.hasta) });
   const vencidas = cargasVencidas(datos?.inventario ?? []).length;
   const yo = ranking.data?.yo;
+  const carros = datos?.carros ?? [];
+  const fueraDeServicio = carros.filter((c) => c.estado !== 'en_servicio');
 
   return (
     <Pagina titulo="Portal Zweite">
@@ -46,7 +49,14 @@ export default function Inicio() {
             : guardia.data ? <Badge tono="exito"><Check size={13} strokeWidth={2.5} />{tipo} · creada por {nombreCorto(guardia.data.creado_por)}</Badge>
             : <span className="text-[12.5px] text-tinta2">Aún no se registra la guardia {tipo.toLowerCase()}</span>}
         </Acceso>
-        <Acceso a="/inventario" icono={<Package {...I} />} titulo="Inventario">
+        {carros.length > 0 && (
+          <Acceso a="/inventario/carros" icono={<Truck {...I} />} titulo="Material mayor">
+            {fueraDeServicio.length
+              ? <span className="flex flex-wrap gap-1">{fueraDeServicio.map((c) => <Badge key={c.nombre} tono={c.estado === 'en_reparacion' ? 'aviso' : 'peligro'}>{c.nombre}: {textoEstadoCarro(c.estado).toLowerCase()}</Badge>)}</span>
+              : <Badge tono="exito"><Check size={13} strokeWidth={2.5} />{carros.length === 1 ? 'El carro está en servicio' : `Los ${carros.length} carros en servicio`}</Badge>}
+          </Acceso>
+        )}
+        <Acceso a="/inventario/mapa" icono={<Package {...I} />} titulo="Material menor">
           {vencidas > 0 ? <Badge tono="peligro"><BatteryWarning size={14} strokeWidth={TRAZO} />{plural(vencidas, 'carga vencida', 'cargas vencidas')}</Badge> : <span className="text-[12.5px] text-tinta2">Material menor por máquina</span>}
         </Acceso>
         <Acceso a="/perfil" icono={<Trophy {...I} />} titulo="Mi perfil">

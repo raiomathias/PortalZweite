@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { ChartColumn, ClipboardList, History, Siren, Users } from 'lucide-react';
+import { BadgeCheck, ChartColumn, ClipboardList, History, Siren, Users } from 'lucide-react';
 import type { MenuAdmin } from '@/api/types';
-import { MENUS_ADMIN_ORDEN, useSesion } from '@/auth/sesion';
+import { MENUS_ADMIN_ORDEN, MENUS_SOLO_ADMIN, useSesion } from '@/auth/sesion';
 import { Pagina } from '@/components/layout/Pagina';
 import { KpisSkeleton, ListaSkeleton, Skeleton, Spinner, Tabs, TRAZO, useToast } from '@/components/ui';
 import AuditoriaPage from './AuditoriaPage';
+import CargosPage from './CargosPage';
 import EmergenciasPage from './emergencias/EmergenciasPage';
 import GuardiasPage from './GuardiasPage';
 import PersonalPage from './PersonalPage';
@@ -19,6 +20,7 @@ const PESTANAS: Record<MenuAdmin, { texto: string; icono: ReactNode }> = {
   estadisticas: { texto: 'Estadísticas', icono: <ChartColumn {...I} /> },
   auditoria: { texto: 'Auditoría', icono: <History {...I} /> },
   personal: { texto: 'Personal', icono: <Users {...I} /> },
+  cargos: { texto: 'Cargos', icono: <BadgeCheck {...I} /> },
 };
 
 /** Entrar por URL a una pestaña sin permiso: aviso y vuelta a la primera pestaña permitida. */
@@ -26,7 +28,7 @@ function Permiso({ menu, children }: { menu: MenuAdmin; children: ReactNode }) {
   const { puedeMenuAdmin, primerMenuAdmin } = useSesion();
   const toast = useToast();
   const puede = puedeMenuAdmin(menu);
-  useEffect(() => { if (!puede) toast.error(menu === 'personal' ? 'Acceso exclusivo del Administrador de sistema.' : 'No tienes acceso a este menú del panel.'); }, [puede, menu, toast]);
+  useEffect(() => { if (!puede) toast.error(MENUS_SOLO_ADMIN.includes(menu) ? 'Acceso exclusivo del Administrador de sistema.' : 'No tienes acceso a este menú del panel.'); }, [puede, menu, toast]);
   return puede ? <>{children}</> : <Navigate to={`/admin/${primerMenuAdmin()}`} replace />;
 }
 
@@ -57,6 +59,7 @@ export default function AdminRutas() {
           <Route path="guardias" element={<Permiso menu="guardias"><GuardiasPage /></Permiso>} />
           <Route path="auditoria" element={<Permiso menu="auditoria"><AuditoriaPage /></Permiso>} />
           <Route path="personal" element={<Permiso menu="personal"><PersonalPage /></Permiso>} />
+          <Route path="cargos" element={<Permiso menu="cargos"><CargosPage /></Permiso>} />
           <Route path="estadisticas/*" element={<Permiso menu="estadisticas"><Suspense fallback={<div className="grid place-items-center py-16 text-pri"><Spinner /></div>}><Estadisticas /></Suspense></Permiso>} />
           <Route path="*" element={<Navigate to={`/admin/${primerMenuAdmin()}`} replace />} />
         </Routes>
