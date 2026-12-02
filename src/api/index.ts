@@ -67,6 +67,12 @@ export const pdAdminAuditoria = (entidad: string | null, texto: string | null) =
 export const pdAdminStatsDatos = () => rpc<T.StatsDatos>('pd_admin_stats_datos');
 export const pdStatsVerParte = (id: number) => rpc<T.FichaParte>('pd_stats_ver_parte', { p_id: id });
 
+// ── Invitaciones personales (cada voluntario crea su contraseña) ──
+export const pdAdminCrearInvitaciones = (usuarios: string[], dias: number) => rpc<T.InvitacionNueva[]>('pd_admin_crear_invitaciones', { p_usuarios: usuarios, p_dias: dias });
+export const pdAdminInvitaciones = () => rpc<Record<string, T.EstadoInvitacion>>('pd_admin_invitaciones');
+export const pdInvitacionInfo = (codigo: string) => rpc<{ usuario: string; nombre: string; expira_en: string }>('pd_invitacion_info', { p_codigo: codigo }, false);
+export const pdActivarCuenta = (codigo: string, contrasena: string) => rpc<{ token: string; nombre: string; permisos: string }>('pd_activar_cuenta', { p_codigo: codigo, p_contrasena: contrasena }, false);
+
 // ── Storage (fotos) ──
 /** Sube una foto al bucket y devuelve su URL pública. */
 export async function subirFoto(nombreArchivo: string, archivo: Blob): Promise<string> {

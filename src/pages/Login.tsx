@@ -46,6 +46,7 @@ export default function Login() {
         {error && <p role="alert" className="flex items-start gap-1.5 text-[12.5px] font-medium text-peligro"><CircleAlert size={15} strokeWidth={TRAZO} className="mt-0.5 shrink-0" />{error}</p>}
         <Button type="submit" bloque cargando={cargando}>{cargando ? 'Validando…' : 'Ingresar'}</Button>
       </form>
+      <p className="relative max-w-[360px] text-center text-[12.5px] text-[#DCE9F8]">¿Primera vez o no tienes contraseña? Pide tu invitación personal al administrador: con ella creas tu propia contraseña.</p>
       <p className="relative text-center text-[11.5px] text-[#DCE9F8]">2ª Compañía de Bomberos «Germania» · Puerto Montt</p>
     </div>
   );

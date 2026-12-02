@@ -200,3 +200,39 @@ test('Guardia: inasistencia justificada con motivo y atraso en minutos; se ven e
   await expect(page.getByText(/ min · \d+ atraso/).first()).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('Invitaciones: el administrador genera una y la persona crea su propia contraseña', async ({ page, context }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/personal');
+  await page.getByRole('button', { name: 'Invitar a Camila Rosas Bórquez' }).or(page.getByRole('button', { name: 'Invitaciones' })).first().click();
+  const hoja = page.getByRole('dialog', { name: 'Invitaciones personales' });
+  await hoja.getByRole('button', { name: 'Todos', exact: true }).click();
+  await hoja.getByRole('searchbox').fill('Camila');
+  const casilla = hoja.getByRole('checkbox', { name: /Camila Rosas/ });
+  if ((await casilla.getAttribute('aria-checked')) !== 'true') await casilla.click();
+  const [resp] = await Promise.all([page.waitForResponse((r) => r.url().includes('/rpc/pd_admin_crear_invitaciones')), hoja.getByRole('button', { name: /Generar 1 invitación/ }).click()]);
+  const codigo: string = (await resp.json())[0].codigo;
+  await expect(hoja.getByText('Los enlaces solo se ven ahora')).toBeVisible();
+  await hoja.getByRole('button', { name: 'Ver QR' }).click();
+  await expect(hoja.getByRole('img', { name: /Código QR de la invitación de Camila/ })).toBeVisible();
+  const [pdf] = await Promise.all([page.waitForEvent('download'), hoja.getByRole('button', { name: 'PDF para imprimir' }).click()]);
+  expect(pdf.suggestedFilename()).toBe('Invitaciones_Portal_Zweite.pdf');
+  // La persona abre su enlace en otro navegador (sin sesión).
+  const otra = await context.browser()!.newPage();
+  await otra.goto(new URL('./#/activar/' + codigo, page.url()).toString());
+  await expect(otra.getByText('Camila Rosas Bórquez')).toBeVisible();
+  await otra.getByLabel('Contraseña nueva').fill('CamilaRosas2026');
+  await otra.getByLabel('Repite la contraseña').fill('CamilaRosas2026');
+  await otra.getByRole('button', { name: 'Guardar y entrar' }).click();
+  await expect(otra.getByText('Sin tu nombre y apellido')).toHaveClass(/text-peligro/);
+  await otra.getByLabel('Contraseña nueva').fill('Faro-Calbuco#58');
+  await otra.getByLabel('Repite la contraseña').fill('Faro-Calbuco#58');
+  await otra.getByRole('button', { name: 'Guardar y entrar' }).click();
+  await expect(otra.getByRole('heading', { name: /Hola,/ })).toBeVisible();
+  // El mismo enlace ya no sirve.
+  await otra.goto(new URL('./#/activar/' + codigo, page.url()).toString());
+  await expect(otra.getByText('Esta invitación no sirve')).toBeVisible();
+  await otra.close();
+  expect(errores).toEqual([]);
+});

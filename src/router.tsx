@@ -5,6 +5,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Spinner } from '@/components/ui';
 import { Escudo } from '@/illustrations';
 import Login from '@/pages/Login';
+import Activar from '@/pages/Activar';
 import Inicio from '@/pages/Inicio';
 
 const Emergencia = lazy(() => import('@/features/emergencia/EmergenciaPage'));
@@ -38,6 +39,7 @@ export function Rutas() {
   return (
     <Routes>
       <Route path="/ingreso" element={<Login />} />
+      <Route path="/activar/:codigo" element={<Activar />} />
       <Route element={<Protegida />}>
         <Route index element={<Inicio />} />
         <Route path="emergencia" element={<Espera><Emergencia /></Espera>} />

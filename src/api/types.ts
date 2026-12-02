@@ -115,3 +115,7 @@ export interface StatsDatos {
 }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
 export type PayloadPdf = Record<string, unknown> & { idParte: string };
+
+/** Invitación personal recién generada: el código solo existe en este momento. */
+export interface InvitacionNueva { usuario: string; nombre: string; codigo: string; expira_en: string }
+export interface EstadoInvitacion { creado_en: string; expira_en: string; usado_en: string | null; estado: 'pendiente' | 'usada' | 'vencida' }
