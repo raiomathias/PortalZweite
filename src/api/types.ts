@@ -119,3 +119,16 @@ export type PayloadPdf = Record<string, unknown> & { idParte: string };
 /** Invitación personal recién generada: el código solo existe en este momento. */
 export interface InvitacionNueva { usuario: string; nombre: string; codigo: string; expira_en: string }
 export interface EstadoInvitacion { creado_en: string; expira_en: string; usado_en: string | null; estado: 'pendiente' | 'usada' | 'vencida' }
+
+/** `pd_resumen_anual`: «Tu año en la Segunda» de un voluntario (emergencias 10-x y 6-x). */
+export interface ResumenAnual {
+  anio: number; clave: string; nombre: string;
+  emergencias: number; totalCia: number;
+  /** Minutos sumados de las emergencias con hora de inicio y término válidas. */
+  minutos: number; conDuracion: number;
+  larga: { min: number; fecha: string; tipo: string } | null;
+  tipos: Array<{ acto: string; n: number }>;
+  meses: number[];
+  guardias: number; noches: number; jefe: number; conductor: number;
+  companero: { clave: string; nombre: string; juntos: number } | null;
+}

@@ -98,10 +98,10 @@ test('Perfil: podio y ranking por mes y año', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
   await ir(page, 'perfil');
-  await expect(page.getByText('Felipe Andrade').first()).toBeVisible();
+  await expect(page.getByText('Felipe Andrade', { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/Empatado con/).first()).toBeVisible();
   await expect(page.getByText(/A 0 emergencia/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Año' }).click();
+  await page.getByRole('button', { name: 'Año', exact: true }).click();
   await expect(page.getByText('Tú').first()).toBeVisible();
   expect(errores).toEqual([]);
 });
@@ -234,5 +234,34 @@ test('Invitaciones: el administrador genera una y la persona crea su propia cont
   await otra.goto(new URL('./#/activar/' + codigo, page.url()).toString());
   await expect(otra.getByText('Esta invitación no sirve')).toBeVisible();
   await otra.close();
+  expect(errores).toEqual([]);
+});
+
+test('Resumen anual: historia en Mi perfil, cada lámina se comparte como imagen y el admin ve el de otros', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  // Cada lámina también existe en una copia oculta (la que se convierte en imagen): se mira la primera.
+  await ingresar(page);
+  await ir(page, 'perfil');
+  await page.getByRole('button', { name: 'Ver mi año' }).click();
+  await expect(page.getByText('Segunda Compañía · Germania').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Pausar' }).click();
+  await page.getByRole('button', { name: 'Lámina siguiente' }).click();
+  await expect(page.getByText('Saliste a').first()).toBeVisible();
+  // Compartir: sin menú del sistema (navegador de pruebas) descarga la imagen.
+  const [img] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Compartir' }).click()]);
+  expect(img.suggestedFilename()).toBe('segunda-2026-225-emergencias.png');
+  await expect(page.getByRole('status').filter({ hasText: 'Imagen descargada' })).toBeVisible();
+  for (let i = 0; i < 12; i++) {
+    if (await page.getByRole('button', { name: 'Ver de nuevo' }).isVisible()) break;
+    await page.getByRole('button', { name: 'Lámina siguiente' }).click();
+  }
+  await expect(page.getByText(/Gracias por este año de servicio, Matías/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  // Vista de administrador: el de otra persona.
+  await page.getByLabel('Como administrador, puedes ver el de cualquier voluntario:').selectOption('226');
+  await page.getByRole('button', { name: 'Ver', exact: true }).click();
+  await expect(page.getByText(/Felipe Andrade Gallardo · Clave 226/).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Ver mi año' })).toBeVisible();
   expect(errores).toEqual([]);
 });
