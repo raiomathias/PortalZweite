@@ -14,7 +14,7 @@ import { resumenEnInicio, TarjetaAnual } from '@/features/perfil/resumen/Tarjeta
 const I = { size: 20, strokeWidth: TRAZO };
 function Acceso({ a, icono, titulo, children }: { a: string; icono: ReactNode; titulo: string; children: ReactNode }) {
   return (
-    <Link to={a} className="flex min-h-[76px] items-center gap-3 rounded-[14px] border border-linea bg-surf p-3.5 text-inherit no-underline transition-transform duration-150 ease-out hover:border-azul-300 active:scale-[0.98]">
+    <Link to={a} className="flex min-h-[76px] min-w-0 items-center gap-3 rounded-[14px] border border-linea bg-surf p-3.5 text-inherit no-underline transition-transform duration-150 ease-out hover:border-azul-300 active:scale-[0.98]">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pri-soft text-pri-ink">{icono}</span>
       <span className="min-w-0 flex-1"><b className="titulo block text-[17px] font-semibold">{titulo}</b>{children}</span>
       <ChevronRight {...I} className="shrink-0 text-tinta3" />
@@ -45,7 +45,7 @@ export default function Inicio() {
       <div className="grid gap-3 md:grid-cols-2">
         <Acceso a="/guardia" icono={<BedDouble {...I} />} titulo="Guardia de hoy">
           {guardia.isPending ? <Skeleton className="mt-1 h-[18px] w-40" />
-            : guardia.data ? <Badge tono="exito"><Check size={13} strokeWidth={2.5} />{tipo} · creada por {nombreCorto(guardia.data.creado_por)}</Badge>
+            : guardia.data ? <Badge tono="exito" className="h-auto! min-h-[22px] max-w-full py-0.5 whitespace-normal!"><Check size={13} strokeWidth={2.5} className="shrink-0" />{tipo} · creada por {nombreCorto(guardia.data.creado_por)}</Badge>
             : <span className="text-[12.5px] text-tinta2">Aún no se registra la guardia {tipo.toLowerCase()}</span>}
         </Acceso>
         <Acceso a="/inventario" icono={<Package {...I} />} titulo="Inventario">
