@@ -18,8 +18,13 @@ export type ResultadoCompartir = 'compartido' | 'descargado' | 'cancelado' | 're
  * Si el navegador no puede compartir archivos (computador), descarga la imagen.
  * `reintentar`: el navegador exigió un toque nuevo (Safari, si la imagen tardó en generarse).
  */
-export async function compartirImagen(blob: Blob, nombreArchivo: string, titulo: string): Promise<ResultadoCompartir> {
-  const archivo = new File([blob], nombreArchivo, { type: 'image/png' });
+export function compartirImagen(blob: Blob, nombreArchivo: string, titulo: string): Promise<ResultadoCompartir> {
+  return compartirArchivo(new File([blob], nombreArchivo, { type: 'image/png' }), titulo);
+}
+
+/** Igual que `compartirImagen`, para cualquier archivo (p. ej. el video de la historia). */
+export async function compartirArchivo(archivo: File, titulo: string): Promise<ResultadoCompartir> {
+  const nombreArchivo = archivo.name;
   if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [archivo] })) {
     try {
       await navigator.share({ files: [archivo], title: titulo });
@@ -31,7 +36,7 @@ export async function compartirImagen(blob: Blob, nombreArchivo: string, titulo:
       // Otro error: se descarga como respaldo.
     }
   }
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(archivo);
   const a = document.createElement('a');
   a.href = url; a.download = nombreArchivo;
   document.body.appendChild(a); a.click(); a.remove();

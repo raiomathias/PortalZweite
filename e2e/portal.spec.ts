@@ -238,6 +238,7 @@ test('Invitaciones: el administrador genera una y la persona crea su propia cont
 });
 
 test('Resumen anual: historia en Mi perfil, cada lámina se comparte como imagen y el admin ve el de otros', async ({ page }) => {
+  test.setTimeout(240_000);
   const errores = vigilarConsola(page);
   // Cada lámina también existe en una copia oculta (la que se convierte en imagen): se mira la primera.
   await ingresar(page);
@@ -258,6 +259,12 @@ test('Resumen anual: historia en Mi perfil, cada lámina se comparte como imagen
   await expect(page.getByText(/Gracias por este año de servicio, Matías/).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Más llamados con' }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dupla del año' }).first()).toBeVisible();
+  // Descargar animación: arma el video de toda la historia y lo descarga con un toque nuevo.
+  await page.getByRole('button', { name: 'Descargar animación' }).click();
+  await expect(page.getByRole('heading', { name: 'Video listo' })).toBeVisible({ timeout: 180_000 });
+  const [vid] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Guardar o compartir' }).click()]);
+  expect(vid.suggestedFilename()).toMatch(/^segunda-2026-225\.(mp4|webm)$/);
+  await page.getByRole('dialog', { name: 'Video listo' }).getByRole('button', { name: 'Cerrar' }).click();
   await page.getByRole('button', { name: 'Cerrar' }).click();
   // Vista de administrador: el de otra persona.
   await page.getByLabel('Como administrador, puedes ver el de cualquier voluntario:').selectOption('226');
@@ -265,5 +272,25 @@ test('Resumen anual: historia en Mi perfil, cada lámina se comparte como imagen
   await expect(page.getByText(/Felipe Andrade Gallardo · Clave 226/).first()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Ver mi año' })).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test('Resumen de la compañía: tarjeta en Inicio en diciembre para la oficialidad y video de la historia', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errores = vigilarConsola(page);
+  await page.addInitScript(() => localStorage.setItem('pz-reloj-mock', '2026-12-03T12:00:00-03:00'));
+  await ingresar(page);
+  await expect(page.getByText('La Segunda en 2026')).toBeVisible();
+  await page.getByRole('button', { name: 'Ver el año' }).click();
+  await expect(page.getByRole('img', { name: /La Segunda en 2026: \d+ emergencias/ })).toBeVisible();
+  for (let i = 0; i < 12; i++) {
+    if (await page.getByRole('button', { name: 'Descargar animación' }).isVisible()) break;
+    await page.getByRole('button', { name: 'Lámina siguiente' }).click();
+  }
+  await expect(page.getByRole('button', { name: 'Ver de nuevo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Descargar animación' }).click();
+  await expect(page.getByRole('heading', { name: 'Video listo' })).toBeVisible({ timeout: 180_000 });
+  const [vid] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Guardar o compartir' }).click()]);
+  expect(vid.suggestedFilename()).toMatch(/^segunda-2026-compania\.(mp4|webm)$/);
   expect(errores).toEqual([]);
 });
