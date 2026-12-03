@@ -294,3 +294,16 @@ test('Resumen de la compañía: tarjeta en Inicio en diciembre para la oficialid
   expect(vid.suggestedFilename()).toMatch(/^segunda-2026-compania\.(mp4|webm)$/);
   expect(errores).toEqual([]);
 });
+
+test('Estadísticas · Horarios: horas de salida más comunes', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/horarios');
+  await expect(page.getByText('Hora más común').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Horarios más comunes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hora × día de la semana' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Horarios' })).toHaveAttribute('aria-current', 'page');
+  const [ancho, vista] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  expect(ancho).toBeLessThanOrEqual(vista);
+  expect(errores).toEqual([]);
+});
