@@ -137,3 +137,19 @@ export interface ResumenAnual {
   /** Pareja armada para toda la compañía: la misma para ambos (mínimo 3 llamados juntos). */
   dupla?: { clave: string; nombre: string; juntos: number } | null;
 }
+
+/** «La Segunda en <año>»: resumen de la compañía (admin, Oficial o menú Estadísticas). */
+export interface ResumenCia {
+  anio: number;
+  /** Fecha del último llamado considerado (ISO). */
+  hasta: string | null;
+  total: number; minutos: number;
+  larga: { min: number; fecha: string; tipo: string } | null;
+  diaPeak: { fecha: string; n: number } | null;
+  tipos: Array<{ acto: string; n: number }>;
+  carros: Array<{ unidad: string; n: number }>;
+  top: Array<{ clave: string; nombre: string; n: number }>;
+  /** 12 meses; 7 días (lunes a domingo); 24 horas. */
+  meses: number[]; dias: number[]; horas: number[];
+  asistencias: number; voluntarios: number;
+}

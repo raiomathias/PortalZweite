@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { useQuery } from '@tanstack/react-query';
-import { Pause, Play, RotateCcw, Share2, X } from 'lucide-react';
+import { Download, Pause, Play, RotateCcw, Share2, X } from 'lucide-react';
 import * as api from '@/api';
 import type { ResumenAnual } from '@/api/types';
 import escudoUrl from '@/illustrations/escudo.webp';
 import { ESTILO, laminasDe, type IdLamina } from './datos';
 import { ContenidoLamina } from './Laminas';
 import { compartirImagen, imagenDe, nombreArchivo } from './compartir';
+import { ExportarVideo } from '@/lib/video/ExportarVideo';
+import { armarHistoria } from '@/lib/video/lienzo';
+import { laminasVoluntario } from './video';
 import './resumen.css';
 
 const DURACION = 6500;
+const MARCA = '2ª Compañía de Bomberos «Germania» · Puerto Montt';
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : 'Ocurrió un problema inesperado. Intenta de nuevo.');
 const ETIQUETA: Record<IdLamina, string> = {
   portada: 'portada', emergencias: 'emergencias', horas: 'horas', tipos: 'tipos', guardias: 'guardias',
@@ -61,6 +65,8 @@ function Reproductor({ r, enCurso, onCerrar, onFondo }: { r: ResumenAnual; enCur
   const [pausado, setPausado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [video, setVideo] = useState(false);
+  const historiaVideo = useMemo(() => armarHistoria(laminasVoluntario(r, enCurso), MARCA), [r, enCurso]);
   const id = lista[idx];
   const final = id === 'resumen';
 
@@ -150,13 +156,14 @@ function Reproductor({ r, enCurso, onCerrar, onFondo }: { r: ResumenAnual; enCur
   // Flechas para avanzar o retroceder; espacio para pausar (Esc lo cierra el diálogo).
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
+      if (video) return;
       if (e.key === 'ArrowRight') { e.preventDefault(); ir(idx + 1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); ir(idx - 1); }
       else if (e.key === ' ' && (e.target as HTMLElement | null)?.tagName !== 'BUTTON') { e.preventDefault(); pausar(!pausadoRef.current); }
     };
     document.addEventListener('keydown', f);
     return () => document.removeEventListener('keydown', f);
-  }, [idx, ir, pausar]);
+  }, [idx, ir, pausar, video]);
 
   const est = ESTILO[id];
   return (
@@ -185,12 +192,17 @@ function Reproductor({ r, enCurso, onCerrar, onFondo }: { r: ResumenAnual; enCur
 
       <div className="rs-pie">
         {final
-          ? <button type="button" className="rs-btn sec" onClick={() => { pausar(false); ir(0); }}><RotateCcw size={16} />Ver de nuevo</button>
+          ? <button type="button" className="rs-ic" onClick={() => { pausar(false); ir(0); }} aria-label="Ver de nuevo" title="Ver de nuevo"><RotateCcw size={17} /></button>
           : <p>Toca a los lados para avanzar · mantén presionado para pausar</p>}
         {final && <span style={{ flex: 1 }} />}
-        <button type="button" className="rs-btn oro" onClick={() => void compartir()} disabled={ocupado}><Share2 size={16} />{ocupado ? 'Preparando…' : 'Compartir'}</button>
+        <button type="button" className={`rs-btn ${final ? 'sec' : 'oro'}`} onClick={() => void compartir()} disabled={ocupado}><Share2 size={16} />{ocupado ? 'Preparando…' : 'Compartir'}</button>
+        {final && <button type="button" className="rs-btn oro" onClick={() => { pausar(true); setVideo(true); }}><Download size={16} />Descargar animación</button>}
       </div>
       {aviso && <div className="rs-aviso" role="status">{aviso}</div>}
+      {video && (
+        <ExportarVideo historia={historiaVideo} escudoUrl={escudoUrl} nombre={`segunda-${r.anio}-${r.clave}`.replace(/[^\w.-]+/g, '-')}
+          titulo={`Mi ${r.anio} en la Segunda`} onCerrar={() => setVideo(false)} />
+      )}
 
       {/* Copia fija de la lámina para la imagen (1080 × 1920). */}
       <div className="rs-captura" aria-hidden>

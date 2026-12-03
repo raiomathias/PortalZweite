@@ -10,6 +10,7 @@ import { fFechaLarga, fHora, horaActual, hoyISO, nombreMes, rangoMes } from '@/l
 import { nombreCorto, plural } from '@/lib/formato';
 import { cargasVencidas } from '@/lib/inventario';
 import { resumenEnInicio, TarjetaAnual } from '@/features/perfil/resumen/TarjetaAnual';
+import { TarjetaCia, useVeResumenCia } from '@/features/compania/TarjetaCia';
 
 const I = { size: 20, strokeWidth: TRAZO };
 function Acceso({ a, icono, titulo, children }: { a: string; icono: ReactNode; titulo: string; children: ReactNode }) {
@@ -32,11 +33,13 @@ export default function Inicio() {
   const ranking = useQuery({ queryKey: ['ranking', mes.desde, mes.hasta], queryFn: () => api.pdRankingAsistencia(mes.desde, mes.hasta) });
   const vencidas = cargasVencidas(datos?.inventario ?? []).length;
   const yo = ranking.data?.yo;
+  const veCia = useVeResumenCia();
 
   return (
     <Pagina titulo="Portal Zweite">
       <div><p className="text-tinta2">{fFechaLarga(hoy)}</p><h2 className="titulo text-[28px] leading-tight">Hola, {sesion?.nombre.split(' ')[0]}</h2></div>
       {resumenEnInicio(hoy) && <TarjetaAnual compacta />}
+      {resumenEnInicio(hoy) && veCia && <TarjetaCia />}
       <Link to="/emergencia" className="flex items-center gap-3.5 rounded-2xl bg-rojo-600 p-4 text-white no-underline shadow-[0_6px_18px_rgba(200,30,30,.28)] transition-transform duration-150 ease-out active:scale-[0.98]">
         <span className="grid size-[52px] shrink-0 place-items-center rounded-[14px] bg-white/15"><Siren size={26} strokeWidth={TRAZO} /></span>
         <span className="flex-1"><b className="titulo block text-[21px] leading-tight">Registrar emergencia</b>Parte de emergencia por secciones</span>

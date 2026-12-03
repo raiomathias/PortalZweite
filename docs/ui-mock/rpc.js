@@ -82,6 +82,37 @@ function resumenAnual(anio, clave) {
     companeros: orden.slice(0, 3).map(o => ({ clave: o, nombre: nombre(o), juntos: junto[o] })), dupla
   };
 }
+function resumenCia(anio) {
+  const d1 = anio + '-01-01', d2 = anio + '-12-31';
+  const em = D.partes.filter(p => !p.es_prueba && p.fecha_inicio >= d1 && p.fecha_inicio <= d2 && /^\s*(10|6)\s*([-–—]|$)/.test(p.tipo_acto));
+  const m = s => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+  const dur = p => { if (!p.hora_inicio || !p.hora_termino) return null; const d = (m(p.hora_termino) - m(p.hora_inicio) + 1440) % 1440; return d > 0 && d <= 720 ? d : null; };
+  const fam = t => { const x = String(t).trim().replace(/[–—]/g, '-').match(/^(\d+(?:-\d+)?)/); return x ? x[1] : 'Otros'; };
+  const cuenta = (lista, k) => { const o = {}; lista.forEach(x => { const v = k(x); o[v] = (o[v] || 0) + 1; }); return o; };
+  const ordenar = (o, n) => Object.keys(o).sort((a, b) => o[b] - o[a] || a.localeCompare(b)).slice(0, n);
+  const conD = em.map(p => ({ p, d: dur(p) })).filter(x => x.d != null).sort((a, b) => b.d - a.d || a.p.fecha_inicio.localeCompare(b.p.fecha_inicio));
+  const porDia = cuenta(em, p => p.fecha_inicio), dia = ordenar(porDia, 1)[0];
+  const tipos = cuenta(em, p => fam(p.tipo_acto));
+  const ids = new Set(em.map(p => p.id));
+  const carros = {}; D.unidades.filter(u => ids.has(u.parte_id) && u.unidad).forEach(u => { (carros[u.unidad] = carros[u.unidad] || new Set()).add(u.parte_id); });
+  const nCarros = {}; Object.keys(carros).forEach(k => { nCarros[k] = carros[k].size; });
+  const asis = []; em.forEach(p => [...new Set(p._asis)].forEach(c => asis.push(c)));
+  const porVol = cuenta(asis, c => c);
+  const serie = (n, k) => { const v = Array(n).fill(0); em.forEach(p => { const i = k(p); if (i != null) v[i]++; }); return v; };
+  return {
+    anio, hasta: em.reduce((a, p) => (p.fecha_inicio > a ? p.fecha_inicio : a), '') || null, total: em.length,
+    minutos: conD.reduce((s, x) => s + x.d, 0),
+    larga: conD[0] ? { min: conD[0].d, fecha: conD[0].p.fecha_inicio, tipo: conD[0].p.tipo_acto.trim() } : null,
+    diaPeak: dia ? { fecha: dia, n: porDia[dia] } : null,
+    tipos: ordenar(tipos, 5).map(k => ({ acto: k, n: tipos[k] })),
+    carros: ordenar(nCarros, 6).map(k => ({ unidad: k, n: nCarros[k] })),
+    top: ordenar(porVol, 5).map(c => ({ clave: c, nombre: nombre(c), n: porVol[c] })),
+    meses: serie(12, p => +p.fecha_inicio.slice(5, 7) - 1),
+    dias: serie(7, p => (new Date(p.fecha_inicio + 'T12:00:00').getDay() + 6) % 7),
+    horas: serie(24, p => (p.hora_inicio ? +p.hora_inicio.slice(0, 2) : null)),
+    asistencias: asis.length, voluntarios: Object.keys(porVol).length
+  };
+}
 function fichaParte(id) {
   const p = D.partes.find(x => x.id === Number(id)); if (!p) return null;
   return {
@@ -138,6 +169,7 @@ function handle(name, a) {
     case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas'] };
     case 'pd_directorio': return directorio();
     case 'pd_resumen_anual': return resumenAnual(Number(a.p_anio), a.p_clave);
+    case 'pd_resumen_cia': return resumenCia(Number(a.p_anio));
     case 'pd_perfil': return perfil(a.p_desde, a.p_hasta);
     case 'pd_ranking_asistencia': return ranking(a.p_desde, a.p_hasta);
     case 'pd_emergencias_del_dia':
