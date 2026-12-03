@@ -8,7 +8,9 @@ const partes = (d: Date) => {
 };
 
 /** En modo simulado el reloj queda fijo en el de los datos de ejemplo (27-11-2026 15:42). */
-const RELOJ_MOCK = import.meta.env?.VITE_MOCK === '1' ? new Date('2026-11-27T15:42:00-03:00') : null;
+/** Solo en modo mock: reloj fijo; las pruebas pueden moverlo con localStorage «pz-reloj-mock» (ISO). */
+const relojMock = () => { try { return localStorage.getItem('pz-reloj-mock'); } catch { return null; } };
+const RELOJ_MOCK = import.meta.env?.VITE_MOCK === '1' ? new Date(relojMock() || '2026-11-27T15:42:00-03:00') : null;
 export const ahora = (): Date => RELOJ_MOCK ?? new Date();
 /** Hoy en Chile como aaaa-mm-dd. */
 export function hoyISO(d: Date = ahora()): string { const p = partes(d); return `${p.a}-${p.m}-${p.d}`; }

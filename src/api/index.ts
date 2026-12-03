@@ -50,6 +50,7 @@ export const pdGuardarGuardia = (datos: T.GuardiaPayload) => rpc<{ id: number; u
 export const pdPerfil = (desde: Fecha, hasta: Fecha, clave: string | null = null) => rpc<T.Perfil>('pd_perfil', { p_clave: clave, p_desde: desde, p_hasta: hasta });
 export const pdRankingAsistencia = (desde: Fecha, hasta: Fecha) => rpc<T.Ranking>('pd_ranking_asistencia', { p_desde: desde, p_hasta: hasta });
 export const pdResumenAnual = (anio: number, clave: string | null = null) => rpc<T.ResumenAnual>('pd_resumen_anual', { p_anio: anio, p_clave: clave });
+export const pdResumenCia = (anio: number) => rpc<T.ResumenCia>('pd_resumen_cia', { p_anio: anio });
 export const pdSetFotoPerfil = (clave: string, url: string) => rpc<unknown>('pd_set_foto_perfil', { p_clave: clave, p_url: url });
 
 // ── Panel admin ──
