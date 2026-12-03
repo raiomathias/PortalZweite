@@ -338,3 +338,26 @@ describe('informe PDF de ayudantía', () => {
     expect(nuevo === viejo).toBe(true);
   });
 });
+
+describe('sHorarios()', () => {
+  const buscar = (bs: E.Bloque[], tipo: string): any[] => bs.flatMap((b: any) => [b.tipo === tipo ? b : null, ...(b.hijos ? buscar(b.hijos, tipo) : [])]).filter(Boolean);
+  it('cuenta cada parte con hora una sola vez y ordena el ranking de mayor a menor', () => {
+    const F = E.filtrar(datos, base);
+    const conHora = F.partes.filter((p) => p.h != null);
+    const bs = E.sHorarios(F);
+    const col = buscar(bs, 'columnas')[0];
+    expect(col.labels).toHaveLength(24);
+    expect(col.series[0].v.reduce((a: number, b: number) => a + b, 0)).toBe(conHora.length);
+    const ranking = buscar(bs, 'barras')[0].items as E.ItemBarra[];
+    expect(ranking.length).toBeLessThanOrEqual(10);
+    ranking.slice(1).forEach((it, i) => expect(it.v).toBeLessThanOrEqual(ranking[i].v));
+    const kpis = buscar(bs, 'kpis')[0].items as E.Kpi[];
+    expect(kpis[0].texto).toBe(ranking[0].label);
+    const calor = buscar(bs, 'calor')[0];
+    expect(calor.M.flat().reduce((a: number, b: number) => a + b, 0)).toBe(conHora.length);
+  });
+  it('sin partes muestra el aviso de datos vacíos', () => {
+    expect(E.sHorarios(E.filtrar(datos, { ...base, rapido: '', desde: '2031-01-01', hasta: '2031-12-31' }))[0].tipo).toBe('vacio');
+  });
+  it('etiqueta las horas como rango', () => { expect(E.horaTxt(7)).toBe('07:00–07:59'); expect(E.horaTxt(19)).toBe('19:00–19:59'); });
+});

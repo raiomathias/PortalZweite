@@ -410,6 +410,60 @@ export function sActos(F: Filtrado, ctx: Ctx, nivel: NivelActo): Bloque[] {
   ];
 }
 
+/** Etiqueta de una hora del día: 19 → «19:00–19:59». */
+export function horaTxt(h: number): string { const x = String(h).padStart(2, '0'); return x + ':00–' + x + ':59'; }
+/** Hora más común de un grupo de partes (la más temprana si hay empate) y cuántos partes la tienen. */
+function horaTop(ps: ParteStats[]): { h: number; n: number } | null {
+  const c: number[] = new Array(24).fill(0); ps.forEach((p) => { if (p.h != null) c[p.h]++; });
+  let h = -1, n = 0; c.forEach((v, i) => { if (v > n) { n = v; h = i; } });
+  return h < 0 ? null : { h, n };
+}
+function franjaDe(h: number): string { const fr = FRANJAS.find((x) => h >= x[1] && h < x[2]); return fr ? fr[0] + ' h' : '—'; }
+/** Horarios de salida: a qué hora del día empiezan las emergencias (hora de inicio del parte), agrupado por hora. */
+export function sHorarios(F: Filtrado): Bloque[] {
+  const T = F.partes; if (!T.length) return [vacio()];
+  const P = T.filter((p) => p.h != null); const sinHora = T.length - P.length;
+  if (!P.length) return [vacio('Los partes de este período no tienen hora de inicio registrada')];
+  const H = Array.from({ length: 24 }, (_, h) => P.filter((p) => p.h === h));
+  const cuenta = H.map((ps) => ps.length);
+  const orden = cuenta.map((n, h) => ({ h, n })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.h - b.h);
+  const fr = FRANJAS.map((x) => ({ t: x[0] + ' h', n: P.filter((p) => (p.h as number) >= x[1] && (p.h as number) < x[2]).length })).sort((a, b) => b.n - a.n);
+  const diurnas = P.filter((p) => (p.h as number) >= 8 && (p.h as number) < 20).length;
+  const M = H.map((ps) => SEMANA.map((d) => ps.filter((p) => p.dow === d).length));
+  const top = orden[0];
+  const cntActos = new Map<string, number>(); P.forEach((p) => { inc(cntActos, p.acto); });
+  const filasActo = topN(cntActos, 15).map(([a, n]) => {
+    const t = horaTop(P.filter((p) => p.acto === a)) as { h: number; n: number };
+    return { acto: lblActo(a), n, hora: horaTxt(t.h), nh: t.n, pct: Math.round(pct(t.n, n) * 10) / 10 };
+  });
+  const maqs = MAQS.map((q) => { const ps = P.filter((p) => p.mq.indexOf(q) >= 0), t = horaTop(ps); return { q, n: ps.length, t }; }).filter((m) => m.n > 0);
+  const filasHora = H.map((ps, h) => ({
+    hora: horaTxt(h), n: ps.length, pct: Math.round(pct(ps.length, P.length) * 10) / 10,
+    as: ps.length ? Math.round(avg(ps.map((p) => p.na)) * 10) / 10 : 0,
+    dur: Math.round(avg(ps.map((p) => p.dur).filter((x): x is number => x != null))),
+  }));
+  const nota = sinHora ? ' ' + nf(sinHora) + (sinHora === 1 ? ' parte sin hora de inicio no se cuenta.' : ' partes sin hora de inicio no se cuentan.') : '';
+  return [
+    { tipo: 'kpis', items: [
+      kp('Hora más común', horaTxt(top.h), nf(top.n) + ' partes · ' + nf(pct(top.n, P.length)) + '%'),
+      kp('Franja más activa', fr[0].t, nf(fr[0].n) + ' partes · ' + nf(pct(fr[0].n, P.length)) + '%'),
+      kp('Diurnas (08–20 h)', nf(pct(diurnas, P.length)) + '%', nf(diurnas) + ' partes; nocturnas: ' + nf(P.length - diurnas)),
+      kn('Partes con hora', P.length, sinHora ? nf(sinHora) + ' sin hora registrada' : 'Todos tienen hora de inicio'),
+    ] },
+    grid(
+      card('Horarios más comunes', barrasH(orden.slice(0, 10).map((x, i) => ({ label: horaTxt(x.h), v: x.n, puesto: i, txt: nf(x.n) + ' · ' + nf(pct(x.n, P.length)) + '%' }))), { s: 'Las 10 horas del día con más salidas (hora de inicio del parte).' + nota }),
+      card('Salidas por franja del día', dona(FRANJAS.map((x, i) => ({ label: x[0] + ' h', v: P.filter((p) => (p.h as number) >= x[1] && (p.h as number) < x[2]).length, c: 'p:' + i })), { centro: 'partes' })),
+    ),
+    card('Salidas por hora del día', columnas(cuenta.map((_, h) => String(h).padStart(2, '0')), [{ n: 'Partes', c: 'c1', v: cuenta }], { aria: 'Partes por hora de inicio', h: 220 }), { s: 'Cantidad de partes según la hora en que empezaron (00 = 00:00–00:59).' + nota, w: true }),
+    grid(
+      card('Hora × día de la semana', heat(H.map((_, h) => String(h).padStart(2, '0') + ' h'), DIAS, M), { s: 'Qué horas concentran salidas cada día.' }),
+      card('Hora más común por máquina', { tipo: 'mini', items: maqs.map((m) => ({ q: m.q, lineas: m.t ? [horaTxt(m.t.h) + ' · ' + nf(m.t.n) + ' de ' + nf(m.n) + ' salidas', 'Franja más común: ' + franjaDe(m.t.h)] : ['Sin hora registrada'] })) }),
+    ),
+    card('Hora más común por tipo de acto', tabla('horas-acto', [{ k: 'acto', t: 'Acto' }, { k: 'n', t: 'Partes', num: true }, { k: 'hora', t: 'Hora más común' }, { k: 'nh', t: 'Partes en esa hora', num: true }, { k: 'pct', t: '% del acto', num: true }], filasActo, { sort: 'n', lim: 15, csv: 'horarios-por-acto' }), { s: 'Los 15 actos más frecuentes.', w: true }),
+    card('Detalle por hora', tabla('horas', [{ k: 'hora', t: 'Hora' }, { k: 'n', t: 'Partes', num: true }, { k: 'pct', t: '% del total', num: true }, { k: 'as', t: 'Asist. prom.', num: true }, { k: 'dur', t: 'Duración prom. (min)', num: true }], filasHora, { lim: 24, csv: 'horarios' }), { w: true }),
+  ];
+}
+
 export type MetricaTop = 'partes' | 'guardias' | 'combinado';
 export function sTop(F: Filtrado, ctx: Ctx, met: MetricaTop, topCat: string): Bloque[] {
   if (!F.partes.length && !F.guardias.length) return [vacio()];
@@ -643,7 +697,7 @@ export function llCsv(d: DatosStats, p: ParteStats): { nombre: string; filas: Ar
 
 // ───────── Secciones (orden y títulos de las subpestañas) ─────────
 export const SECCIONES: Array<{ id: string; titulo: string }> = [
-  { id: 'resumen', titulo: 'Resumen' }, { id: 'maquinas', titulo: 'Movimientos de máquinas' }, { id: 'actos', titulo: 'Actos de servicio' },
+  { id: 'resumen', titulo: 'Resumen' }, { id: 'maquinas', titulo: 'Movimientos de máquinas' }, { id: 'actos', titulo: 'Actos de servicio' }, { id: 'horarios', titulo: 'Horarios de salida' },
   { id: 'top', titulo: 'Mejores asistencias (10)' }, { id: 'asistencia', titulo: 'Asistencia general' }, { id: 'canjes', titulo: 'Canjes y participantes' },
   { id: 'aspirantes', titulo: 'Aspirantes' }, { id: 'guardias', titulo: 'Guardias' }, { id: 'persona', titulo: 'Ficha por persona' }, { id: 'llamados', titulo: 'Asistencia por llamado' },
   { id: 'pdfs', titulo: 'PDFs' },

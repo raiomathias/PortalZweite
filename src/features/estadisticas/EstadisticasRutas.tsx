@@ -14,6 +14,7 @@ import Actos from './secciones/Actos';
 import Asistencia from './secciones/Asistencia';
 import { Aspirantes, Canjes } from './secciones/Grupo';
 import Guardias from './secciones/Guardias';
+import Horarios from './secciones/Horarios';
 import Llamados from './secciones/Llamados';
 import Maquinas from './secciones/Maquinas';
 import Persona from './secciones/Persona';
@@ -23,7 +24,7 @@ import Top from './secciones/Top';
 
 const BASE = '/admin/estadisticas';
 const PANTALLAS: Record<string, JSX.Element> = {
-  resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, top: <Top />, asistencia: <Asistencia />,
+  resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, horarios: <Horarios />, top: <Top />, asistencia: <Asistencia />,
   canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
 };
 /** Al imprimir: todo visible aunque no se haya desplazado hasta ahí, y sin cortar tarjetas entre páginas. */
