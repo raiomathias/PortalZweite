@@ -71,6 +71,7 @@ test('Guardia: carga la existente y guarda', async ({ page }) => {
   await ingresar(page);
   await ir(page, 'guardia');
   await expect(page.getByText(/Estás editando una guardia existente/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Emergencias de la guardia' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Pieza' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Guardar guardia' }).click();
   await expect(page.getByRole('status').filter({ hasText: /guardada/ })).toBeVisible();
