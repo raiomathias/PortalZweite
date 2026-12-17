@@ -15,7 +15,7 @@ export function seleccionarEmergenciasGuardia(
   return emergencias
     .filter((emergencia) => {
       const hora = emergencia.hora_inicio?.slice(0, 5) ?? '';
-      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(hora)) return false;
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return false;
 
       if (tipo === 'Diurna') {
         return emergencia.fecha === fecha && hora >= '11:00' && hora < '20:00';
