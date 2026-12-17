@@ -241,14 +241,14 @@ export function laminasVoluntario(r: ResumenAnual, enCurso: boolean): LaminaLien
           const vacio = r.emergencias === 0 && r.guardias === 0;
           ilusEscudo(p, lt);
           bloque(p, lt, acento, { eyebrow: 'Segunda Compañía · Germania', cifra: r.anio, cuenta: false, unidad: r.nombre,
-            frase: vacio ? `Todavía no hay emergencias ni guardias tuyas registradas en ${r.anio}.` : enCurso ? 'Un año de servicio en la Segunda. Esto es lo que llevas hasta hoy.' : 'Un año de servicio en la Segunda. Esto es lo que hiciste.' });
+            frase: vacio ? `Todavía no hay emergencias ni guardias tuyas registradas en ${r.anio}.` : enCurso ? 'Un año de servicio en la Segunda. Esto es lo que llevas hasta el 30 de noviembre.' : 'Un año de servicio en la Segunda. Esto es lo que hiciste hasta el 30 de noviembre.' });
           break;
         }
         case 'emergencias': {
           const pct = r.totalCia ? Math.round((r.emergencias / r.totalCia) * 100) : 0;
           ilusCarro(p, lt);
           bloque(p, lt, acento, { eyebrow: 'Saliste a', cifra: r.emergencias, unidad: r.emergencias === 1 ? 'emergencia' : 'emergencias',
-            frase: `Estuviste en ${pct}% de las ${nf(r.totalCia)} emergencias de la compañía ${enCurso ? 'en lo que va del año' : 'este año'}.` });
+            frase: `Estuviste en ${pct}% de las ${nf(r.totalCia)} emergencias de la compañía ${enCurso ? 'hasta el 30 de noviembre' : 'hasta el 30 de noviembre'}.` });
           break;
         }
         case 'horas': {

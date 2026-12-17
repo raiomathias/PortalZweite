@@ -1,5 +1,5 @@
 -- Resumen anual de un voluntario («Tu año en la Segunda», en Mi perfil).
--- Cada persona ve el suyo; el Administrador de sistema puede pedir el de cualquiera (p_clave).
+-- Cada persona ve el suyo; el Administrador de sistema puede pedir el de cualquiera (p_clave). El periodo termina el 30 de noviembre inclusive.
 -- «Emergencias» = partes reales cuyo acto es 10-x o 6-x (sin citaciones, ejercicios ni asambleas).
 -- Duración = hora de término − hora de inicio (+24 h si cruza la medianoche); se ignoran las
 -- vacías o mayores a 12 h, igual que en Estadísticas.
@@ -28,7 +28,7 @@ BEGIN
     RAISE EXCEPTION 'Solo puedes ver tu propio resumen anual';
   END IF;
   IF p_anio IS NULL OR p_anio < 2000 OR p_anio > 2100 THEN RAISE EXCEPTION 'Año no válido'; END IF;
-  d1 := make_date(p_anio, 1, 1); d2 := make_date(p_anio, 12, 31);
+  d1 := make_date(p_anio, 1, 1); d2 := make_date(p_anio, 11, 30);
 
   SELECT u.nombre_persona INTO v_nombre FROM usuarios u WHERE u.usuario = c;
   IF v_nombre IS NULL THEN RAISE EXCEPTION 'No existe la persona con clave %', c; END IF;
