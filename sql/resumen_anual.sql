@@ -1,5 +1,5 @@
 -- Resumen anual de un voluntario («Tu año en la Segunda», en Mi perfil).
--- Cada persona ve el suyo; el Administrador de sistema puede pedir el de cualquiera (p_clave).
+-- Cada persona ve el suyo; el Administrador de sistema puede pedir el de cualquiera (p_clave). El periodo termina el 30 de noviembre inclusive.
 -- «Emergencias» = partes reales cuyo acto es 10-x o 6-x (sin citaciones, ejercicios ni asambleas).
 -- Duración = hora de término − hora de inicio (+24 h si cruza la medianoche); se ignoran las
 -- vacías o mayores a 12 h, igual que en Estadísticas.
