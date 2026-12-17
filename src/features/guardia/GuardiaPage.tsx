@@ -11,7 +11,8 @@ import {
   Aviso, Avatar, Badge, Button, Card, ErrorState, FechaInput, Field, IconButton, Input, ListaSkeleton, Marca, PersonaPicker, PersonasMulti, Segmented, SelectorNumero,
   Sheet, Skeleton, Switch, TRAZO, Textarea, useConfirmar, useToast, type GrupoPersonas,
 } from '@/components/ui';
-import { fFecha, fHora, horaActual, hoyISO } from '@/lib/fechas';
+import { fFecha, fHora, horaActual, hoyISO, sumarDias } from '@/lib/fechas';
+import { seleccionarEmergenciasGuardia } from '@/lib/guardiaEmergencias';
 import { CATEGORIAS, cn, plural, type Categoria } from '@/lib/formato';
 import { escribirIntegrante, leerIntegrante } from '@/lib/guardiaEstado';
 
@@ -145,7 +146,16 @@ function Formulario({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRec
   const ocupado = useRef(false);
   const [agregando, setAgregando] = useState(false);
 
-  const emergencias = useQuery({ queryKey: ['emergencias-dia', fecha], queryFn: () => api.pdEmergenciasDelDia(fecha) });
+  const emergencias = useQuery({
+    queryKey: ['emergencias-guardia', fecha, tipo],
+    queryFn: async () => {
+      const fechas = tipo === 'Nocturna' ? [fecha, sumarDias(fecha, 1)] : [fecha];
+      const lotes = await Promise.all(fechas.map(async (dia) =>
+        (await api.pdEmergenciasDelDia(dia)).map((e) => ({ ...e, fecha: dia })),
+      ));
+      return seleccionarEmergenciasGuardia(tipo, fecha, lotes.flat());
+    },
+  });
 
   // Todo el personal se puede elegir en ambos roles (como antes); primero se sugieren oficiales o conductores.
   const primero = (lista: Persona[]) => { const s = new Set(lista.map((p) => p.clave)); return [...lista, ...dir.todos.filter((p) => !s.has(p.clave))]; };
@@ -180,7 +190,7 @@ function Formulario({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRec
     }
     const sinMinutos = [f.jefe, f.conductor, ...f.integrantes].find((i) => i && i.atraso && !(Number(i.minutos) > 0));
     if (sinMinutos) { toast.error(`Indica los minutos de atraso de ${sinMinutos.nombre}.`); return; }
-    // Emergencias marcadas del día; si la lista no cargó, se conservan las que ya estaban vinculadas.
+    // Emergencias marcadas de la guardia; si la lista no cargó, se conservan las que ya estaban vinculadas.
     const parteIds = emergencias.isSuccess ? emergencias.data.filter((e) => f.partes.includes(e.parte_id)).map((e) => String(e.parte_id)) : base.vinculadas.map(String);
     ocupado.current = true; setGuardando(true);
     try {
@@ -207,10 +217,10 @@ function Formulario({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRec
         : <Aviso tono="info" titulo="Guardia nueva">No hay una guardia registrada para esta fecha y tipo. Se creará al guardar.</Aviso>}
 
       <section aria-labelledby="gu-t-em" className="flex flex-col gap-2">
-        <h3 id="gu-t-em" className="eyebrow">Emergencias del día</h3>
+        <h3 id="gu-t-em" className="eyebrow">Emergencias de la guardia</h3>
         {emergencias.isPending ? <Skeleton className="h-[62px] rounded-[14px]" />
           : emergencias.isError ? (
-            <Card role="alert" className="flex items-center gap-3"><span className="min-w-0 flex-1 text-[13.5px] text-tinta2">No se pudieron cargar las emergencias de ese día.</span><Button variante="secundario" tam="sm" className="h-11" icono={<RefreshCw size={16} strokeWidth={TRAZO} />} onClick={() => void emergencias.refetch()}>Reintentar</Button></Card>
+            <Card role="alert" className="flex items-center gap-3"><span className="min-w-0 flex-1 text-[13.5px] text-tinta2">No se pudieron cargar las emergencias de esta guardia.</span><Button variante="secundario" tam="sm" className="h-11" icono={<RefreshCw size={16} strokeWidth={TRAZO} />} onClick={() => void emergencias.refetch()}>Reintentar</Button></Card>
           ) : emergencias.data.length ? (
             <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
               {emergencias.data.map((e) => {
@@ -218,12 +228,12 @@ function Formulario({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRec
                 return (
                   <button key={e.parte_id} type="button" role="checkbox" aria-checked={on} onClick={() => alternarParte(e.parte_id)} className="flex min-h-[56px] w-full items-center gap-3 border-b border-linea px-3 py-2.5 text-left last:border-b-0 hover:bg-surf2">
                     <Marca activa={on} />
-                    <span className="min-w-0 flex-1"><b>{e.codigo}</b> · {e.tipo_acto}<span className="block truncate text-[12.5px] text-tinta2"><span className="tabular-nums">{fHora(e.hora_inicio)}</span> · Mando: {nombreDe(e.mando)}{nombreDe(e.mando) !== e.mando && ` (${e.mando})`}</span></span>
+                    <span className="min-w-0 flex-1"><b>{e.codigo}</b> · {e.tipo_acto}<span className="block truncate text-[12.5px] text-tinta2"><span className="tabular-nums">{e.fecha !== fecha ? `${fFecha(e.fecha)} · ` : ''}{fHora(e.hora_inicio)}</span> · Mando: {nombreDe(e.mando)}{nombreDe(e.mando) !== e.mando && ` (${e.mando})`}</span></span>
                   </button>
                 );
               })}
             </div>
-          ) : <Card className="text-[13.5px] text-tinta2">No hay emergencias registradas ese día.</Card>}
+          ) : <Card className="text-[13.5px] text-tinta2">No hay emergencias registradas en el horario de esta guardia.</Card>}
         {emergencias.isSuccess && emergencias.data.length > 0 && <p className="text-xs text-tinta3">Marca las emergencias que ocurrieron durante esta guardia.</p>}
       </section>
 
