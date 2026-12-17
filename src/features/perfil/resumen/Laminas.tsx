@@ -49,7 +49,7 @@ export function ContenidoLamina({ id, r, enCurso, fijo, acciones }: PropsLamina)
           <div className="rs-unidad">{r.nombre}</div>
           <p className="rs-frase">
             {vacio ? `Todavía no hay emergencias ni guardias tuyas registradas en ${r.anio}.`
-              : enCurso ? 'Un año de servicio en la Segunda. Esto es lo que llevas hasta hoy.' : 'Un año de servicio en la Segunda. Esto es lo que hiciste.'}
+              : enCurso ? 'Un año de servicio en la Segunda. Esto es lo que llevas hasta el 30 de noviembre.' : 'Un año de servicio en la Segunda. Esto es lo que hiciste hasta el 30 de noviembre.'}
           </p>
         </Lamina>
       );
@@ -61,7 +61,7 @@ export function ContenidoLamina({ id, r, enCurso, fijo, acciones }: PropsLamina)
           <div className="rs-eyebrow">Saliste a</div>
           <div className="rs-cifra"><Contador n={r.emergencias} fijo={fijo} /></div>
           <div className="rs-unidad">{r.emergencias === 1 ? 'emergencia' : 'emergencias'}</div>
-          <p className="rs-frase">Estuviste en <b>{pct}%</b> de las {nf(r.totalCia)} emergencias de la compañía {enCurso ? 'en lo que va del año' : 'este año'}.</p>
+          <p className="rs-frase">Estuviste en <b>{pct}%</b> de las {nf(r.totalCia)} emergencias de la compañía {enCurso ? 'hasta el 30 de noviembre' : 'hasta el 30 de noviembre'}.</p>
         </Lamina>
       );
     }
