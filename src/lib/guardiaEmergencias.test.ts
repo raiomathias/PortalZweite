@@ -21,7 +21,7 @@ describe('selección de emergencias por horario de guardia', () => {
 
   it('permite el solapamiento de 11:00 a 11:59 en ambas guardias', () => {
     const datos = [emergencia(siguiente, '10:59', 1), emergencia(siguiente, '11:00', 2), emergencia(siguiente, '11:59', 3), emergencia(siguiente, '12:00', 4)];
-    expect(seleccionarEmergenciasGuardia('Nocturna', fecha, datos).map((e) => e.parte_id)).toEqual([2, 3]);
+    expect(seleccionarEmergenciasGuardia('Nocturna', fecha, datos).map((e) => e.parte_id)).toEqual([1, 2, 3]);
     expect(seleccionarEmergenciasGuardia('Diurna', siguiente, datos).map((e) => e.parte_id)).toEqual([2, 3]);
   });
 
