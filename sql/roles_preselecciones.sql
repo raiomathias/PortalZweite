@@ -1,4 +1,5 @@
 -- PortalZweite · Roles acumulables (Ayudante, Oficial) y preselección de asistencia.
+-- Aplicado en Supabase el 18-12-2026 como migración «roles_preselecciones».
 --
 -- Requiere: sql/asistencia_cuartel.sql (columna partes_asistencia.cuartel). Si no está, se crea igual aquí.
 -- Se puede ejecutar más de una vez.
@@ -7,7 +8,8 @@
 -- · Un rol (pd_roles) es una lista de permisos que el Administrador de sistema edita en el panel.
 -- · Cada persona puede tener varios roles (usuarios.roles). Conviven con los menús sueltos (usuarios.admin_menus)
 --   y con el rol base de siempre (usuarios.permisos), que no cambia.
--- · Permisos efectivos = menús sueltos ∪ permisos de todos sus roles.
+-- · Permisos efectivos = menús sueltos ∪ menús de su rol base (permisos_rol.admin_menus, «cargos») ∪ permisos de sus roles.
+--   Requiere la tabla permisos_rol con la columna admin_menus (ya existe en la base).
 --
 -- PRESELECCIÓN DE ASISTENCIA
 -- · Un ayudante (permiso «preselecciones») registra a varias personas en una actividad con motivo y tramos
@@ -50,6 +52,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH base AS (
     SELECT unnest(COALESCE(u.admin_menus, '{}')) p FROM usuarios u WHERE u.usuario = p_usuario
     UNION
+    SELECT unnest(COALESCE(pr.admin_menus, '{}')) FROM usuarios u JOIN permisos_rol pr ON pr.rol = u.permisos WHERE u.usuario = p_usuario
+    UNION
     SELECT unnest(r.permisos) FROM usuarios u JOIN pd_roles r ON r.rol = ANY (COALESCE(u.roles, '{}')) WHERE u.usuario = p_usuario
   ), ext AS (
     SELECT p FROM base
@@ -77,7 +81,7 @@ BEGIN
   RETURN v_s;
 END $$;
 
--- Menús del panel: ahora también cuentan los permisos de los roles.
+-- Menús del panel: ahora también cuentan los permisos de los roles (se mantienen los menús del rol base).
 CREATE OR REPLACE FUNCTION public._pd_exigir_menu(p_token uuid, p_menu text)
 RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
 AS $$
@@ -95,19 +99,21 @@ END $$;
 CREATE OR REPLACE FUNCTION public.pd_admin_menus_de(p_token uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
 AS $$
-DECLARE v_perm text; v_usuario text;
+DECLARE v_perm text; v_usuario text; v_rol text[];
 BEGIN
-  SELECT s.permisos, s.usuario INTO v_perm, v_usuario
-    FROM public.sesiones s WHERE s.token = p_token AND s.expira_en > now();
+  SELECT s.permisos, s.usuario, COALESCE(pr.admin_menus, '{}') INTO v_perm, v_usuario, v_rol
+    FROM public.sesiones s JOIN public.usuarios u ON u.usuario = s.usuario LEFT JOIN public.permisos_rol pr ON pr.rol = u.permisos
+   WHERE s.token = p_token AND s.expira_en > now();
   IF v_perm IS NULL THEN RAISE EXCEPTION 'Sesión inválida o expirada'; END IF;
   IF v_perm = 'Administrador de sistema' THEN
     RETURN jsonb_build_object('admin', true,
-      'menus', to_jsonb(ARRAY['emergencias','guardias','auditoria','personal','estadisticas','preselecciones','roles']),
+      'menus', to_jsonb(ARRAY['emergencias','guardias','auditoria','personal','estadisticas','cargos','preselecciones','roles']),
       'permisos', to_jsonb(public._pd_permisos_validos()));
   END IF;
   RETURN jsonb_build_object('admin', false,
     'menus', to_jsonb(ARRAY(SELECT m FROM unnest(public._pd_permisos_de(v_usuario)) m
-                            WHERE m IN ('emergencias','guardias','auditoria','estadisticas','preselecciones'))),
+                            WHERE m = ANY (public._pd_menus_delegables()) OR m = 'preselecciones' ORDER BY m)),
+    'menus_cargo', to_jsonb(v_rol),
     'permisos', to_jsonb(public._pd_permisos_de(v_usuario)));
 END $$;
 
