@@ -7,6 +7,7 @@ import { Aviso, Badge, Button, Card, Chip, FechaInput, FilaAsistente, Field, Hor
 import { fFecha, hoyISO, sumarDias } from '@/lib/fechas';
 import { CATEGORIAS, cn, colorMaquina, plural, type Categoria } from '@/lib/formato';
 import { nombreActo, sugerirActos } from './actos';
+import { BloquePreseleccionados, textoPreseleccionados, usePreseleccionados } from './Preseleccionados';
 import {
   CAMPOS, CATS_UI, CON_BOMBA, DESCRIPCION_MAQUINA, MAQUINAS, SECCIONES, maquinasConcurrentes, textoMaterial, totalAsistentes, totalCuartel,
   type Campo, type Errores, type FormEmergencia, type Maquina, type MaterialMenor, type Seccion, type UnidadForm,
@@ -211,6 +212,7 @@ export function SeccionAsistencia({ f, cambiar, dir }: PropsSeccion) {
   const catDe = useMemo(() => { const m = new Map<string, Categoria>(); for (const c of CATS_UI) for (const p of dir[c]) if (!m.has(p.clave)) m.set(p.clave, c); return m; }, [dir]);
   const seleccion = useMemo(() => new Set(CATS_UI.flatMap((c) => f.asistentes[c].map((p) => p.clave))), [f.asistentes]);
   const total = totalAsistentes(f), enCuartel = totalCuartel(f);
+  const { pendientes } = usePreseleccionados(f);
   const quitar = (c: Categoria, clave: string) => cambiar({ asistentes: { ...f.asistentes, [c]: f.asistentes[c].filter((x) => x.clave !== clave) }, cuartel: f.cuartel.filter((x) => x !== clave) });
   const marcarCuartel = (clave: string, v: boolean) => cambiar({ cuartel: v ? [...f.cuartel.filter((x) => x !== clave), clave] : f.cuartel.filter((x) => x !== clave) });
   const alternar = (p: Persona) => {
@@ -238,6 +240,7 @@ export function SeccionAsistencia({ f, cambiar, dir }: PropsSeccion) {
             </>
           : <p className="text-[12.5px] text-tinta2">Aún no hay asistentes. Márcalos en la lista de abajo.</p>}
       </Card>
+      <BloquePreseleccionados f={f} cambiar={cambiar} pendientes={pendientes} />
       <PersonasMulti grupos={grupos} seleccion={seleccion} onAlternar={alternar} porGrupo={8} />
     </>
   );
@@ -258,6 +261,7 @@ export function SeccionRevisar({ f, errores, irA, children }: { f: FormEmergenci
   const activas = MAQUINAS.filter((m) => f.unidades[m].activa);
   const concurrentes = maquinasConcurrentes(f);
   const total = totalAsistentes(f);
+  const presel = usePreseleccionados(f).pendientes;
   const v = (s: string) => s.trim() || '—';
   return (
     <>
@@ -317,6 +321,7 @@ export function SeccionRevisar({ f, errores, irA, children }: { f: FormEmergenci
           </div>
         )) : <p className="text-[13.5px] text-tinta2">Aún no hay asistentes marcados.</p>}
         {total > 0 && <p className="text-[12.5px] text-tinta3">{plural(total, 'persona', 'personas')} en total{totalCuartel(f) > 0 && ` · ${totalCuartel(f)} cubrieron cuartel`}.</p>}
+        {presel.length > 0 && <p className="text-[12.5px] text-tinta3" data-resumen-preseleccion>{textoPreseleccionados(presel.length)}</p>}
       </Resumen>
     </>
   );

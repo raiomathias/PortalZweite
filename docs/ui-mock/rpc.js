@@ -113,12 +113,22 @@ function resumenCia(anio) {
     asistencias: asis.length, voluntarios: Object.keys(porVol).length
   };
 }
+// Filas que el servidor agrega por preselección (cubren cuartel), como hace _pd_sync_preselecciones.
+function asistenciaPreseleccion(p) {
+  if (p.es_prueba) return [];
+  const [ini, fin] = horarioParte(p), ya = new Set(D.asistencia.filter(a => a.parte_id === p.id).map(a => a.clave)), res = [];
+  PRESEL.filter(ps => presCruza(ps, ini, fin)).forEach(ps => ps.personas.forEach(c => {
+    if (ya.has(c)) return; ya.add(c);
+    res.push({ id: 900000 + res.length, parte_id: p.id, clave: c, nombre: nombre(c), categoria: P[c].cat, cuartel: true, preseleccion_id: ps.id });
+  }));
+  return res;
+}
 function fichaParte(id) {
   const p = D.partes.find(x => x.id === Number(id)); if (!p) return null;
   return {
     parte: sinInterno(p),
     unidades: D.unidades.filter(u => u.parte_id === p.id),
-    asistencia: D.asistencia.filter(a => a.parte_id === p.id),
+    asistencia: D.asistencia.filter(a => a.parte_id === p.id).concat(asistenciaPreseleccion(p)),
     guardias: D.guardias.filter(g => g.emergencias.some(e => e.parte_id === p.id)).map(g => ({ id: g.id, uid: g.uid, fecha: g.fecha, tipo: g.tipo }))
   };
 }
