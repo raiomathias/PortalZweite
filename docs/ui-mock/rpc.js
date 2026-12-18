@@ -149,6 +149,25 @@ const ESTADOS = [
 ];
 
 const opts = { failPerfil: false };
+
+// Roles y preselecciones (en memoria).
+const PERMISOS = ['emergencias', 'emergencias_editar', 'guardias', 'estadisticas', 'auditoria', 'tarjeta_cia', 'preselecciones', 'preselecciones_todas'];
+const ROLES = [
+  { rol: 'ayudante', nombre: 'Ayudante', permisos: ['preselecciones'], personas: ['226'] },
+  { rol: 'oficial', nombre: 'Oficial', permisos: ['tarjeta_cia'], personas: [] }
+];
+const PRESEL = [];
+let PRESEL_N = 0;
+const horarioParte = p => {
+  const ini = p.fecha_inicio + 'T' + p.hora_inicio.slice(0, 5);
+  const ht = p.hora_termino ? p.hora_termino.slice(0, 5) : p.hora_inicio.slice(0, 5);
+  const fin = (ht < p.hora_inicio.slice(0, 5) ? D.addDays(p.fecha_inicio, 1) : p.fecha_inicio) + 'T' + ht;
+  return [ini, fin];
+};
+const presCruza = (ps, ini, fin) => ps.tramos.some(t => t.inicio <= fin && t.fin >= ini);
+const presJson = ps => ({ ...ps, puede_editar: true,
+  personas: ps.personas.map(c => ({ clave: c, nombre: nombre(c) })),
+  partes: D.partes.filter(p => !p.es_prueba && presCruza(ps, ...horarioParte(p))).length });
 const INV = {};
 let INV_N = 0;
 
@@ -166,7 +185,30 @@ function handle(name, a) {
         posiciones: ['Superior', 'Media', 'Inferior', 'Puerta', 'Piso'], estados: ESTADOS, maquinas: D.MAQUINAS
       };
     case 'cerrar_sesion': return null;
-    case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas'] };
+    case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'preselecciones', 'roles'], permisos: PERMISOS };
+    case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES };
+    case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.forEach(u => { (o[u] = o[u] || []).push(r.rol); })); return o; }
+    case 'pd_admin_guardar_rol': { const r = ROLES.find(x => x.rol === a.p_rol); if (!r) return { __error: { message: 'No existe el rol', code: 'P0001' } }; r.permisos = a.p_permisos || []; r.personas = a.p_personas || []; return { ok: true }; }
+    case 'pd_preselecciones_listar':
+      return PRESEL.filter(ps => !a.p_desde || ps.tramos.some(t => t.fin.slice(0, 10) >= a.p_desde)).map(presJson).reverse();
+    case 'pd_preseleccion_guardar': {
+      const d = a.p_datos || {};
+      if (!String(d.motivo || '').trim()) return { __error: { message: 'Indica el motivo', code: 'P0001' } };
+      let ps = d.id ? PRESEL.find(x => x.id === d.id) : null;
+      if (!ps) { ps = { id: ++PRESEL_N, creado_por: ADMIN, creado_nombre: nombre(ADMIN), creado_en: D.HOY + 'T12:00:00-03:00' }; PRESEL.push(ps); }
+      Object.assign(ps, { motivo: d.motivo.trim(), config: d.config || {}, personas: d.personas || [], tramos: d.tramos || [], actualizado_en: D.HOY + 'T12:00:00-03:00' });
+      return presJson(ps);
+    }
+    case 'pd_preseleccion_eliminar': { const i = PRESEL.findIndex(x => x.id === a.p_id); const n = i >= 0 ? presJson(PRESEL[i]).partes : 0; if (i >= 0) PRESEL.splice(i, 1); return { ok: true, partes: n }; }
+    case 'pd_preseleccionados_para': {
+      if (!a.p_fecha) return [];
+      const hi = a.p_hora_inicio || '00:00', ht = a.p_hora_termino || hi;
+      const ini = a.p_fecha + 'T' + hi, fin = (ht < hi ? D.addDays(a.p_fecha, 1) : a.p_fecha) + 'T' + ht;
+      const vistos = new Set(), res = [];
+      PRESEL.filter(ps => presCruza(ps, ini, fin)).forEach(ps => ps.personas.forEach(c => { if (!vistos.has(c)) { vistos.add(c); res.push({ clave: c, nombre: nombre(c), categoria: P[c].cat, preseleccion_id: ps.id, motivo: ps.motivo }); } }));
+      return res;
+    }
+    case 'pd_preseleccion_excluir': return { ok: true };
     case 'pd_directorio': return directorio();
     case 'pd_resumen_anual': return resumenAnual(Number(a.p_anio), a.p_clave);
     case 'pd_resumen_cia': return resumenCia(Number(a.p_anio));

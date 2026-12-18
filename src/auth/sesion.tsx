@@ -2,10 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '@/api';
 import { guardarToken, tokenGuardado } from '@/api/client';
-import type { DatosIniciales, Directorio, MenuAdmin, PermisosRol, Sesion } from '@/api/types';
+import type { DatosIniciales, Directorio, MenuAdmin, PermisoRol, PermisosRol, Sesion } from '@/api/types';
 
 export const ROL_ADMIN = 'Administrador de sistema';
-export const MENUS_ADMIN_ORDEN: MenuAdmin[] = ['emergencias', 'guardias', 'estadisticas', 'auditoria', 'personal'];
+export const MENUS_ADMIN_ORDEN: MenuAdmin[] = ['emergencias', 'guardias', 'estadisticas', 'preselecciones', 'auditoria', 'personal', 'roles'];
+/** Menús exclusivos del Administrador de sistema. */
+const SOLO_ADMIN: MenuAdmin[] = ['personal', 'roles'];
 export const CLAVE_DATOS = ['datos-iniciales'] as const;
 
 interface Ctx {
@@ -17,8 +19,10 @@ interface Ctx {
   esAdminSistema: boolean;
   /** Hay acceso al panel admin (admin de sistema o algún menú delegado). */
   tieneAdmin: boolean;
-  /** «personal» es solo para el Administrador de sistema. */
+  /** «personal» y «roles» son solo para el Administrador de sistema. */
   puedeMenuAdmin: (m: MenuAdmin) => boolean;
+  /** Permiso de rol o menú suelto (el Administrador de sistema los tiene todos). */
+  tienePermiso: (p: PermisoRol) => boolean;
   primerMenuAdmin: () => MenuAdmin;
   ingresar: (usuario: string, contrasena: string) => Promise<void>;
   /** Entra con un token ya emitido por el servidor (p. ej. al activar la cuenta con una invitación). */
@@ -35,6 +39,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [token, setToken] = useState<string | null>(() => tokenGuardado());
   const [adminMenus, setAdminMenus] = useState<MenuAdmin[]>([]);
+  const [permisosRol, setPermisosRol] = useState<PermisoRol[]>([]);
 
   const q = useQuery({ queryKey: CLAVE_DATOS, queryFn: api.obtenerDatosIniciales, enabled: !!token, staleTime: Infinity, retry: false });
 
@@ -45,8 +50,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, [token, q.isError, q.data, qc]);
 
   const refrescarMenus = useCallback(async () => {
-    try { const r = await api.pdAdminMenusDe(); const m = Array.isArray(r?.menus) ? r.menus : []; setAdminMenus(m); return m; }
-    catch { setAdminMenus([]); return []; }
+    try { const r = await api.pdAdminMenusDe(); const m = Array.isArray(r?.menus) ? r.menus : []; setAdminMenus(m); setPermisosRol(Array.isArray(r?.permisos) ? r.permisos : []); return m; }
+    catch { setAdminMenus([]); setPermisosRol([]); return []; }
   }, []);
   useEffect(() => { if (token && q.data) void refrescarMenus(); }, [token, q.data?.sesion.usuario, refrescarMenus]); // eslint-disable-line
 
@@ -64,7 +69,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   const salir = useCallback(async () => {
     try { await api.cerrarSesion(); } catch { /* se cierra igual en este equipo */ }
-    guardarToken(null); setToken(null); setAdminMenus([]);
+    guardarToken(null); setToken(null); setAdminMenus([]); setPermisosRol([]);
     try { localStorage.removeItem('pz-borrador-emergencia'); } catch { /* sin almacenamiento */ }
     qc.clear();
   }, [qc]);
@@ -75,15 +80,16 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     const datos = token ? q.data ?? null : null;
     const sesion = datos?.sesion ?? null;
     const esAdminSistema = sesion?.permisos === ROL_ADMIN;
-    const puedeMenuAdmin = (m: MenuAdmin) => esAdminSistema || (m !== 'personal' && adminMenus.includes(m));
+    const puedeMenuAdmin = (m: MenuAdmin) => esAdminSistema || (!SOLO_ADMIN.includes(m) && adminMenus.includes(m));
+    const tienePermiso = (p: PermisoRol) => esAdminSistema || permisosRol.includes(p);
     return {
       estado: !token ? 'fuera' : datos ? 'dentro' : 'cargando',
       sesion, permisos: datos?.permisos_rol ?? null, datos, adminMenus, esAdminSistema,
       tieneAdmin: esAdminSistema || adminMenus.length > 0,
-      puedeMenuAdmin, primerMenuAdmin: () => MENUS_ADMIN_ORDEN.find(puedeMenuAdmin) ?? 'emergencias',
+      puedeMenuAdmin, tienePermiso, primerMenuAdmin: () => MENUS_ADMIN_ORDEN.find(puedeMenuAdmin) ?? 'emergencias',
       ingresar, entrarConToken, salir, refrescarMenus, refrescarDatos,
     };
-  }, [token, q.data, adminMenus, ingresar, entrarConToken, salir, refrescarMenus, refrescarDatos]);
+  }, [token, q.data, adminMenus, permisosRol, ingresar, entrarConToken, salir, refrescarMenus, refrescarDatos]);
 
   return <SesionCtx.Provider value={valor}>{children}</SesionCtx.Provider>;
 }

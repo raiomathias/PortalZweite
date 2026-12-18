@@ -27,8 +27,21 @@ export interface Directorio {
   honorarios: Persona[]; activos: Persona[]; confederados: Persona[]; aspirantes: Persona[];
   conductores: Persona[]; jefes: Persona[]; todos: Persona[];
 }
-export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal';
-export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[] }
+export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal' | 'preselecciones' | 'roles';
+/** Permisos que se dan a un rol (Ayudante, Oficial…). Los menús del panel salen de aquí. */
+export type PermisoRol = 'emergencias' | 'emergencias_editar' | 'guardias' | 'estadisticas' | 'auditoria' | 'tarjeta_cia' | 'preselecciones' | 'preselecciones_todas';
+export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[]; permisos?: PermisoRol[] }
+export interface Rol { rol: string; nombre: string; permisos: PermisoRol[]; personas: string[] }
+export interface RolesAdmin { permisos: PermisoRol[]; roles: Rol[] }
+/** Tramo de una preselección, en hora local: «YYYY-MM-DDTHH:MM». */
+export interface Tramo { inicio: string; fin: string }
+export interface Preseleccion {
+  id: number; motivo: string; config: Record<string, unknown>; creado_por: string; creado_nombre: string | null; creado_en: string; actualizado_en: string;
+  puede_editar: boolean; personas: Persona[]; tramos: Tramo[]; partes: number;
+}
+export interface PreseleccionPayload { id?: number; motivo: string; config: Record<string, unknown>; personas: string[]; tramos: Tramo[] }
+/** Quien tendrá lista por preselección en un horario (formulario de parte). */
+export interface Preseleccionado { clave: string; nombre: string; categoria: string; preseleccion_id: number; motivo: string }
 
 export interface RegistroBitacora {
   uid_inventario: string; nombre_material: string; maquina: string; fecha_registro: string; ubicacion_actual: string | null;
@@ -97,7 +110,7 @@ export interface Parte {
   [extra: string]: unknown;
 }
 export interface UnidadParte { id?: number; parte_id?: number; unidad: string; conductor: string | null; km_salida: string | null; km_regreso: string | null; bomba_interna: boolean; material_menor: string | null }
-export interface AsistenteParte { id?: number; parte_id?: number; clave: string; nombre: string; categoria: Categoria | string }
+export interface AsistenteParte { id?: number; parte_id?: number; clave: string; nombre: string; categoria: Categoria | string; cuartel?: boolean; preseleccion_id?: number | null }
 export interface ParteAdmin extends Parte { unidades: UnidadParte[]; asistentes: AsistenteParte[] }
 export interface FichaParte {
   parte: Parte; unidades: UnidadParte[]; asistencia: AsistenteParte[];
