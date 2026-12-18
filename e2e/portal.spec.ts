@@ -377,3 +377,45 @@ test('Calendario de guardias: vistas, filtros, detalle y edición que mueve la g
   await expect(panel.getByRole('button', { name: 'Editar guardia' })).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('Calendario: turno semanal visible (oficial y responsable), ficha del grupo y alta/baja de turnos', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/calendario');
+  const cal = page.getByRole('region', { name: 'Calendario de guardias' });
+  await cal.getByRole('button', { name: 'Mes', exact: true }).click();
+  await expect(cal.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
+  // Las semanas parten el domingo y cada una muestra su turno sin hacer clic.
+  await expect(cal.getByText('Dom', { exact: true }).first()).toBeVisible();
+  const banda = cal.getByRole('button', { name: 'Turno del 22-11 al 28-11: oficial 201, responsable Felipe Andrade. Ver grupo completo' });
+  await expect(banda).toBeVisible();
+  await expect(banda.getByText('Felipe Andrade')).toBeVisible();
+  // Ficha con el grupo completo.
+  await banda.click();
+  const hoja = page.getByRole('dialog', { name: 'Turno del 22-11 al 28-11' });
+  await expect(hoja.getByRole('region', { name: 'Integrantes' }).getByText('Camila Rosas')).toBeVisible();
+  await expect(hoja.getByText('Viernes')).toBeVisible();
+  // Alta de un turno nuevo (semana siguiente a la última cargada) y baja para dejar el backend simulado igual.
+  await hoja.getByRole('button', { name: 'Todos los turnos' }).click();
+  const lista = page.getByRole('dialog', { name: 'Turnos semanales' });
+  await expect(lista.getByRole('button', { name: /^Turno del 27-12 al 02-01: sin oficial/ })).toBeVisible();
+  await lista.getByRole('button', { name: 'Nuevo turno' }).click();
+  const form = page.getByRole('dialog', { name: 'Nuevo turno semanal' });
+  await form.getByLabel('Oficial de turno').selectOption('202');
+  await form.getByLabel('Responsable').fill('Prueba Turno');
+  await form.getByRole('textbox', { name: 'Integrante 1' }).fill('Ana Prueba');
+  const alta = page.waitForRequest((r) => r.url().includes('/rpc/pd_admin_guardar_turno'));
+  await form.getByRole('button', { name: 'Guardar turno' }).click();
+  const cuerpo = (await alta).postDataJSON();
+  expect(cuerpo.p_datos).toMatchObject({ oficial: '202', responsable: 'Prueba Turno', integrantes: ['Ana Prueba'] });
+  expect(cuerpo.p_datos.desde < cuerpo.p_datos.hasta).toBe(true);
+  const ficha = page.getByRole('dialog', { name: /^Turno del / });
+  await expect(ficha.getByText('Ana Prueba')).toBeVisible();
+  await ficha.getByRole('button', { name: 'Editar turno' }).click();
+  const baja = page.waitForRequest((r) => r.url().includes('/rpc/pd_admin_eliminar_turno'));
+  await page.getByRole('dialog').getByRole('button', { name: 'Eliminar turno' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click();
+  await baja;
+  await expect(page.getByRole('dialog', { name: 'Turnos semanales' })).toBeVisible();
+  expect(errores).toEqual([]);
+});
