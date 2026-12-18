@@ -128,8 +128,10 @@ export interface AuditoriaPd {
 }
 /** Datos compactos de estadísticas (`pd_admin_stats_datos`). */
 export interface StatsDatos {
-  partes: Array<{ id: number; c: string; f: string; hi: string; ht: string; t: string; d: string; m: string[]; p: boolean; x: boolean; a: Array<[string, string] | [string, string, boolean]> }>;
-  guardias: Array<{ id: number; f: string; t: string; x: boolean; i: Array<[string, boolean, string | null, boolean, boolean]> }>;
+  partes: Array<{ id: number; c: string; f: string; hi: string; ht: string; t: string; d: string; m: string[]; p: boolean; x: boolean;
+    /** Clave de quien reportó el parte (desde `ficha_persona.sql`). */ r?: string | null; a: Array<[string, string] | [string, string, boolean]> }>;
+  guardias: Array<{ id: number; f: string; t: string; x: boolean;
+    /** Nombre de quien creó la guardia (desde `ficha_persona.sql`). */ cp?: string | null; i: Array<[string, boolean, string | null, boolean, boolean]> }>;
   personas: Array<[string, string, string, boolean, string]>;
 }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
