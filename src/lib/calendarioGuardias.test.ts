@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Guardia } from '@/api/types';
-import type { TurnoSemanal } from '@/api/types';
-import { celdasMes, coincide, enSemanas, FILTROS_CAL, moverCursor, nombreCorto, opcionesFiltros, periodo, porFecha, rangoTurno, resumir, tituloPeriodo, turnoDe, turnosEn } from './calendarioGuardias';
+import type { TurnoDia, TurnoSemanal } from '@/api/types';
+import { celdasMes, coincide, enSemanas, FILTROS_CAL, moverCursor, nombreCorto, opcionesFiltros, periodo, porFecha, rangoTurno, resumir, tituloPeriodo, destacadoTurnoDia, turnoDe, turnosDiaPorFecha, turnosEn } from './calendarioGuardias';
 
 const int = (clave: string, nombre: string, x: Partial<Guardia['integrantes'][number]> = {}) =>
   ({ clave, nombre, pieza: null, cama: null, observacion: null, de_turno: true, es_jefe: false, es_conductor: false, ...x });
@@ -59,5 +59,14 @@ describe('calendario de guardias', () => {
     expect(turnosEn(ts, '2026-12-27', '2026-12-31')).toEqual([]);
     expect(enSemanas(celdasMes('2026-12-18')).every((s) => s.length === 7 && new Date(s[0].fecha + 'T12:00:00Z').getUTCDay() === 0)).toBe(true);
     expect(rangoTurno(ts[0])).toBe('20-12 al 26-12');
+  });
+  it('indexa turnos por día y elige a quién destacar', () => {
+    const td = (id: number, fecha: string, tipo: 'Diurna' | 'Nocturna', x: Partial<TurnoDia> = {}): TurnoDia => ({ id, fecha, tipo, titulo: 'T', nota: null, conductor: null, a_cargo: null, integrantes: ['A', 'B'], orden: null, ...x });
+    const m = turnosDiaPorFecha([td(1, '2026-12-24', 'Nocturna'), td(2, '2026-12-25', 'Diurna'), td(3, '2026-12-24', 'Diurna')]);
+    expect(m.get('2026-12-24')?.Nocturna?.id).toBe(1);
+    expect(m.get('2026-12-24')?.Diurna?.id).toBe(3);
+    expect(destacadoTurnoDia(td(4, '2027-01-01', 'Diurna', { conductor: 'C', a_cargo: 'O' }))).toEqual({ rol: 'A cargo', nombre: 'O' });
+    expect(destacadoTurnoDia(td(5, '2027-01-01', 'Diurna', { conductor: 'C' }))).toEqual({ rol: 'Conductor', nombre: 'C' });
+    expect(destacadoTurnoDia(td(6, '2027-01-01', 'Diurna'))).toBeNull();
   });
 });

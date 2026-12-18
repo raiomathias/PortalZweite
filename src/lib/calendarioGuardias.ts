@@ -1,5 +1,5 @@
 /** Calendario de guardias (Estadísticas › Guardias › Calendario): filtros, períodos y resumen de cada tarjeta. Sin UI. */
-import type { Guardia, TurnoSemanal } from '@/api/types';
+import type { Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
 import { MESES_CORTOS, nombreMes, rangoMes, sumarDias } from '@/lib/fechas';
 import { leerIntegrante } from '@/lib/guardiaEstado';
 
@@ -119,3 +119,13 @@ export const rangoTurno = (t: Pick<TurnoSemanal, 'desde' | 'hasta'>) => {
   const f = (d: string) => `${d.slice(8, 10)}-${d.slice(5, 7)}`;
   return `${f(t.desde)} al ${f(t.hasta)}`;
 };
+
+/** Turnos por día indexados por fecha → { Diurna, Nocturna }. */
+export function turnosDiaPorFecha(lista: TurnoDia[]): Map<string, Partial<Record<TipoGuardia, TurnoDia>>> {
+  const m = new Map<string, Partial<Record<TipoGuardia, TurnoDia>>>();
+  for (const t of lista) { const d = String(t.fecha).slice(0, 10); const x = m.get(d) ?? {}; x[t.tipo] = t; m.set(d, x); }
+  return m;
+}
+/** Persona destacada del turno por día: oficial a cargo, si no el conductor, si no nadie. */
+export const destacadoTurnoDia = (t: Pick<TurnoDia, 'a_cargo' | 'conductor'>): { rol: string; nombre: string } | null =>
+  t.a_cargo ? { rol: 'A cargo', nombre: t.a_cargo } : t.conductor ? { rol: 'Conductor', nombre: t.conductor } : null;

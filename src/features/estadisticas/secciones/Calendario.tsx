@@ -1,15 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronRight, Moon, Pencil, Sun, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, Moon, Pencil, Sun, Users } from 'lucide-react';
 import * as api from '@/api';
-import type { Guardia, TurnoSemanal } from '@/api/types';
+import type { Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
 import {
   Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar,
 } from '@/components/ui';
 import { DetalleGuardia } from '@/features/admin/DetalleGuardia';
 import { desdeGuardia, FormularioGuardia, type Tipo } from '@/features/guardia/FormularioGuardia';
 import {
-  celdasMes, coincide, DIAS_CORTOS, dias, enSemanas, fechaDe, FILTROS_CAL, hayFiltros, moverCursor, nombreCorto, opcionesFiltros, periodo, porFecha, resumir, tituloPeriodo, turnoDe, turnosEn,
+  celdasMes, coincide, DIAS_CORTOS, dias, enSemanas, fechaDe, FILTROS_CAL, hayFiltros, moverCursor, nombreCorto, opcionesFiltros, periodo, porFecha, resumir, tituloPeriodo, turnoDe, turnosDiaPorFecha, turnosEn,
   type FiltrosCal, type TipoGuardia, type VistaCal,
 } from '@/lib/calendarioGuardias';
 import { fFecha, fFechaLarga } from '@/lib/fechas';
@@ -17,6 +17,7 @@ import { cn, plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
 import { useEstadisticas } from '../contexto';
 import { BandaTurno, PanelTurnos, type HojaTurnos } from './TurnosSemanales';
+import { ChipTurnoDia, PanelTurnosDia, type HojaTurnosDia } from './TurnosDia';
 
 /** Vista, mes y filtros sobreviven al cambiar de sección dentro de Estadísticas. */
 const memoria: { vista: VistaCal | null; cursor: string | null; f: FiltrosCal } = { vista: null, cursor: null, f: FILTROS_CAL };
@@ -167,6 +168,11 @@ export default function Calendario() {
   const turnos = useMemo(() => (Array.isArray(qt.data) ? qt.data : []), [qt.data]);
   const [hoja, setHoja] = useState<HojaTurnos>(null);
   const verTurno = (t: TurnoSemanal) => setHoja({ vista: 'ver', id: t.id });
+  const qd = useQuery({ queryKey: ['admin', 'turnos-dia'], queryFn: () => api.pdAdminTurnosDia(null, null), staleTime: 60_000 });
+  const turnosDia = useMemo(() => (Array.isArray(qd.data) ? qd.data : []), [qd.data]);
+  const indiceDia = useMemo(() => turnosDiaPorFecha(turnosDia), [turnosDia]);
+  const [hojaDia, setHojaDia] = useState<HojaTurnosDia>(null);
+  const verTurnoDia = (t: TurnoDia) => setHojaDia({ vista: 'ver', id: t.id });
 
   const filtrando = hayFiltros(f);
   const per = periodo(vista, cursor, f, hoy);
@@ -177,12 +183,15 @@ export default function Calendario() {
   const abrir = (g: Guardia) => setSelId(g.id);
   const tenue = (g: Guardia) => filtrando && !coincide(g, f);
   const conRango = vista === 'lista' && !!(f.desde || f.hasta);
+  /** Turno por día de esa fecha y tipo (respeta el filtro de tipo). */
+  const turnoDia = (d: string, t: TipoGuardia) => (f.tipo && f.tipo !== t ? undefined : indiceDia.get(d)?.[t]);
 
   return (
     <section aria-label="Calendario de guardias" className="flex min-w-0 flex-col gap-3.5">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 basis-[240px] text-[13px] text-tinta2">Cada tarjeta es una guardia: ámbar la diurna, azul la nocturna. Tócala para ver todo y editarla. Sobre cada semana, el oficial y el responsable de turno.</p>
+        <p className="min-w-0 flex-1 basis-[240px] text-[13px] text-tinta2">Cada tarjeta es una guardia: ámbar la diurna, azul la nocturna. Tócala para ver todo y editarla. Sobre cada semana, el oficial y el responsable de turno; en el día, los turnos de fin de semana y especiales.</p>
         <Button variante="secundario" tam="sm" className="h-11 lg:h-9" icono={<Users size={16} strokeWidth={TRAZO} />} onClick={() => setHoja({ vista: 'lista' })}>Turnos semanales</Button>
+        <Button variante="secundario" tam="sm" className="h-11 lg:h-9" icono={<CalendarClock size={16} strokeWidth={TRAZO} />} onClick={() => setHojaDia({ vista: 'lista' })}>Turnos por día</Button>
         <Segmented etiqueta="Vista del calendario" valor={vista} onCambio={setVista} className="w-full sm:w-auto"
           opciones={[{ valor: 'mes', texto: 'Mes' }, { valor: 'semana', texto: 'Semana' }, { valor: 'lista', texto: 'Lista' }]} />
       </div>
@@ -234,6 +243,7 @@ export default function Calendario() {
               </div>
             </div>
             {qt.isError && <Aviso tono="peligro" titulo="No se pudieron cargar los turnos semanales">{qt.error.message} <button type="button" className="font-semibold underline" onClick={() => void qt.refetch()}>Reintentar</button></Aviso>}
+            {qd.isError && <Aviso tono="peligro" titulo="No se pudieron cargar los turnos por día">{qd.error.message} <button type="button" className="font-semibold underline" onClick={() => void qd.refetch()}>Reintentar</button></Aviso>}
             {conRango && <p className="-mt-2 text-[12.5px] text-tinta2">Mostrando el rango de fechas filtrado{per.hasta !== (f.hasta || hoy) && f.hasta ? ' (máximo un año)' : ''}. Limpia las fechas para volver a navegar por mes.</p>}
 
             {vista === 'mes' && (
@@ -253,7 +263,9 @@ export default function Calendario() {
                           return (
                             <div key={fecha} className={cn('flex min-h-[132px] min-w-0 flex-col gap-1 border-b border-linea p-1.5', k < 6 && 'border-r', !dentro ? 'bg-surf2/60' : fecha > hoy ? 'bg-fondo/50' : 'bg-surf')}>
                               <span className={cn('self-start text-[13px] font-semibold tabular-nums', esHoy ? 'grid h-[26px] min-w-[26px] place-items-center rounded-full bg-pri px-1 text-white dark:text-fondo' : 'px-1 py-0.5', !dentro && 'text-tinta3')}>{Number(fecha.slice(8))}</span>
+                              {dentro && turnoDia(fecha, 'Diurna') && <ChipTurnoDia t={turnoDia(fecha, 'Diurna')!} onAbrir={verTurnoDia} />}
                               {x?.Diurna && <TarjetaMini g={x.Diurna} tenue={tenue(x.Diurna)} onAbrir={abrir} />}
+                              {dentro && turnoDia(fecha, 'Nocturna') && <ChipTurnoDia t={turnoDia(fecha, 'Nocturna')!} onAbrir={verTurnoDia} />}
                               {x?.Nocturna ? <TarjetaMini g={x.Nocturna} tenue={tenue(x.Nocturna)} onAbrir={abrir} /> : dentro && fecha <= hoy && <Vacia />}
                             </div>
                           );
@@ -281,23 +293,27 @@ export default function Calendario() {
                     </div>
                   ))}
                   {(['Diurna', 'Nocturna'] as const).map((t) => (
-                    <FilaSemana key={t} tipo={t} diasPer={diasPer} hoy={hoy} indice={indice} tenue={tenue} abrir={abrir} />
+                    <FilaSemana key={t} tipo={t} diasPer={diasPer} hoy={hoy} indice={indice} tenue={tenue} abrir={abrir} turnoDia={turnoDia} abrirTurno={verTurnoDia} />
                   ))}
                 </div>
               </div>
             )}
 
             {vista === 'lista' && (() => {
-              const grupos = diasPer.slice().reverse().map((d) => ({ d, gs: [indice.get(d)?.Diurna, indice.get(d)?.Nocturna].filter((g): g is Guardia => !!g && coincide(g, f)) })).filter((x) => x.gs.length);
+              const grupos = diasPer.slice().reverse().map((d) => ({
+                d, gs: [indice.get(d)?.Diurna, indice.get(d)?.Nocturna].filter((g): g is Guardia => !!g && coincide(g, f)),
+                td: [turnoDia(d, 'Diurna'), turnoDia(d, 'Nocturna')].filter((t): t is TurnoDia => !!t),
+              })).filter((x) => x.gs.length || x.td.length);
               return grupos.length ? (
                 <div className="flex flex-col gap-4">
-                  {grupos.map(({ d, gs }, k) => {
+                  {grupos.map(({ d, gs, td }, k) => {
                     const t = turnoDe(turnos, d), antes = k ? turnoDe(turnos, grupos[k - 1].d) : null;
                     return (
                       <section key={d} aria-label={fFechaLarga(d)} className="flex flex-col gap-2">
                         {t && t.id !== antes?.id && <BandaTurno t={t} onAbrir={verTurno} className={cn('py-2', k > 0 && 'mt-2')} />}
                         <h4 className="text-[12.5px] font-bold tracking-wide text-tinta2 uppercase">{fFechaLarga(d).replace(/ de \d{4}$/, '')}</h4>
-                        <div className="grid gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">{gs.map((g) => <TarjetaFila key={g.id} g={g} onAbrir={abrir} />)}</div>
+                        {td.length > 0 && <div className="grid gap-2 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">{td.map((t) => <ChipTurnoDia key={t.id} t={t} onAbrir={verTurnoDia} grande />)}</div>}
+                        {gs.length > 0 && <div className="grid gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">{gs.map((g) => <TarjetaFila key={g.id} g={g} onAbrir={abrir} />)}</div>}
                       </section>
                     );
                   })}
@@ -309,12 +325,14 @@ export default function Calendario() {
 
       <PanelGuardia g={sel} onCerrar={() => setSelId(null)} onRecargar={() => void q.refetch()} />
       <PanelTurnos hoja={hoja} setHoja={setHoja} turnos={turnos} hoy={hoy} />
+      <PanelTurnosDia hoja={hojaDia} setHoja={setHojaDia} turnos={turnosDia} hoy={hoy} />
     </section>
   );
 }
 
-function FilaSemana({ tipo, diasPer, hoy, indice, tenue, abrir }: {
+function FilaSemana({ tipo, diasPer, hoy, indice, tenue, abrir, turnoDia, abrirTurno }: {
   tipo: TipoGuardia; diasPer: string[]; hoy: string; indice: ReturnType<typeof porFecha>; tenue: (g: Guardia) => boolean; abrir: (g: Guardia) => void;
+  turnoDia: (d: string, t: TipoGuardia) => TurnoDia | undefined; abrirTurno: (t: TurnoDia) => void;
 }) {
   const ultima = tipo === 'Nocturna';
   return (
@@ -323,10 +341,11 @@ function FilaSemana({ tipo, diasPer, hoy, indice, tenue, abrir }: {
         <Icono tipo={tipo} size={22} />{tipo}
       </div>
       {diasPer.map((d) => {
-        const g = indice.get(d)?.[tipo];
+        const g = indice.get(d)?.[tipo], t = turnoDia(d, tipo);
         return (
-          <div key={d} className={cn('min-h-[210px] border-l border-linea p-2', !ultima && 'border-b')}>
-            {g ? <TarjetaGrande g={g} tenue={tenue(g)} onAbrir={abrir} /> : ultima && d <= hoy ? <Vacia grande /> : null}
+          <div key={d} className={cn('flex min-h-[210px] flex-col gap-1.5 border-l border-linea p-2', !ultima && 'border-b')}>
+            {t && <ChipTurnoDia t={t} onAbrir={abrirTurno} grande />}
+            {g ? <div className="flex-1"><TarjetaGrande g={g} tenue={tenue(g)} onAbrir={abrir} /></div> : ultima && d <= hoy ? <div className="flex-1"><Vacia grande /></div> : null}
           </div>
         );
       })}
