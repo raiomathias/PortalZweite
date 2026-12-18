@@ -45,7 +45,7 @@ function crearEspia() {
       return lineas;
     }
   }
-  for (const m of ['addImage', 'setFont', 'setTextColor', 'setFillColor', 'setDrawColor', 'setLineWidth', 'setLineCap', 'rect', 'text', 'line', 'addPage']) {
+  for (const m of ['addImage', 'setFont', 'setTextColor', 'setFillColor', 'setDrawColor', 'setLineWidth', 'setLineCap', 'rect', 'text', 'line', 'circle', 'addPage']) {
     (Falso.prototype as any)[m] = function (...args: unknown[]) { llamadas.push([m, ...args]); return this; };
   }
   return { Falso, llamadas };
@@ -58,6 +58,8 @@ function dibujar(fn: (J: any, P: any, f: any) => unknown, payload: unknown): Lla
 
 const partes: Array<{ id: number; codigo: string }> = RPC.handle('pd_admin_emergencias', { p_pruebas: 'todas' });
 const payloadDe = (id: number): PayloadPdf => RPC.handle('pd_payload_pdf', { p_id: id });
+/** El generador anterior no conoce «cubrió cuartel» (todo X): para compararlos se quita esa lista del payload. */
+const sinCuartel = (P: PayloadPdf): PayloadPdf => { const r = { ...P }; delete r.asistenciaCuartel; return r; };
 
 const LARGO = 'Incendio estructural de gran magnitud con propagación a viviendas colindantes y cables energizados en la vía pública. ';
 const EXIGENTE: PayloadPdf = {
@@ -85,7 +87,7 @@ describe('PDF del parte (portado de legacy/parte-pdf.js)', () => {
   it('dibuja exactamente lo mismo que el generador anterior para todos los partes de ejemplo', () => {
     expect(partes.length).toBeGreaterThan(100);
     for (const p of partes) {
-      const payload = payloadDe(p.id);
+      const payload = sinCuartel(payloadDe(p.id));
       const esperado = dibujar(legacy.crearDocumento, payload);
       expect(esperado.filter((l) => l[0] === 'text').length, p.codigo).toBeGreaterThan(5);
       expect(dibujar(crearDocumentoParte, payload), p.codigo).toEqual(esperado);
@@ -102,6 +104,18 @@ describe('PDF del parte (portado de legacy/parte-pdf.js)', () => {
     expect(nombreArchivoParte(EXIGENTE)).toBe(legacy.nombreArchivo(EXIGENTE));
   });
 
+  it('marca con O (círculo) a quien cubrió cuartel y con X al resto', () => {
+    const [a, b, c] = Object.keys(CASILLAS);
+    const P = { ...EXIGENTE, asistenciaClaves: [a, b, c], asistenciaCuartel: [b, 'NO-EXISTE', null] } as unknown as PayloadPdf;
+    const ll = dibujar(crearDocumentoParte, P);
+    const circulos = ll.filter((l) => l[0] === 'circle');
+    expect(circulos).toEqual([['circle', CASILLAS[b][0], CASILLAS[b][1], 4, 'S']]);
+    expect(ll.filter((l) => l[0] === 'line').length).toBe(4);
+    // Sin cuartel, idéntico al generador anterior.
+    const solo = { ...P, asistenciaCuartel: [] } as unknown as PayloadPdf;
+    expect(dibujar(crearDocumentoParte, solo)).toEqual(dibujar(legacy.crearDocumento, solo));
+  });
+
   it('dibuja lo mismo con un payload vacío o nulo', () => {
     for (const P of [{}, null, { asistenciaClaves: [], sesion: null }]) {
       expect(dibujar(crearDocumentoParte, P)).toEqual(dibujar(legacy.crearDocumento, P));
@@ -114,7 +128,7 @@ describe('PDF del parte (portado de legacy/parte-pdf.js)', () => {
     // Los fondos publicados son los mismos del formulario anterior.
     for (const n of [1, 2]) expect(readFileSync(raiz(`public/parte-fondo-${n}.jpg`)).equals(readFileSync(raiz(`legacy/parte-fondo-${n}.jpg`)))).toBe(true);
     const limpio = (doc: any) => String(doc.output()).replace(/\/CreationDate \(.*?\)/g, '').replace(/\/ID \[.*?\]/g, '');
-    for (const payload of [payloadDe(partes[0].id), payloadDe(partes[partes.length - 1].id), EXIGENTE]) {
+    for (const payload of [sinCuartel(payloadDe(partes[0].id)), sinCuartel(payloadDe(partes[partes.length - 1].id)), EXIGENTE]) {
       const a = limpio(legacy.crearDocumento(JsPDFReal, payload, fondos));
       const b = limpio(crearDocumentoParte(JsPDFReal, payload, fondos));
       expect(b.length).toBeGreaterThan(100_000);

@@ -155,7 +155,9 @@ for (let f = '2025-12-01'; f <= HOY; f = addDays(f, 1)) {
       const km = randInt(48000, 91000);
       unidades.push({ id: idU++, parte_id: id, unidad: u, conductor: conductores.length ? pick(conductores) : pick(['225', '226', '228']), km_salida: String(km), km_regreso: String(km + randInt(3, 28)), bomba_interna: parte.bomba_interna.includes(u), material_menor: [pick(MAT_MENOR), pick(MAT_MENOR)].join(', ') });
     });
-    asis.forEach(c => asistencia.push({ id: idA++, parte_id: id, clave: c, nombre: nombre(c), categoria: P[c].cat }));
+    // «Cubrió cuartel»: ~1 de cada 6 asistentes de partes registrados en la app (sin usar rand(), para no alterar el resto de los datos).
+    const enCuartel = (c, i) => !(parte.legacy && parte.legacy.origen === 'excel_2026') && (id * 7 + i * 3) % 6 === 0;
+    asis.forEach((c, i) => asistencia.push({ id: idA++, parte_id: id, clave: c, nombre: nombre(c), categoria: P[c].cat, cuartel: enCuartel(c, i) }));
   }
 }
 
