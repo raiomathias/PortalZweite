@@ -1,7 +1,7 @@
 /**
  * Parte de Emergencia en PDF: portado de legacy/parte-pdf.js (v1.0) SIN cambiar coordenadas, textos, casillas ni fondos.
  * Genera el parte «Partes con lista asistencias y emergencias» (2 hojas, 612 x 936 pt) sobre el formulario oficial
- * (parte-fondo-1.jpg / parte-fondo-2.jpg) y marca con una X la casilla de cada persona de la asistencia.
+ * (parte-fondo-1.jpg / parte-fondo-2.jpg) y marca la casilla de cada persona de la asistencia: X si fue al llamado, O si cubrió cuartel.
  * `crearDocumentoParte` no toca el DOM (se prueba en parte.test.ts contra el código anterior).
  */
 import type { jsPDF } from 'jspdf';
@@ -128,14 +128,16 @@ export function crearDocumentoParte(JsPDF: typeof jsPDF, payload: PayloadPdf, fo
   // ───────── Hoja 2 ─────────
   doc.addPage([W, H]);
   doc.addImage(fondos[1], 'JPEG', 0, 0, W, H, undefined, 'FAST');
-  // X en la casilla de cada persona presente
+  // Casilla de cada persona presente: X si fue al llamado, O si solo cubrió cuartel (`asistenciaCuartel`).
   const claves: string[] = (P.asistenciaClaves || []).map((c: unknown) => txt(c));
+  const cuartel = new Set<string>((Array.isArray(P.asistenciaCuartel) ? P.asistenciaCuartel : []).map((c: unknown) => txt(c)));
   const marcadas: Record<string, boolean> = {};
   doc.setDrawColor(0); doc.setLineWidth(1.3); doc.setLineCap('round');
   claves.forEach((c) => {
     const p = CASILLAS[c]; if (!p || marcadas[c]) return;
     marcadas[c] = true;
     const r = 3.6;
+    if (cuartel.has(c)) { doc.circle(p[0], p[1], r + 0.4, 'S'); return; }
     doc.line(p[0] - r, p[1] - r, p[0] + r, p[1] + r);
     doc.line(p[0] - r, p[1] + r, p[0] + r, p[1] - r);
   });

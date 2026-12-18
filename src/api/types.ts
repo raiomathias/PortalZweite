@@ -63,7 +63,7 @@ export interface EmergenciaPayload {
   fechaInicio: string; horaInicio: string; horaTermino: string; horaCierre: string; mandoCBPM: string; mandoCompania: string;
   maquinas: string; tipoActo: string; direccion: string; ciudad: string; propietarioRut: string; encargadoRut: string; contacto: string;
   observacionesAntecedentes: string; materialMayor: string[]; bombaInterna: string[]; observacionesMaterialMayor: string;
-  unidades: UnidadPayload[]; asistentes: Array<{ clave: string; nombre: string; categoria: string }>;
+  unidades: UnidadPayload[]; asistentes: Array<{ clave: string; nombre: string; categoria: string; cuartel: boolean }>;
 }
 export interface IntegranteGuardia {
   clave: string; nombre: string; pieza: string | null; cama: string | null; observacion: string | null;
@@ -97,7 +97,8 @@ export interface Parte {
   [extra: string]: unknown;
 }
 export interface UnidadParte { id?: number; parte_id?: number; unidad: string; conductor: string | null; km_salida: string | null; km_regreso: string | null; bomba_interna: boolean; material_menor: string | null }
-export interface AsistenteParte { id?: number; parte_id?: number; clave: string; nombre: string; categoria: Categoria | string }
+/** `cuartel`: no fue al lugar de la emergencia, cubrió el cuartel (también cuenta como asistencia). Ausente o false = fue al llamado. */
+export interface AsistenteParte { id?: number; parte_id?: number; clave: string; nombre: string; categoria: Categoria | string; cuartel?: boolean | null }
 export interface ParteAdmin extends Parte { unidades: UnidadParte[]; asistentes: AsistenteParte[] }
 export interface FichaParte {
   parte: Parte; unidades: UnidadParte[]; asistencia: AsistenteParte[];
@@ -109,7 +110,7 @@ export interface AuditoriaPd {
 }
 /** Datos compactos de estadísticas (`pd_admin_stats_datos`). */
 export interface StatsDatos {
-  partes: Array<{ id: number; c: string; f: string; hi: string; ht: string; t: string; d: string; m: string[]; p: boolean; x: boolean; a: Array<[string, string]> }>;
+  partes: Array<{ id: number; c: string; f: string; hi: string; ht: string; t: string; d: string; m: string[]; p: boolean; x: boolean; a: Array<[string, string] | [string, string, boolean]> }>;
   guardias: Array<{ id: number; f: string; t: string; x: boolean; i: Array<[string, boolean, string | null, boolean, boolean]> }>;
   personas: Array<[string, string, string, boolean, string]>;
 }
