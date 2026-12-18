@@ -7,6 +7,7 @@ import type { ItemInventario, ParteAdmin } from '@/api/types';
 import { CAT_ORD, CATS, nombre, personasGuardias, personasPartes, type DatosStats, type Filtrado, type ParteStats } from '@/lib/estadisticas';
 import { diasHasta, estadoCarga, nivelDe } from '@/lib/inventario';
 import { leerIntegrante } from '@/lib/guardiaEstado';
+import { comparar, guardiasPersona, guardiasRegistradas, partesAsistidos, partesRegistrados, type FilaParte, type SeccionesFicha } from '@/lib/fichaPersona';
 import { ACTOS_NOMBRE, periodoTexto, palabras } from './informe';
 import { CW, crearHoja, fechaCorta, fechaLarga, pct1, type Libs } from './hoja';
 
@@ -251,4 +252,79 @@ export function pdfMaterialNoOperativo(libs: Libs, inventario: ItemInventario[],
 export function nombreArchivo(base: string, desde?: string, hasta?: string): string {
   const b = base.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   return b + (desde && hasta ? '_' + desde + '_a_' + hasta : desde ? '_' + desde : '') + '.pdf';
+}
+
+// ───────── Ficha individual (Panel admin → Personal) ─────────
+/**
+ * Ficha individual con secciones a elegir. `F` ya viene filtrado por período (solo partes reales).
+ */
+export function pdfFichaPersona(libs: Libs, d: DatosStats, F: Filtrado, clave: string, o: OpcionesReporte, s: SeccionesFicha) {
+  const n = nombre(d, clave), info = d.P[clave];
+  const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Ficha de Personal · ' + n), bajada: periodo(o) });
+  const pp = personasPartes(F).get(clave), g = personasGuardias(F).get(clave) || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0, atr: 0, atrMin: 0 };
+  const total = F.partes.length, asis = pp ? pp.partes : 0, asig = g.gd + g.gn + g.just + g.falla;
+  const centro = (k: number) => Object.fromEntries(Array.from({ length: k }, (_, i) => [i, { halign: 'center' }]));
+  h.datos([['Nombre', n], ['Clave', clave], ['Categoría', CATS[info?.cat || ''] || info?.cat || '—'], ['Rol', info?.perm || '—'],
+    ['Partes del período', String(total)], ['Asistencias', asis + ' (' + pct1(asis, total) + ')'],
+    ['Guardias cumplidas', String(g.gd + g.gn)], ['Cumplimiento', asig ? pct1(g.gd + g.gn, asig) : '—']]);
+  h.espacio(6);
+  let sec = 0;
+  const T = (t: string) => h.titulo(++sec + '.  ' + t);
+
+  if (s.resumen) {
+    T('ASISTENCIA A ACTOS DE SERVICIO:');
+    if (!asis) h.parrafo('No registra asistencias a actos de servicio ' + rango(o) + '.');
+    else {
+      h.parrafo('Registra ' + palabras(asis) + ' (' + asis + ') asistencias de un total de ' + total + ' actos de servicio ' + rango(o) + ', equivalente al ' + pct1(asis, total) +
+        '. Su primera asistencia del período fue el ' + fechaLarga(pp!.pri!) + ' y la última el ' + fechaLarga(pp!.ult!) + '.', { primera: 28, despues: 10 });
+      const actos = Array.from(pp!.actos.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      h.tabla({ ancho: 380, head: ['Nomenclatura', 'Acto', 'Cantidad', '%'], borde: 'negro',
+        body: [...actos.map(([a, k]) => [a, descActo(a), k, pct1(k, asis)]), ['TOTAL', '', asis, '100,0%']], negritas: [actos.length],
+        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 80 }, 1: { cellWidth: 190 }, 2: { halign: 'center', cellWidth: 55 }, 3: { halign: 'center', cellWidth: 55 } } });
+      h.tabla({ ancho: 240, head: ['MÁQUINA', 'ACTOS CON LA MÁQUINA', '%'], cabeceraOscura: true, borde: 'negro',
+        body: MAQS.map((m) => [m, pp!.maq.get(m) || 0, pct1(pp!.maq.get(m) || 0, asis)]), columnStyles: centro(3) });
+    }
+    T('GUARDIAS:');
+    h.tabla({ head: ['Diurnas', 'Nocturnas', 'Total', 'Jefe', 'Conductor', 'Apoyos', 'Inas. justif.', 'Inas. injustif.', 'Atrasos', 'Min. atraso', 'Cumplim.'], borde: 'negro', tam: 7.5,
+      body: [[g.gd, g.gn, g.gd + g.gn, g.jefe, g.cond, g.apoyo, g.just, g.falla, g.atr, g.atrMin, asig ? pct1(g.gd + g.gn, asig) : '—']], columnStyles: centro(11) });
+  }
+  if (s.comparacion) {
+    const k = comparar(F, d, clave), ct = (CATS[k.cat] || k.cat).toLowerCase(), r1 = (v: number) => v.toFixed(1).replace('.', ',');
+    T('COMPARACIÓN CON LA COMPAÑÍA:');
+    h.parrafo('Se compara con el personal en las listas y quienes participaron ' + rango(o) + ' (' + k.de + ' personas). El puesto se asigna por número de partes asistidos.', { primera: 28, despues: 10 });
+    h.tabla({ ancho: 400, head: ['Indicador', 'Esta persona', 'Referencia'], borde: 'negro',
+      body: [
+        ['Partes asistidos', k.n, 'Promedio Cía: ' + r1(k.promCia) + ' · ' + ct + ': ' + r1(k.promCat)],
+        ['Puesto en la Compañía', k.n ? k.puesto + '° de ' + k.de : '—', 'Máximo: ' + k.max + ' (' + k.maxNombre + ')'],
+        ['Puesto en su categoría', k.n ? k.puestoCat + '° de ' + k.deCat : '—', CATS[k.cat] || k.cat],
+        ['Guardias cumplidas', k.guardias, 'Promedio Cía: ' + r1(k.promGuardias)],
+        ['Cumplimiento de guardias', k.cumpl == null ? '—' : pct1(k.cumpl, 100), 'Compañía: ' + (k.cumplCia == null ? '—' : pct1(k.cumplCia, 100))],
+      ],
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 140 }, 1: { halign: 'center', cellWidth: 90 }, 2: { cellWidth: 170 } } });
+  }
+  const tablaPartes = (filas: FilaParte[], conCat: boolean) => h.tabla({ head: ['N°', 'Parte', 'Fecha', 'Hora', 'Acto', 'Dirección', conCat ? 'Categoría' : 'Asist.'], tam: 8,
+    body: filas.slice().reverse().map((p, i) => [i + 1, p.c, fechaCorta(p.f), p.hi, p.acto, p.d, conCat ? CATS[p.cat] || p.cat || '' : p.na]),
+    columnStyles: { 0: { halign: 'center', cellWidth: 24 }, 1: { cellWidth: 52 }, 2: { halign: 'center', cellWidth: 56 }, 3: { halign: 'center', cellWidth: 32 }, 4: { cellWidth: 56 }, 5: { cellWidth: 170 }, 6: { halign: 'center', cellWidth: 54 } } });
+  if (s.partes) {
+    T('DETALLE DE PARTES ASISTIDOS:');
+    const l = partesAsistidos(F, d, clave);
+    if (l.length) tablaPartes(l, true); else h.parrafo('Sin partes asistidos en el período.');
+  }
+  if (s.guardias) {
+    T('DETALLE DE GUARDIAS:');
+    const l = guardiasPersona(F, clave);
+    if (!l.length) h.parrafo('Sin guardias en el período.');
+    else h.tabla({ head: ['N°', 'Fecha', 'Turno', 'Estado', 'Rol', 'Observación'], tam: 8,
+      body: l.slice().reverse().map((r, i) => [i + 1, fechaCorta(r.f), r.t, r.est, r.rol || '—', r.obs || '—']),
+      columnStyles: { 0: { halign: 'center', cellWidth: 24 }, 1: { halign: 'center', cellWidth: 56 }, 2: { halign: 'center', cellWidth: 52 }, 3: { cellWidth: 110 }, 4: { cellWidth: 90 }, 5: { cellWidth: 112 } } });
+  }
+  if (s.registros) {
+    T('PARTES Y GUARDIAS QUE REGISTRÓ:');
+    const lp = partesRegistrados(F, d, clave), lg = guardiasRegistradas(F, d, clave);
+    h.parrafo('Partes reportados: ' + lp.length + '. Guardias creadas: ' + lg.length + '.', { despues: 6 });
+    if (lp.length) tablaPartes(lp, false);
+    if (lg.length) h.tabla({ ancho: 300, head: ['N°', 'Fecha', 'Turno', 'Personal'], tam: 8,
+      body: lg.slice().reverse().map((r, i) => [i + 1, fechaCorta(r.f), r.t, r.est]), columnStyles: centro(4) });
+  }
+  return h.cerrar(o.firmas);
 }

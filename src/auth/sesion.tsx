@@ -17,7 +17,7 @@ interface Ctx {
   esAdminSistema: boolean;
   /** Hay acceso al panel admin (admin de sistema o algún menú delegado). */
   tieneAdmin: boolean;
-  /** «personal» es solo para el Administrador de sistema. */
+  /** «personal»: el Administrador de sistema (gestiona) o quien tiene «estadisticas» (solo ve fichas). */
   puedeMenuAdmin: (m: MenuAdmin) => boolean;
   primerMenuAdmin: () => MenuAdmin;
   ingresar: (usuario: string, contrasena: string) => Promise<void>;
@@ -75,7 +75,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     const datos = token ? q.data ?? null : null;
     const sesion = datos?.sesion ?? null;
     const esAdminSistema = sesion?.permisos === ROL_ADMIN;
-    const puedeMenuAdmin = (m: MenuAdmin) => esAdminSistema || (m !== 'personal' && adminMenus.includes(m));
+    const puedeMenuAdmin = (m: MenuAdmin) => esAdminSistema || adminMenus.includes(m === 'personal' ? 'estadisticas' : m);
     return {
       estado: !token ? 'fuera' : datos ? 'dentro' : 'cargando',
       sesion, permisos: datos?.permisos_rol ?? null, datos, adminMenus, esAdminSistema,

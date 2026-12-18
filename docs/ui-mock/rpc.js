@@ -136,8 +136,8 @@ function payloadPdf(id) {
 }
 function statsDatos() {
   return {
-    partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), a: p._asis.map(c => [c, P[c].cat]) })),
-    guardias: D.guardias.map(g => ({ id: g.id, f: g.fecha, t: g.tipo, x: g.creado_por === 'Importación Excel', i: g.integrantes.map(i => [i.clave, i.de_turno, i.observacion, i.es_jefe, i.es_conductor]) })),
+    partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), r: p.reportado_por, a: p._asis.map(c => [c, P[c].cat]) })),
+    guardias: D.guardias.map(g => ({ id: g.id, f: g.fecha, t: g.tipo, x: g.creado_por === 'Importación Excel', cp: g.creado_por, i: g.integrantes.map(i => [i.clave, i.de_turno, i.observacion, i.es_jefe, i.es_conductor]) })),
     personas: D.PERSONAS.map(p => [p[0], p[1], p[2], p[0] !== '251', p[3]]).sort((a, b) => a[1].localeCompare(b[1], 'es'))
   };
 }

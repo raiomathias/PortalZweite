@@ -97,7 +97,7 @@ export function dowDe(f: string): number { return (new Date(f + 'T00:00:00Z').ge
 export function topN<K>(map: Map<K, number>, n: number): Array<[K, number]> {
   return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'es')).slice(0, n);
 }
-function inc<K>(map: Map<K, number>, k: K, v?: number) { map.set(k, (map.get(k) || 0) + (v == null ? 1 : v)); }
+export function inc<K>(map: Map<K, number>, k: K, v?: number) { map.set(k, (map.get(k) || 0) + (v == null ? 1 : v)); }
 
 // ───────── Preparación de datos ─────────
 /** Normaliza los datos compactos de `pd_admin_stats_datos` (no modifica el original). */
@@ -248,20 +248,20 @@ export function escala(max: number): { mx: number; n: number; step: number } {
 }
 
 // ───────── Bloques ─────────
-function kp(etiqueta: string, texto: string, detalle?: string, num?: number): Kpi { return { etiqueta, texto, detalle, num: num != null && Number.isInteger(num) ? num : undefined }; }
+export function kp(etiqueta: string, texto: string, detalle?: string, num?: number): Kpi { return { etiqueta, texto, detalle, num: num != null && Number.isInteger(num) ? num : undefined }; }
 /** KPI cuyo valor es un número: se muestra con `nf` y se anima si es entero. */
-function kn(etiqueta: string, n: number, detalle?: string): Kpi { return kp(etiqueta, nf(n), detalle, n); }
-function card(titulo: string, hijos: Bloque | Bloque[], o: { s?: string; w?: boolean; id?: string } = {}): Bloque {
+export function kn(etiqueta: string, n: number, detalle?: string): Kpi { return kp(etiqueta, nf(n), detalle, n); }
+export function card(titulo: string, hijos: Bloque | Bloque[], o: { s?: string; w?: boolean; id?: string } = {}): Bloque {
   return { tipo: 'tarjeta', titulo, sub: o.s, ancha: !!o.w, hijos: Array.isArray(hijos) ? hijos : [hijos], id: o.id };
 }
-function grid(...hijos: Bloque[]): Bloque { return { tipo: 'fila', hijos }; }
+export function grid(...hijos: Bloque[]): Bloque { return { tipo: 'fila', hijos }; }
 function vacio(t?: string): Bloque { return { tipo: 'vacio', titulo: t || 'No hay datos con estos filtros', texto: 'Prueba otro período o limpia los filtros.' }; }
-function columnas(labels: string[], series: Serie[], o: { aria?: string; h?: number; stacked?: boolean } = {}): Bloque {
+export function columnas(labels: string[], series: Serie[], o: { aria?: string; h?: number; stacked?: boolean } = {}): Bloque {
   return { tipo: 'columnas', labels, series, apilado: o.stacked !== false && series.length > 1, alto: o.h, aria: o.aria };
 }
 function lineas(labels: string[], series: Serie[], o: { aria?: string } = {}): Bloque { return { tipo: 'lineas', labels, series, aria: o.aria }; }
-function dona(items: Array<{ label: string; v: number; c: ColorSerie }>, o: { centro?: string } = {}): Bloque { return { tipo: 'dona', items, centro: o.centro }; }
-function barrasH(items: ItemBarra[]): Bloque { return { tipo: 'barras', items }; }
+export function dona(items: Array<{ label: string; v: number; c: ColorSerie }>, o: { centro?: string } = {}): Bloque { return { tipo: 'dona', items, centro: o.centro }; }
+export function barrasH(items: ItemBarra[]): Bloque { return { tipo: 'barras', items }; }
 function heat(filas: string[], cols: string[], M: number[][]): Bloque { return { tipo: 'calor', filas, cols, M }; }
 function tabla(id: string, cols: ColTabla[], filas: Fila[], o: { sort?: string; lim?: number; csv?: string } = {}): Bloque {
   return { tipo: 'tabla', id, cols, filas, orden: o.sort, limite: o.lim || 15, csv: o.csv || id };
@@ -269,7 +269,7 @@ function tabla(id: string, cols: ColTabla[], filas: Fila[], o: { sort?: string; 
 const FRANJAS_H = FRANJAS.map((f) => f[0] + ' h');
 const SEMANA = [0, 1, 2, 3, 4, 5, 6];
 const catColor = (c: string): ColorSerie => 'cat:' + c;
-const maqColor = (q: string): ColorSerie => 'maq:' + q;
+export const maqColor = (q: string): ColorSerie => 'maq:' + q;
 
 // ───────── Secciones ─────────
 export function sResumen(F: Filtrado, ctx: Ctx): Bloque[] {
