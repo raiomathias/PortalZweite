@@ -67,6 +67,17 @@ export const pdAdminMarcarPrueba = (id: number, valor: boolean) => rpc<unknown>(
 export const pdAdminGuardias = (desde: Fecha, hasta: Fecha) => rpc<T.Guardia[]>('pd_admin_guardias', { p_desde: desde, p_hasta: hasta });
 export const pdAdminAuditoria = (entidad: string | null, texto: string | null) => rpc<T.AuditoriaPd[]>('pd_admin_auditoria', { p_entidad: entidad, p_texto: texto });
 export const pdAdminStatsDatos = () => rpc<T.StatsDatos>('pd_admin_stats_datos');
+// Roles (solo Administrador de sistema)
+export const pdAdminRoles = () => rpc<T.RolesAdmin>('pd_admin_roles');
+export const pdAdminGuardarRol = (rol: string, permisos: T.PermisoRol[], personas: string[]) => rpc<unknown>('pd_admin_guardar_rol', { p_rol: rol, p_permisos: permisos, p_personas: personas });
+export const pdAdminRolesUsuarios = () => rpc<Record<string, string[]>>('pd_admin_roles_usuarios');
+// Preselección de asistencia
+export const pdPreseleccionesListar = (desde: Fecha, hasta: Fecha) => rpc<T.Preseleccion[]>('pd_preselecciones_listar', { p_desde: desde, p_hasta: hasta });
+export const pdPreseleccionGuardar = (datos: T.PreseleccionPayload) => rpc<T.Preseleccion>('pd_preseleccion_guardar', { p_datos: datos });
+export const pdPreseleccionEliminar = (id: number) => rpc<{ ok: boolean; partes: number }>('pd_preseleccion_eliminar', { p_id: id });
+export const pdPreseleccionadosPara = (fecha: string, horaInicio: string, horaTermino: string) =>
+  rpc<T.Preseleccionado[]>('pd_preseleccionados_para', { p_fecha: fecha, p_hora_inicio: horaInicio, p_hora_termino: horaTermino });
+export const pdPreseleccionExcluir = (parteId: number, clave: string, excluir: boolean) => rpc<unknown>('pd_preseleccion_excluir', { p_parte: parteId, p_clave: clave, p_excluir: excluir });
 export const pdStatsVerParte = (id: number) => rpc<T.FichaParte>('pd_stats_ver_parte', { p_id: id });
 
 // ── Invitaciones personales (cada voluntario crea su contraseña) ──

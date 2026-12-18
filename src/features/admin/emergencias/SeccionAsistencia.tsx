@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Check, UserPlus } from 'lucide-react';
+import { CalendarCheck, Check, UserPlus, X } from 'lucide-react';
 import type { Persona } from '@/api/types';
 import { useDirectorio } from '@/auth/sesion';
-import { Avatar, Buscador, Field, FilaAsistente, Select, TRAZO, useToast } from '@/components/ui';
+import { Avatar, Buscador, Field, FilaAsistente, Marca, MarcaCuartel, Select, TRAZO, useToast } from '@/components/ui';
+import { nombreCorto } from '@/lib/formato';
 import { CATEGORIAS, type Categoria } from '@/lib/formato';
 import { ORDEN_CATEGORIAS, type AsistenteForm, type ParteForm } from './modelo';
 
@@ -32,6 +33,11 @@ export function SeccionAsistencia({ form, set }: { form: ParteForm; set: (c: Par
     set({ asistencia: [...form.asistencia, { clave, nombre: nombre.replace(/[|\r\n]/g, ' ').trim(), categoria: cat, cuartel: false }] });
   };
   const quitar = (a: AsistenteForm) => set({ asistencia: form.asistencia.filter((x) => x !== a) });
+  // Preseleccionados: «fue a la emergencia» lo deja como asistente normal; «quitar» lo excluye solo de este parte.
+  const fue = (a: AsistenteForm) => set({ asistencia: form.asistencia.map((x) => (x === a ? { ...x, preseleccion: false, cuartel: false } : x)) });
+  const excluir = (a: AsistenteForm) => set({ asistencia: form.asistencia.filter((x) => x !== a), excluidos: a.clave ? [...form.excluidos, a.clave] : form.excluidos });
+  const presel = form.asistencia.filter((a) => a.preseleccion);
+  const normales = form.asistencia.filter((a) => !a.preseleccion);
   const marcarCuartel = (a: AsistenteForm, cuartel: boolean) => set({ asistencia: form.asistencia.map((x) => (x === a ? { ...x, cuartel } : x)) });
   const enCuartel = form.asistencia.filter((a) => a.cuartel).length;
   const manual = q.trim();
@@ -42,7 +48,7 @@ export function SeccionAsistencia({ form, set }: { form: ParteForm; set: (c: Par
         ? <p className="text-tinta2">Nadie registrado todavía. Busca abajo para agregar personas.</p>
         : <p className="text-[12.5px] text-tinta2 tabular-nums">{form.asistencia.length - enCuartel} al llamado · {enCuartel} en cuartel. Marca <b className="font-semibold">Cuartel</b> a quien no fue al lugar pero dejó el cuartel operativo; ambos cuentan como asistencia.</p>}
       {ORDEN_CATEGORIAS.map((c) => {
-        const lista = form.asistencia.filter((a) => a.categoria === c);
+        const lista = normales.filter((a) => a.categoria === c);
         if (!lista.length) return null;
         return (
           <div key={c}>
@@ -56,6 +62,28 @@ export function SeccionAsistencia({ form, set }: { form: ParteForm; set: (c: Par
           </div>
         );
       })}
+      {presel.length > 0 && (
+        <div data-preseleccionados>
+          <div className="eyebrow mb-1.5 flex items-center gap-1.5"><CalendarCheck size={14} strokeWidth={TRAZO} />Por preselección · {presel.length}</div>
+          <p className="mb-1.5 text-[12.5px] text-tinta2">Estaban en una actividad institucional y cubren cuartel. Si alguien fue a la emergencia, márcalo. Quitar a alguien lo saca solo de este parte.</p>
+          <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+            {presel.map((a) => (
+              <div key={a.clave ?? a.nombre} className="flex min-h-12 items-center gap-2 border-b border-linea py-1 pr-1 pl-2.5 last:border-b-0" data-preseleccionado={a.clave}>
+                <Avatar nombre={a.nombre} clave={a.clave ?? ''} tam="sm" />
+                <div className="min-w-0 flex-1 leading-tight">
+                  <span className="flex items-center gap-1.5"><span className="truncate text-[13.5px] font-medium" title={a.nombre}>{nombreCorto(a.nombre)}</span><MarcaCuartel /></span>
+                  <span className="text-[12px] text-tinta2">{a.clave} · {CATEGORIAS[a.categoria]}</span>
+                </div>
+                <button type="button" role="checkbox" aria-checked={false} aria-label={`${a.nombre}: fue a la emergencia`} onClick={() => fue(a)}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-2 text-[12.5px] font-semibold text-tinta2">
+                  <Marca activa={false} className="size-5 rounded-md" /><span className="sm:hidden">Fue</span><span className="hidden sm:inline">Fue a la emergencia</span>
+                </button>
+                <button type="button" onClick={() => excluir(a)} aria-label={`Quitar a ${a.nombre} de este parte`} className="grid size-11 shrink-0 place-items-center rounded-xl text-tinta2 hover:bg-surf2"><X size={17} strokeWidth={TRAZO} /></button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid gap-3 border-t border-linea pt-3 sm:grid-cols-[minmax(0,1fr)_220px]">
         <div className="flex flex-col gap-[5px]">
           <label htmlFor="ed-asq" className="text-[13px] font-semibold text-tinta2">Agregar persona</label>

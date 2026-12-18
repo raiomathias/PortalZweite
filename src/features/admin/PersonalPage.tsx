@@ -11,6 +11,7 @@ import { useEsEscritorio } from '@/lib/hooks';
 import { EditorPersona, ETIQUETA_MENU, type ObjetivoPersona } from './EditorPersona';
 import { BadgeInvitacion, Invitaciones } from './Invitaciones';
 
+const NOMBRE_ROL: Record<string, string> = { ayudante: 'Ayudante', oficial: 'Oficial' };
 const nombreDe = (p: Usuario) => p.nombre_persona || p.nombre || p.usuario;
 const categoriaDe = (p: Usuario) => CATEGORIAS[(p.categoria || 'activos') as Categoria] ?? String(p.categoria);
 
@@ -28,6 +29,8 @@ export default function PersonalPage() {
   const menus = useQuery({ queryKey: ['admin', 'menus-usuarios'], queryFn: async () => { try { return (await api.pdAdminMenusUsuarios()) ?? {}; } catch { return {} as Record<string, MenuAdmin[]>; } } });
   const invit = useQuery({ queryKey: ['admin', 'invitaciones'], queryFn: async () => { try { return (await api.pdAdminInvitaciones()) ?? {}; } catch { return {} as Record<string, EstadoInvitacion>; } } });
   const [invitar, setInvitar] = useState<string[] | null>(null);
+  const rolesQ = useQuery({ queryKey: ['admin', 'roles-usuarios'], queryFn: async () => { try { return (await api.pdAdminRolesUsuarios()) ?? {}; } catch { return {} as Record<string, string[]>; } } });
+  const rolesDe = (u: string) => (rolesQ.data?.[u] ?? []).map((r) => NOMBRE_ROL[r] ?? r);
   const menusDe = (u: string): MenuAdmin[] => menus.data?.[u] ?? [];
   const textoMenus = (u: string) => menusDe(u).map((m) => ETIQUETA_MENU[m] ?? m).join(', ');
 
@@ -44,7 +47,7 @@ export default function PersonalPage() {
       <Button tam="sm" className="max-lg:h-11 max-lg:flex-1" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setObjetivo({ modo: 'nuevo' })}>Agregar persona</Button>
     </div>
   );
-  const rol = (p: Usuario) => <Badge tono={p.permisos === ROL_ADMIN ? 'pri' : 'neutro'}>{p.permisos}</Badge>;
+  const rol = (p: Usuario) => <>{<Badge tono={p.permisos === ROL_ADMIN ? 'pri' : 'neutro'}>{p.permisos}</Badge>}{rolesDe(p.usuario).map((r) => <Badge key={r} tono="pri">{r}</Badge>)}</>;
 
   return (
     <>
@@ -70,7 +73,7 @@ export default function PersonalPage() {
                   <tr key={p.usuario} className="border-b border-linea last:border-b-0 [&>td]:px-3 [&>td]:py-2 [&>td]:align-middle">
                     <td><div className="flex items-center gap-2.5"><Avatar nombre={nombreDe(p)} clave={p.usuario} foto={p.foto_url} tam="sm" /><b className="font-medium">{nombreDe(p)}</b></div></td>
                     <td className="whitespace-nowrap tabular-nums">{p.usuario}</td>
-                    <td>{rol(p)}</td>
+                    <td><div className="flex flex-wrap gap-1">{rol(p)}</div></td>
                     <td>{categoriaDe(p)}</td>
                     <td><div className="flex flex-wrap gap-1"><Marcas p={p} /></div></td>
                     <td className="text-tinta2">{p.permisos === ROL_ADMIN ? 'Todo' : textoMenus(p.usuario) || '—'}</td>

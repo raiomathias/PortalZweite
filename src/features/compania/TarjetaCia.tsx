@@ -7,10 +7,10 @@ import { hoyISO } from '@/lib/fechas';
 import { anioResumen } from '@/features/perfil/resumen/TarjetaAnual';
 import { HistoriaCia } from './HistoriaCia';
 
-/** Lo ven el Administrador de sistema, el rol «Oficial» y quien tenga el menú «Estadísticas». */
+/** Lo ven el Administrador de sistema, el rol base «Oficial» y quien tenga el permiso «tarjeta_cia» o el menú «Estadísticas». */
 export function useVeResumenCia(): boolean {
-  const { esAdminSistema, sesion, adminMenus } = useSesion();
-  return esAdminSistema || sesion?.permisos === 'Oficial' || adminMenus.includes('estadisticas');
+  const { esAdminSistema, sesion, adminMenus, tienePermiso } = useSesion();
+  return esAdminSistema || sesion?.permisos === 'Oficial' || adminMenus.includes('estadisticas') || tienePermiso('tarjeta_cia');
 }
 
 /** Tarjeta de Inicio (diciembre y enero) que abre «La Segunda en <año>». */

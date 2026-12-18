@@ -300,4 +300,4 @@ auditoriaPd.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 
 const adminMenus = { '226': ['emergencias', 'estadisticas'], '231': ['guardias'], '211': ['estadisticas'] };
 
-module.exports = { HOY, ADMIN, PERSONAS, P, nombre, partes, unidades, asistencia, guardias, inventario, categorias, cortinas, MAQUINAS, bitacoras, auditoriaSistema, auditoriaPd, adminMenus };
+module.exports = { addDays, HOY, ADMIN, PERSONAS, P, nombre, partes, unidades, asistencia, guardias, inventario, categorias, cortinas, MAQUINAS, bitacoras, auditoriaSistema, auditoriaPd, adminMenus };

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FileText, FlaskConical, Trash2 } from 'lucide-react';
 import * as api from '@/api';
 import type { FichaParte, Persona } from '@/api/types';
-import { useDirectorio } from '@/auth/sesion';
+import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Badge, Button, ErrorState, FechaInput, Field, HoraInput, Input, Kv, PersonaPicker, Sheet, Skeleton, Switch, Textarea, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha, fFechaHora } from '@/lib/fechas';
 import { MenuMas, msgError, Seccion } from '../comunes';
@@ -94,6 +94,7 @@ function Formulario({ form, set, err }: { form: ParteForm; set: (c: Partial<Part
 
 /** Editor completo de un parte (solo Administrador de sistema). Pantalla completa en celular, modal ancho en escritorio. */
 export function EditorParte({ id, onCerrar }: { id: number | null; onCerrar: () => void }) {
+  const { esAdminSistema } = useSesion();
   const qc = useQueryClient();
   const toast = useToast();
   const confirmar = useConfirmar();
@@ -136,6 +137,8 @@ export function EditorParte({ id, onCerrar }: { id: number | null; onCerrar: () 
     }
     setGuardando(true);
     try {
+      // Primero se excluyen los preseleccionados quitados; luego se guarda (el servidor recalcula la preselección).
+      for (const clave of form.excluidos) await api.pdPreseleccionExcluir(id, clave, true);
       await api.pdAdminGuardarParte(id, aPayload(form));
       toast.ok('Parte actualizado correctamente.');
       await Promise.all([qc.invalidateQueries({ queryKey: ['admin', 'emergencias'] }), qc.invalidateQueries({ queryKey: ['ranking'] }), qc.invalidateQueries({ queryKey: ['perfil'] })]);
@@ -151,14 +154,14 @@ export function EditorParte({ id, onCerrar }: { id: number | null; onCerrar: () 
       titulo={ficha ? `Parte ${ficha.parte.codigo || '#' + ficha.parte.id}` : 'Parte de emergencia'}
       descripcion={ficha ? <>Creado el {fFechaHora(ficha.parte.creado_en)} · reportó {ficha.parte.reportado_por_nombre} ({ficha.parte.reportado_por})</> : undefined}
       pie={ficha && form && ref ? <>
-        <MenuMas borde className="flex-none!" acciones={[
+        {esAdminSistema && <MenuMas borde className="flex-none!" acciones={[
           { texto: form.es_prueba ? 'Marcar como real' : 'Marcar como prueba', icono: <FlaskConical {...I} />, onSelect: async () => {
             const v = await acciones.marcarPrueba(ref);
             if (v !== null) { const antes = JSON.parse(inicial.current) as ParteForm; inicial.current = JSON.stringify({ ...antes, es_prueba: v }); set({ es_prueba: v }); }
           } },
           { texto: 'Eliminar parte', icono: <Trash2 {...I} />, peligro: true, onSelect: async () => { if (await acciones.eliminar(ref)) onCerrar(); } },
-        ]} />
-        <Button variante="secundario" icono={<FileText {...I} />} onClick={() => setVisor(true)}>PDF</Button>
+        ]} />}
+        {esAdminSistema && <Button variante="secundario" icono={<FileText {...I} />} onClick={() => setVisor(true)}>PDF</Button>}
         <Button icono={<Check {...I} />} cargando={guardando} disabled={!!acciones.ocupado} onClick={() => void guardar()}>Guardar</Button>
       </> : undefined}>
       {q.isError || (q.isSuccess && !ficha) ? <ErrorState titulo="No se pudo abrir el parte" error={q.error ?? 'No se recibieron los datos del parte.'} onReintentar={() => void q.refetch()} />
