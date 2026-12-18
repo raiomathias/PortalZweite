@@ -40,7 +40,7 @@ function Contenido({ ficha }: { ficha: FichaParte }) {
           : <p className="text-[13px] text-tinta2">Sin unidades registradas.</p>}
       </Grupo>
       <Grupo titulo={`Asistencia (${A.length})`}>
-        {A.length ? <TablaSimple cols={['Nombre', 'Clave', 'Categoría']} filas={A.map((a) => [a.nombre || datos.P[a.clave]?.n || a.clave, v(a.clave), CATS[a.categoria] || a.categoria || '—'])} />
+        {A.length ? <TablaSimple cols={['Nombre', 'Clave', 'Categoría', 'Asistencia']} filas={A.map((a) => [a.nombre || datos.P[a.clave]?.n || a.clave, v(a.clave), CATS[a.categoria] || a.categoria || '—', a.cuartel ? 'Cubrió cuartel' : 'Al llamado'])} />
           : <p className="text-[13px] text-tinta2">Sin asistencia registrada.</p>}
       </Grupo>
       <Grupo titulo="Registro">

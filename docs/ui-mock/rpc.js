@@ -129,14 +129,14 @@ function payloadPdf(id) {
     horaCierreParte: p.hora_cierre.slice(0, 5), mandoCBPM: p.mando_cbpm, mandoCompania: p.mando_compania, maquinas: p.maquinas_concurrentes || '',
     tipoActo: p.tipo_acto, direccion: p.direccion, ciudad: p.ciudad, propietarioRut: p.propietario_rut, encargadoRut: p.encargado_rut, contacto: p.contacto,
     observacionesAntecedentes: p.observaciones_antecedentes, bombaInterna: (p.bomba_interna || []).join(', '), observacionesMaterialMayor: p.observaciones_material_mayor,
-    asistenciaClaves: f.asistencia.map(a => a.clave), sesion: { nombre: nombre(ADMIN), clave: ADMIN }, nombresPorClave: Object.fromEntries(D.PERSONAS.map(x => [x[0], x[1]]))
+    asistenciaClaves: f.asistencia.map(a => a.clave), asistenciaCuartel: f.asistencia.filter(a => a.cuartel).map(a => a.clave), sesion: { nombre: nombre(ADMIN), clave: ADMIN }, nombresPorClave: Object.fromEntries(D.PERSONAS.map(x => [x[0], x[1]]))
   };
   f.unidades.forEach(u => { const k = u.unidad.replace('-', ''); o['conductor' + k] = u.conductor ? nombre(u.conductor) + ' (' + u.conductor + ')' : ''; o['kmRegreso' + k] = u.km_regreso; o['kmSalida' + k] = u.km_salida; o['materialMenor' + k] = u.material_menor; });
   return o;
 }
 function statsDatos() {
   return {
-    partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), a: p._asis.map(c => [c, P[c].cat]) })),
+    partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), a: D.asistencia.filter(s => s.parte_id === p.id).map(s => [s.clave, s.categoria, !!s.cuartel]) })),
     guardias: D.guardias.map(g => ({ id: g.id, f: g.fecha, t: g.tipo, x: g.creado_por === 'Importación Excel', i: g.integrantes.map(i => [i.clave, i.de_turno, i.observacion, i.es_jefe, i.es_conductor]) })),
     personas: D.PERSONAS.map(p => [p[0], p[1], p[2], p[0] !== '251', p[3]]).sort((a, b) => a[1].localeCompare(b[1], 'es'))
   };

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Check, UserPlus, X } from 'lucide-react';
+import { Check, UserPlus } from 'lucide-react';
 import type { Persona } from '@/api/types';
 import { useDirectorio } from '@/auth/sesion';
-import { Avatar, Buscador, Field, PersonaChip, Select, TRAZO, useToast } from '@/components/ui';
+import { Avatar, Buscador, Field, FilaAsistente, Select, TRAZO, useToast } from '@/components/ui';
 import { CATEGORIAS, type Categoria } from '@/lib/formato';
 import { ORDEN_CATEGORIAS, type AsistenteForm, type ParteForm } from './modelo';
 
@@ -29,24 +29,29 @@ export function SeccionAsistencia({ form, set }: { form: ParteForm; set: (c: Par
   const agregar = (clave: string | null, nombre: string, cat: Categoria) => {
     // Igual que antes: no se duplica la misma clave dentro de la misma categoría.
     if (esta(clave, nombre, cat)) { toast.info('Esa persona ya está agregada en esa categoría.'); return; }
-    set({ asistencia: [...form.asistencia, { clave, nombre: nombre.replace(/[|\r\n]/g, ' ').trim(), categoria: cat }] });
+    set({ asistencia: [...form.asistencia, { clave, nombre: nombre.replace(/[|\r\n]/g, ' ').trim(), categoria: cat, cuartel: false }] });
   };
   const quitar = (a: AsistenteForm) => set({ asistencia: form.asistencia.filter((x) => x !== a) });
+  const marcarCuartel = (a: AsistenteForm, cuartel: boolean) => set({ asistencia: form.asistencia.map((x) => (x === a ? { ...x, cuartel } : x)) });
+  const enCuartel = form.asistencia.filter((a) => a.cuartel).length;
   const manual = q.trim();
 
   return (
     <>
-      {form.asistencia.length === 0 && <p className="text-tinta2">Nadie registrado todavía. Busca abajo para agregar personas.</p>}
+      {form.asistencia.length === 0
+        ? <p className="text-tinta2">Nadie registrado todavía. Busca abajo para agregar personas.</p>
+        : <p className="text-[12.5px] text-tinta2 tabular-nums">{form.asistencia.length - enCuartel} al llamado · {enCuartel} en cuartel. Marca <b className="font-semibold">Cuartel</b> a quien no fue al lugar pero dejó el cuartel operativo; ambos cuentan como asistencia.</p>}
       {ORDEN_CATEGORIAS.map((c) => {
         const lista = form.asistencia.filter((a) => a.categoria === c);
         if (!lista.length) return null;
         return (
           <div key={c}>
             <div className="eyebrow mb-1.5">{CATEGORIAS[c]} · {lista.length}</div>
-            <div className="flex flex-wrap gap-1.5">
-              {lista.map((a, i) => a.clave
-                ? <PersonaChip key={a.clave + i} persona={{ clave: a.clave, nombre: a.nombre, foto_url: dir.todos.find((p) => p.clave === a.clave)?.foto_url }} onQuitar={() => quitar(a)} />
-                : <button key={a.nombre + i} type="button" aria-label={`Quitar a ${a.nombre}`} onClick={() => quitar(a)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-pri-soft px-3 text-[13px] font-medium text-pri-ink">{a.nombre}<span className="opacity-70">sin clave</span><X size={15} strokeWidth={TRAZO} /></button>)}
+            <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+              {lista.map((a, i) => (
+                <FilaAsistente key={(a.clave ?? a.nombre) + i} persona={{ clave: a.clave, nombre: a.nombre, foto_url: a.clave ? dir.todos.find((p) => p.clave === a.clave)?.foto_url : null }}
+                  cuartel={a.cuartel} onCuartel={(v) => marcarCuartel(a, v)} onQuitar={() => quitar(a)} />
+              ))}
             </div>
           </div>
         );

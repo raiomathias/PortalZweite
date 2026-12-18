@@ -13,7 +13,8 @@ export interface UnidadForm {
   teniaFila: boolean;
   conductor: string; kmSalida: string; kmRegreso: string; bomba: boolean; materialMenor: string;
 }
-export interface AsistenteForm { clave: string | null; nombre: string; categoria: Categoria }
+/** `cuartel`: cubrió cuartel en vez de ir al lugar de la emergencia. */
+export interface AsistenteForm { clave: string | null; nombre: string; categoria: Categoria; cuartel: boolean }
 export interface ParteForm {
   codigo: string; anio: string; numero: string; es_prueba: boolean; reportado_por: string; reportado_por_nombre: string;
   fecha_inicio: string; hora_inicio: string; hora_termino: string; hora_cierre: string; mando_cbpm: string; mando_compania: string;
@@ -56,7 +57,7 @@ export function aFormulario(f: FichaParte): ParteForm {
     unidades, otrosMayor: mayor.filter((m) => !esMaquina(m)), otrasBombas: bombas.filter((m) => !esMaquina(m)),
     asistencia: (f.asistencia || []).map((a: AsistenteParte) => {
       const c = t(a.categoria).toLowerCase();
-      return { clave: limpio(a.clave) || null, nombre: limpio(a.nombre), categoria: esCategoria(c) ? c : 'activos' };
+      return { clave: limpio(a.clave) || null, nombre: limpio(a.nombre), categoria: esCategoria(c) ? c : 'activos', cuartel: !!a.cuartel };
     }).filter((a) => a.nombre),
   };
 }
@@ -78,7 +79,7 @@ export function validar(f: ParteForm): ErroresParte {
 }
 
 /** Arma `{ parte, unidades, asistencia }` con la misma forma que enviaba el editor anterior a `pd_admin_guardar_parte`. */
-export function aPayload(f: ParteForm): { parte: Record<string, unknown>; unidades: UnidadParte[]; asistencia: Array<{ clave: string | null; nombre: string; categoria: string }> } {
+export function aPayload(f: ParteForm): { parte: Record<string, unknown>; unidades: UnidadParte[]; asistencia: Array<{ clave: string | null; nombre: string; categoria: string; cuartel: boolean }> } {
   const s = (k: keyof ParteForm) => String(f[k]).trim();
   const activas = MAQUINAS.filter((m) => f.unidades[m].activa);
   const parte = {
@@ -102,7 +103,7 @@ export function aPayload(f: ParteForm): { parte: Record<string, unknown>; unidad
     if (!u.teniaFila && !conductor && !kmS && !kmR && !mat && !u.bomba) continue;
     unidades.push({ unidad: m, conductor: conductor || null, km_salida: kmS || null, km_regreso: kmR || null, bomba_interna: u.bomba, material_menor: mat || null });
   }
-  const asistencia = f.asistencia.map((a) => ({ clave: limpio(a.clave) || null, nombre: limpio(a.nombre), categoria: a.categoria }));
+  const asistencia = f.asistencia.map((a) => ({ clave: limpio(a.clave) || null, nombre: limpio(a.nombre), categoria: a.categoria, cuartel: a.cuartel }));
   return { parte, unidades, asistencia };
 }
 

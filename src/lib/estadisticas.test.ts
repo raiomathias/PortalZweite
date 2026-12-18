@@ -116,9 +116,10 @@ const RENOMBRES: Record<string, string> = {
   'Inasistencias justif. / injustif.': 'Justificadas / fallas', 'Más inasistencias justificadas (top 10)': 'Más justificaciones (top 10)',
   'Más inasistencias injustificadas (top 10)': 'Más fallas', 'presentes ÷ (presentes + inasistencias)': 'presentes ÷ (presentes + justificados + fallas)',
 };
-const KPIS_NUEVOS = new Set(['Apoyos', 'Atrasos']);
+// Asistencia «cubrió cuartel»: KPIs y columnas de desglose (llamado / cuartel).
+const KPIS_NUEVOS = new Set(['Apoyos', 'Atrasos', 'Al llamado', 'Cubriendo cuartel']);
 const TARJETAS_NUEVAS = new Set(['Más minutos de atraso (top 10)', 'Más atrasos (top 10)', 'Más apoyos (top 10)']);
-const CAMPOS_NUEVOS = ['atr', 'atrMin'];
+const CAMPOS_NUEVOS = ['atr', 'atrMin', 'll', 'cu'];
 const ESTADO_ANTES: Record<string, string> = { 'Inasistencia justificada': 'Justificado', 'Inasistencia injustificada': 'Falla', Apoyo: 'No de turno' };
 const ren = (x: string) => RENOMBRES[x] ?? x.replace(/^Inasistencias: (.*) justificadas · (.*) injustificadas$/, '$1 justificadas · $2 fallas');
 const sinCampos = (o: any) => { if (!o || typeof o !== 'object') return o; const r = { ...o }; CAMPOS_NUEVOS.forEach((k) => delete r[k]); return r; };
@@ -258,6 +259,32 @@ describe.each(Object.entries(FILTROS))('filtros: %s', (_nombre, f) => {
   });
 });
 
+describe('asistencia: llamado y cuartel', () => {
+  const todas = E.filtrar(datos, base);
+  const ll = E.filtrar(datos, { ...base, asis: 'llamado' });
+  const cu = E.filtrar(datos, { ...base, asis: 'cuartel' });
+  const n = (F: E.Filtrado) => F.partes.reduce((s, p) => s + p.na, 0);
+  it('separa sin perder partes ni asistencias', () => {
+    expect(ids(ll.partes)).toEqual(ids(todas.partes));
+    expect(ids(cu.partes)).toEqual(ids(todas.partes));
+    expect(n(cu)).toBeGreaterThan(0);
+    expect(n(ll) + n(cu)).toBe(n(todas));
+    expect(E.filtrosActivos({ ...base, asis: 'cuartel' })).toBe(1);
+  });
+  it('desglosa por persona (llamado + cuartel = partes)', () => {
+    const filas = E.personasTabla(todas, datos, null);
+    expect(filas.some((r) => r.cu > 0)).toBe(true);
+    filas.forEach((r) => expect(r.ll + r.cu).toBe(r.partes));
+    const soloCu = new Map(E.personasTabla(cu, datos, null).map((r) => [r.c, r.partes]));
+    filas.forEach((r) => expect(soloCu.get(r.c) ?? 0).toBe(r.cu));
+  });
+  it('una persona con una fila de llamado y otra de cuartel en el mismo parte cuenta como llamado', () => {
+    const d = E.prep({ partes: [{ id: 1, c: '2026-001', f: '2026-05-01', hi: '10:00', ht: '11:00', t: '10-0', d: 'X', m: [], p: false, x: false, a: [['1', 'activos', true], ['1', 'activos', false], ['2', 'activos', true], ['3', 'activos']] }], guardias: [], personas: [] });
+    expect(d.partes[0].na).toBe(3);
+    expect(d.partes[0].cu).toEqual(['2']);
+  });
+});
+
 describe('las secciones traen contenido real (no comparan vacío con vacío)', () => {
   it('Resumen con todos los datos', () => {
     const bloques = E.sResumen(E.filtrar(datos, base), ctxDe(base));
@@ -285,7 +312,7 @@ describe('asistencia por llamado', () => {
     const esperado = L.llPartes();
     const res = E.llPartes(datos, b, pr);
     expect(ids(res)).toEqual(ids(esperado));
-    res.slice(0, 8).forEach((p, i) => expect(E.llAsistentes(datos, p)).toEqual(L.llAsistentes(esperado[i])));
+    res.slice(0, 8).forEach((p, i) => expect(E.llAsistentes(datos, p).map(({ cu: _cu, ...a }) => a)).toEqual(L.llAsistentes(esperado[i])));
   });
   it('arma el texto para copiar y el CSV', () => {
     const p = E.llPartes(datos, { fecha: '', q: '' }, 'reales')[0];
@@ -294,7 +321,9 @@ describe('asistencia por llamado', () => {
     expect(txt.length).toBe(p.na + 1);
     const csv = E.llCsv(datos, p);
     expect(csv.nombre).toBe('asistencia_' + p.c + '.csv');
-    expect(csv.filas[0]).toEqual(['Parte', 'Fecha', 'Hora', 'Acto', 'Clave', 'Nombre', 'Categoría']);
+    expect(csv.filas[0]).toEqual(['Parte', 'Fecha', 'Hora', 'Acto', 'Clave', 'Nombre', 'Categoría', 'Asistencia']);
+    const conCu = E.llPartes(datos, { fecha: '', q: '' }, 'reales').find((x) => x.cu.length)!;
+    expect(E.llCsv(datos, conCu).filas.filter((f) => f[7] === 'Cubrió cuartel').length).toBe(conCu.cu.length);
     expect(csv.filas.length).toBe(p.na + 1);
   });
 });

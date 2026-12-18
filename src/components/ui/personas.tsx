@@ -42,12 +42,40 @@ export function PersonaPicker({ valor, onCambio, personas, etiqueta, error, plac
 }
 
 /** Chip de persona con avatar; con `onQuitar` muestra la X. */
-export function PersonaChip({ persona, onQuitar, className }: { persona: Persona; onQuitar?: () => void; className?: string }) {
+export function PersonaChip({ persona, onQuitar, className, cuartel }: { persona: Persona; onQuitar?: () => void; className?: string; /** Asistente que cubrió cuartel: agrega la marca «O · Cuartel». */ cuartel?: boolean }) {
   const cls = cn('inline-flex h-9 items-center gap-1.5 rounded-full bg-pri-soft pr-3 pl-[3px] text-[13px] font-medium whitespace-nowrap text-pri-ink', className);
-  const cuerpo = <><Avatar nombre={persona.nombre} clave={persona.clave} foto={persona.foto_url} tam="sm" />{nombreCorto(persona.nombre)}<span className="opacity-70">{persona.clave}</span></>;
+  const cuerpo = <><Avatar nombre={persona.nombre} clave={persona.clave} foto={persona.foto_url} tam="sm" />{nombreCorto(persona.nombre)}<span className="opacity-70">{persona.clave}</span>{cuartel && <MarcaCuartel />}</>;
   return onQuitar
     ? <button type="button" className={cls} onClick={onQuitar} aria-label={`Quitar a ${persona.nombre}`}>{cuerpo}<X size={15} strokeWidth={TRAZO} /></button>
     : <span className={cls}>{cuerpo}</span>;
+}
+
+/** Distintivo «O · Cuartel» para un asistente que cubrió cuartel (en el PDF se marca con O en vez de X). */
+export function MarcaCuartel({ className }: { className?: string }) {
+  return <span className={cn('inline-flex h-5 items-center gap-1 rounded-full bg-surf px-1.5 text-[11px] font-semibold text-tinta2 ring-1 ring-linea', className)}><span aria-hidden className="grid size-3.5 place-items-center rounded-full ring-[1.5px] ring-current" />Cuartel</span>;
+}
+
+/**
+ * Fila de un asistente ya marcado: «Cubrió cuartel» (no fue al lugar, dejó el cuartel operativo) y quitar.
+ * Sin marcar, la persona fue al llamado. Ambas cuentan como asistencia.
+ */
+export function FilaAsistente({ persona, detalle, cuartel, onCuartel, onQuitar }: {
+  persona: { clave: string | null; nombre: string; foto_url?: string | null }; detalle?: string; cuartel: boolean; onCuartel: (v: boolean) => void; onQuitar: () => void;
+}) {
+  return (
+    <div className="flex min-h-12 items-center gap-2 border-b border-linea py-1 pr-1 pl-2.5 last:border-b-0">
+      <Avatar nombre={persona.nombre} clave={persona.clave ?? ''} foto={persona.foto_url} tam="sm" />
+      <div className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate text-[13.5px] font-medium" title={persona.nombre}>{nombreCorto(persona.nombre)}</span>
+        <span className="text-[12px] text-tinta2">{[persona.clave || 'Sin clave', detalle].filter(Boolean).join(' · ')}</span>
+      </div>
+      <button type="button" role="checkbox" aria-checked={cuartel} aria-label={`${persona.nombre}: cubrió cuartel`} onClick={() => onCuartel(!cuartel)}
+        className={cn('flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-2 text-[12.5px] font-semibold', cuartel ? 'text-pri' : 'text-tinta2')}>
+        <Marca activa={cuartel} className="size-5 rounded-md" /><span className="sm:hidden">Cuartel</span><span className="hidden sm:inline">Cubrió cuartel</span>
+      </button>
+      <button type="button" onClick={onQuitar} aria-label={`Quitar a ${persona.nombre}`} className="grid size-11 shrink-0 place-items-center rounded-xl text-tinta2 hover:bg-surf2"><X size={17} strokeWidth={TRAZO} /></button>
+    </div>
+  );
 }
 
 export interface GrupoPersonas { titulo: string; personas: Persona[] }
