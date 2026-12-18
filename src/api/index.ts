@@ -67,6 +67,10 @@ export const pdAdminMarcarPrueba = (id: number, valor: boolean) => rpc<unknown>(
 export const pdAdminGuardias = (desde: Fecha, hasta: Fecha) => rpc<T.Guardia[]>('pd_admin_guardias', { p_desde: desde, p_hasta: hasta });
 /** Edita una guardia por id (puede moverla de fecha o tipo). Mismo payload que `pdGuardarGuardia`. */
 export const pdAdminEditarGuardia = (id: number, datos: T.GuardiaPayload) => rpc<{ id: number; uid: string; version: number }>('pd_admin_editar_guardia', { p_id: id, p_datos: datos });
+// Turnos semanales (Orden del Día)
+export const pdAdminTurnos = (desde: Fecha, hasta: Fecha) => rpc<T.TurnoSemanal[]>('pd_admin_turnos', { p_desde: desde, p_hasta: hasta });
+export const pdAdminGuardarTurno = (datos: T.TurnoPayload) => rpc<T.TurnoSemanal>('pd_admin_guardar_turno', { p_datos: datos });
+export const pdAdminEliminarTurno = (id: number) => rpc<{ ok: boolean }>('pd_admin_eliminar_turno', { p_id: id });
 export const pdAdminAuditoria = (entidad: string | null, texto: string | null) => rpc<T.AuditoriaPd[]>('pd_admin_auditoria', { p_entidad: entidad, p_texto: texto });
 export const pdAdminStatsDatos = () => rpc<T.StatsDatos>('pd_admin_stats_datos');
 // Roles (solo Administrador de sistema)

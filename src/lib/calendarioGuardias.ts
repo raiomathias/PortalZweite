@@ -1,5 +1,5 @@
 /** Calendario de guardias (Estadísticas › Guardias › Calendario): filtros, períodos y resumen de cada tarjeta. Sin UI. */
-import type { Guardia } from '@/api/types';
+import type { Guardia, TurnoSemanal } from '@/api/types';
 import { MESES_CORTOS, nombreMes, rangoMes, sumarDias } from '@/lib/fechas';
 import { leerIntegrante } from '@/lib/guardiaEstado';
 
@@ -7,11 +7,11 @@ export type VistaCal = 'mes' | 'semana' | 'lista';
 export type TipoGuardia = 'Diurna' | 'Nocturna';
 export interface FiltrosCal { jefe: string; rep: string; desde: string; hasta: string; tipo: '' | TipoGuardia }
 export const FILTROS_CAL: FiltrosCal = { jefe: '', rep: '', desde: '', hasta: '', tipo: '' };
-export const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+export const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 export const fechaDe = (g: Pick<Guardia, 'fecha'>) => String(g.fecha).slice(0, 10);
-/** Día de la semana con lunes = 0. */
-export const diaSemana = (iso: string) => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
+/** Día de la semana con domingo = 0 (las semanas de turno van de domingo a sábado). */
+export const diaSemana = (iso: string) => new Date(iso + 'T12:00:00Z').getUTCDay();
 export const hayFiltros = (f: FiltrosCal) => !!(f.jefe || f.rep || f.desde || f.hasta || f.tipo);
 
 export function coincide(g: Guardia, f: FiltrosCal): boolean {
@@ -66,7 +66,7 @@ export function dias(desde: string, hasta: string): string[] {
   for (let d = desde; d <= hasta; d = sumarDias(d, 1)) r.push(d);
   return r;
 }
-/** Celdas de la cuadrícula mensual: semanas completas de lunes a domingo. */
+/** Celdas de la cuadrícula mensual: semanas completas de domingo a sábado. */
 export function celdasMes(cursor: string): Array<{ fecha: string; dentro: boolean }> {
   const { desde, hasta } = rangoMes(cursor);
   return dias(sumarDias(desde, -diaSemana(desde)), sumarDias(hasta, 6 - diaSemana(hasta))).map((fecha) => ({ fecha, dentro: fecha >= desde && fecha <= hasta }));
@@ -101,3 +101,21 @@ export function opcionesFiltros(lista: Guardia[]): { jefes: Array<{ clave: strin
     reportantes: [...reps].sort((a, b) => a.localeCompare(b, 'es')),
   };
 }
+
+/** Turno semanal que cubre una fecha (o null). */
+export const turnoDe = (turnos: TurnoSemanal[], fecha: string) => turnos.find((t) => t.desde <= fecha && fecha <= t.hasta) ?? null;
+/** Turnos que se cruzan con un rango, ordenados por fecha. */
+export const turnosEn = (turnos: TurnoSemanal[], desde: string, hasta: string) =>
+  turnos.filter((t) => t.desde <= hasta && t.hasta >= desde).sort((a, b) => a.desde.localeCompare(b.desde));
+/** Parte una lista plana de días en filas de 7. */
+export function enSemanas<T>(celdas: T[]): T[][] {
+  const r: T[][] = [];
+  for (let i = 0; i < celdas.length; i += 7) r.push(celdas.slice(i, i + 7));
+  return r;
+}
+export const OFICIALES = ['201', '202', '203', '204'] as const;
+/** «01-11 al 07-11». */
+export const rangoTurno = (t: Pick<TurnoSemanal, 'desde' | 'hasta'>) => {
+  const f = (d: string) => `${d.slice(8, 10)}-${d.slice(5, 7)}`;
+  return `${f(t.desde)} al ${f(t.hasta)}`;
+};

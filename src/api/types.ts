@@ -86,6 +86,12 @@ export interface Guardia {
   id: number; uid: string; fecha: string; tipo: 'Diurna' | 'Nocturna'; version: number; creado_por: string; observaciones: string | null;
   integrantes: IntegranteGuardia[]; emergencias: Array<{ parte_id: number; codigo: string }>;
 }
+/** Turno semanal de la Orden del Día: oficial (201–204 o null), responsable, integrantes y refuerzos (texto tal cual). Fechas YYYY-MM-DD. */
+export interface TurnoSemanal {
+  id: number; desde: string; hasta: string; oficial: string | null; responsable: string; integrantes: string[];
+  refuerzo_viernes: string | null; refuerzo_sabado: string | null; orden: string | null;
+}
+export type TurnoPayload = Omit<TurnoSemanal, 'id'> & { id?: number };
 export interface GuardiaPayload {
   fecha: string; tipo: string; observaciones: string; versionBase: string | null;
   integrantes: Array<{ clave: string; esJefe: boolean; esConductor: boolean; pieza: string | null; cama: string | null; observacion: string | null; deTurno: boolean }>;

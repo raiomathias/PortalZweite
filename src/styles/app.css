@@ -56,6 +56,7 @@
   --color-c4: var(--pz-c4);
   --color-heat-ink: var(--pz-heat-ink);
   --color-dia: var(--pz-dia); --color-dia-ink: var(--pz-dia-ink); --color-dia-sub: var(--pz-dia-sub); --color-dia-icono: var(--pz-dia-icono); --color-dia-borde: var(--pz-dia-borde);
+  --color-resp: var(--pz-resp);
   --color-noche: var(--pz-noche); --color-noche-ink: var(--pz-noche-ink); --color-noche-sub: var(--pz-noche-sub); --color-noche-icono: var(--pz-noche-icono); --color-noche-borde: var(--pz-noche-borde);
 }
 
@@ -73,6 +74,8 @@
   /* Calendario de guardias: diurna (ámbar claro) y nocturna (azul noche); difieren en luminosidad, no solo en tono. */
   --pz-dia: #fcd58a; --pz-dia-ink: #3d2303; --pz-dia-sub: #5c3505; --pz-dia-icono: #9a4504; --pz-dia-borde: #e0b45c;
   --pz-noche: #0b2a52; --pz-noche-ink: #eef4fb; --pz-noche-sub: #c4d3e6; --pz-noche-icono: #fcd58a; --pz-noche-borde: #0b2a52;
+  /* Responsable del turno semanal (en la Orden del Día va en otro color). */
+  --pz-resp: #b3141b;
   color-scheme: light;
 }
 .dark {
@@ -87,6 +90,7 @@
   color-scheme: dark;
   --pz-dia: #f2c46b; --pz-dia-ink: #2b1802; --pz-dia-sub: #4a2b05; --pz-dia-icono: #7a3a03; --pz-dia-borde: #f2c46b;
   --pz-noche: #23497c; --pz-noche-ink: #eef4fb; --pz-noche-sub: #c9d7ea; --pz-noche-icono: #fcd58a; --pz-noche-borde: #4c79b3;
+  --pz-resp: #ff9e9e;
 }
 
 html, body, #root { height: 100%; }

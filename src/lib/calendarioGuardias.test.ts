@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Guardia } from '@/api/types';
-import { celdasMes, coincide, FILTROS_CAL, moverCursor, nombreCorto, opcionesFiltros, periodo, porFecha, resumir, tituloPeriodo } from './calendarioGuardias';
+import type { TurnoSemanal } from '@/api/types';
+import { celdasMes, coincide, enSemanas, FILTROS_CAL, moverCursor, nombreCorto, opcionesFiltros, periodo, porFecha, rangoTurno, resumir, tituloPeriodo, turnoDe, turnosEn } from './calendarioGuardias';
 
 const int = (clave: string, nombre: string, x: Partial<Guardia['integrantes'][number]> = {}) =>
   ({ clave, nombre, pieza: null, cama: null, observacion: null, de_turno: true, es_jefe: false, es_conductor: false, ...x });
@@ -26,14 +27,15 @@ describe('calendario de guardias', () => {
     expect(coincide(x, { ...FILTROS_CAL, desde: '2026-12-11' })).toBe(false);
     expect(coincide(x, { ...FILTROS_CAL, tipo: 'Diurna' })).toBe(false);
   });
-  it('arma el mes en semanas completas de lunes a domingo', () => {
+  it('arma el mes en semanas completas de domingo a sábado', () => {
     const c = celdasMes('2026-12-18');
-    expect(c[0]).toEqual({ fecha: '2026-11-30', dentro: false });
-    expect(c.at(-1)).toEqual({ fecha: '2027-01-03', dentro: false });
+    expect(c[0]).toEqual({ fecha: '2026-11-29', dentro: false });
+    expect(c.at(-1)).toEqual({ fecha: '2027-01-02', dentro: false });
     expect(c.length % 7).toBe(0);
   });
   it('calcula períodos, navegación y títulos', () => {
-    expect(periodo('semana', '2026-12-18', FILTROS_CAL, '2026-12-18')).toEqual({ desde: '2026-12-14', hasta: '2026-12-20' });
+    expect(periodo('semana', '2026-12-18', FILTROS_CAL, '2026-12-18')).toEqual({ desde: '2026-12-13', hasta: '2026-12-19' });
+    expect(periodo('semana', '2026-12-13', FILTROS_CAL, '2026-12-18').desde).toBe('2026-12-13');
     expect(periodo('mes', '2026-02-10', FILTROS_CAL, '2026-12-18')).toEqual({ desde: '2026-02-01', hasta: '2026-02-28' });
     expect(periodo('lista', '2026-12-18', { ...FILTROS_CAL, desde: '2026-10-01', hasta: '2026-10-15' }, '2026-12-18')).toEqual({ desde: '2026-10-01', hasta: '2026-10-15' });
     expect(moverCursor('mes', '2026-01-31', -1)).toBe('2025-12-01');
@@ -46,5 +48,16 @@ describe('calendario de guardias', () => {
     expect(Object.keys(porFecha(lista).get('2026-12-10')!).sort()).toEqual(['Diurna', 'Nocturna']);
     expect(opcionesFiltros(lista)).toEqual({ jefes: [{ clave: '225', nombre: 'Matías Fuentes' }], reportantes: ['Ana Pérez', 'Bruno Díaz'] });
     expect(nombreCorto('Matías Fuentes Soto')).toBe('M. Fuentes Soto');
+  });
+  it('ubica el turno semanal de cada fecha', () => {
+    const t = (id: number, desde: string, hasta: string): TurnoSemanal => ({ id, desde, hasta, oficial: '203', responsable: 'A', integrantes: [], refuerzo_viernes: null, refuerzo_sabado: null, orden: null });
+    const ts = [t(2, '2026-12-20', '2026-12-26'), t(1, '2026-12-13', '2026-12-19')];
+    expect(turnoDe(ts, '2026-12-19')?.id).toBe(1);
+    expect(turnoDe(ts, '2026-12-20')?.id).toBe(2);
+    expect(turnoDe(ts, '2026-12-27')).toBeNull();
+    expect(turnosEn(ts, '2026-12-01', '2026-12-31').map((x) => x.id)).toEqual([1, 2]);
+    expect(turnosEn(ts, '2026-12-27', '2026-12-31')).toEqual([]);
+    expect(enSemanas(celdasMes('2026-12-18')).every((s) => s.length === 7 && new Date(s[0].fecha + 'T12:00:00Z').getUTCDay() === 0)).toBe(true);
+    expect(rangoTurno(ts[0])).toBe('20-12 al 26-12');
   });
 });

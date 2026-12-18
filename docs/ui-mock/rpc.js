@@ -182,6 +182,23 @@ const presJson = ps => ({ ...ps, puede_editar: true,
 const INV = {};
 let INV_N = 0;
 
+// Turnos semanales simulados (domingo a sábado), con nombres inventados del padrón de prueba.
+const corto = c => { const n = D.P[c].nombre.split(' '); return n[0] + ' ' + n[n.length - 2]; };
+const GRUPOS = [
+  ['201', '226', ['227', '228', '230', '232']], ['202', '231', ['233', '235', '236', '237']],
+  ['203', '239', ['240', '241', '242', '243']], ['204', '219', ['244', '245', '246', '247']],
+];
+const REF = ['248', '249', '250', '252', '215', '229'];
+const TURNOS = [];
+for (let i = 0, d = '2026-09-27'; d <= '2026-12-27'; i++, d = D.addDays(d, 7)) {
+  const [of, resp, ints] = GRUPOS[i % 4], navidad = d === '2026-12-20', sinOficial = d === '2026-12-27';
+  TURNOS.push({
+    id: i + 1, desde: d, hasta: D.addDays(d, 6), oficial: sinOficial ? null : of, responsable: corto(sinOficial ? '226' : resp), integrantes: ints.map(corto),
+    refuerzo_viernes: navidad ? 'GUARDIA NAVIDAD' : corto(REF[i % 6]), refuerzo_sabado: corto(REF[(i + 3) % 6]), orden: 'OD N°20 – 2026',
+  });
+}
+let TURNO_N = TURNOS.length;
+
 function handle(name, a) {
   a = a || {};
   switch (name) {
@@ -269,6 +286,27 @@ function handle(name, a) {
       });
       D.guardias.sort((x, y) => (x.fecha + x.tipo < y.fecha + y.tipo ? -1 : 1));
       return { id: g.id, uid: g.uid, version: g.version };
+    }
+    case 'pd_admin_turnos':
+      return TURNOS.filter(t => (!a.p_desde || t.hasta >= a.p_desde) && (!a.p_hasta || t.desde <= a.p_hasta)).sort((x, y) => (x.desde < y.desde ? -1 : 1));
+    case 'pd_admin_guardar_turno': {
+      const d = a.p_datos || {}, id = d.id ? Number(d.id) : null, limpio = v => (v == null ? '' : String(v).trim()) || null;
+      if (!d.desde || !d.hasta || d.hasta < d.desde) return { __error: { message: 'Revisa las fechas del turno' } };
+      if (!limpio(d.responsable)) return { __error: { message: 'Falta el responsable del turno' } };
+      if (TURNOS.some(t => t.id !== id && t.desde <= d.hasta && t.hasta >= d.desde)) return { __error: { message: 'Esas fechas se cruzan con otro turno ya cargado' } };
+      const t = {
+        id: id || ++TURNO_N, desde: d.desde, hasta: d.hasta, oficial: limpio(d.oficial), responsable: limpio(d.responsable),
+        integrantes: (d.integrantes || []).map(x => String(x).trim()).filter(Boolean), refuerzo_viernes: limpio(d.refuerzo_viernes), refuerzo_sabado: limpio(d.refuerzo_sabado), orden: limpio(d.orden),
+      };
+      const k = TURNOS.findIndex(x => x.id === id);
+      if (id && k < 0) return { __error: { message: 'El turno ya no existe, vuelve a cargar los datos' } };
+      if (k >= 0) TURNOS[k] = t; else TURNOS.push(t);
+      return t;
+    }
+    case 'pd_admin_eliminar_turno': {
+      const k = TURNOS.findIndex(x => x.id === a.p_id);
+      if (k < 0) return { __error: { message: 'El turno ya no existe, vuelve a cargar los datos' } };
+      TURNOS.splice(k, 1); return { ok: true };
     }
     case 'pd_actualizar_pdf': case 'registrar_bitacora': return { ok: true };
     // Invitaciones personales (simuladas en memoria). Código especial «VENCIDA» para probar el error.
