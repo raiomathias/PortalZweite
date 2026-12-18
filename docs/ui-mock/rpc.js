@@ -46,6 +46,7 @@ function perfil(desde, hasta) {
     nocturnaV: cuenta('Nocturna', i => !i.es_jefe && !i.es_conductor), nocturnaC: cuenta('Nocturna', i => i.es_conductor), nocturnaJ: cuenta('Nocturna', i => i.es_jefe),
     totalGuardias: mis.length, emergenciasEnGuardia: ps.filter(p => fechasG.has(p.fecha_inicio)).length,
     pctAsistencia: Math.round(ps.length / Math.max(1, D.partes.filter(p => !p.es_prueba && p.fecha_inicio >= r.desde && p.fecha_inicio <= r.hasta).length) * 100),
+    partesAsistencia: ps.slice().reverse().map(p => ({ codigo: p.codigo, fecha: p.fecha_inicio, tipoActo: p.tipo_acto, enGuardia: fechasG.has(p.fecha_inicio) })),
     emergenciasFuera: ps.filter(p => !fechasG.has(p.fecha_inicio)).reverse().map(p => ({ codigo: p.codigo, fecha: p.fecha_inicio, tipoActo: p.tipo_acto, enGuardia: false }))
   };
 }

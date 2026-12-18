@@ -91,10 +91,14 @@ export interface GuardiaPayload {
   integrantes: Array<{ clave: string; esJefe: boolean; esConductor: boolean; pieza: string | null; cama: string | null; observacion: string | null; deTurno: boolean }>;
   parteIds: Array<string | number>;
 }
+export interface ParteConAsistencia { codigo: string; fecha: string; tipoActo: string; enGuardia: boolean }
 export interface Perfil {
   desde: string; hasta: string; diurnaV: number; diurnaC: number; diurnaJ: number; nocturnaV: number; nocturnaC: number; nocturnaJ: number;
   totalGuardias: number; emergenciasEnGuardia: number; pctAsistencia: number;
-  emergenciasFuera: Array<{ codigo: string; fecha: string; tipoActo: string; enGuardia: boolean }>;
+  /** Todos los partes del período en que la persona tiene asistencia (en guardia o no). */
+  partesAsistencia: ParteConAsistencia[];
+  /** Solo los partes fuera de guardia (lo usaba la app anterior). */
+  emergenciasFuera: ParteConAsistencia[];
   [extra: string]: unknown;
 }
 export interface FilaRanking { clave: string; nombre: string; total: number; foto_url: string | null; pos: number }
