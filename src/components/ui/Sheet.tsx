@@ -13,11 +13,14 @@ export interface SheetProps {
   pie?: ReactNode; ancho?: keyof typeof ANCHOS;
   /** En celular ocupa toda la pantalla (editores largos). */
   completa?: boolean;
+  /** En escritorio: panel lateral a la derecha, de alto completo (en celular sigue siendo una hoja). */
+  lateral?: boolean;
 }
 /** En celular: hoja que sube desde abajo y se cierra arrastrando. En escritorio: modal centrado (escala .96 → 1). */
-export function Sheet({ abierto, onCerrar, titulo, descripcion, children, pie, ancho = 'md', completa }: SheetProps) {
+export function Sheet({ abierto, onCerrar, titulo, descripcion, children, pie, ancho = 'md', completa, lateral }: SheetProps) {
   const esc = useEsEscritorio();
   const drag = useDragControls();
+  const lado = esc && !!lateral;
   return (
     <Dialog.Root open={abierto} onOpenChange={(o) => { if (!o) onCerrar(); }}>
       <AnimatePresence>
@@ -26,11 +29,13 @@ export function Sheet({ abierto, onCerrar, titulo, descripcion, children, pie, a
             <Dialog.Overlay asChild forceMount>
               <motion.div className="fixed inset-0 z-40 bg-[rgba(4,14,30,.5)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
             </Dialog.Overlay>
-            <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center lg:items-center">
+            <div className={cn('pointer-events-none fixed inset-0 z-50 flex items-end justify-center lg:items-center', lado && 'lg:items-stretch lg:justify-end')}>
               <Dialog.Content asChild forceMount aria-describedby={undefined}>
                 <motion.div
-                  className={cn('pointer-events-auto flex w-full flex-col bg-surf sombra outline-none lg:max-h-[86vh] lg:rounded-[18px]', ANCHOS[ancho], completa && !esc ? 'h-full' : 'max-h-[90vh] rounded-t-[20px]')}
-                  initial={esc ? { opacity: 0, scale: 0.96 } : { y: '100%' }} animate={esc ? { opacity: 1, scale: 1 } : { y: 0 }} exit={esc ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
+                  className={cn('pointer-events-auto flex w-full flex-col bg-surf sombra outline-none', ANCHOS[ancho],
+                    lado ? 'h-full max-w-full lg:rounded-l-[18px]' : cn('lg:max-h-[86vh] lg:rounded-[18px]', completa && !esc ? 'h-full' : 'max-h-[90vh] rounded-t-[20px]'))}
+                  initial={lado ? { opacity: 0, x: 40 } : esc ? { opacity: 0, scale: 0.96 } : { y: '100%' }} animate={lado ? { opacity: 1, x: 0 } : esc ? { opacity: 1, scale: 1 } : { y: 0 }}
+                  exit={lado ? { opacity: 0, x: 40 } : esc ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
                   transition={{ duration: esc ? 0.18 : 0.26, ease: [0.22, 1, 0.36, 1] }}
                   drag={esc || completa ? false : 'y'} dragControls={drag} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
                   onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) onCerrar(); }}>

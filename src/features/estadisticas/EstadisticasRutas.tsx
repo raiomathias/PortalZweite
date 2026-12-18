@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import * as api from '@/api';
@@ -12,6 +12,7 @@ import { NavEstadisticas } from './Navegacion';
 import { DialogoInforme } from './Informe';
 import Actos from './secciones/Actos';
 import Asistencia from './secciones/Asistencia';
+import Calendario from './secciones/Calendario';
 import { Aspirantes, Canjes } from './secciones/Grupo';
 import Guardias from './secciones/Guardias';
 import Horarios from './secciones/Horarios';
@@ -25,7 +26,7 @@ import Top from './secciones/Top';
 const BASE = '/admin/estadisticas';
 const PANTALLAS: Record<string, JSX.Element> = {
   resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, horarios: <Horarios />, top: <Top />, asistencia: <Asistencia />,
-  canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
+  canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, calendario: <Calendario />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
 };
 /** Al imprimir: todo visible aunque no se haya desplazado hasta ahí, y sin cortar tarjetas entre páginas. */
 const ESTILOS = `
@@ -60,6 +61,8 @@ function Cargando() {
  */
 export default function EstadisticasRutas() {
   const toast = useToast();
+  // El calendario tiene sus propios filtros (jefe, reportante, fechas, tipo); los generales no le aplican.
+  const enCalendario = useLocation().pathname.startsWith(`${BASE}/calendario`);
   const q = useQuery({ queryKey: ['stats-datos'], queryFn: api.pdAdminStatsDatos, staleTime: Infinity });
   const datos = useMemo(() => (q.data ? prep(q.data) : null), [q.data]);
   const [f, setFiltros] = useState<Filtros>(memoria.f);
@@ -93,7 +96,7 @@ export default function EstadisticasRutas() {
         : q.isError || !valor ? <Card><ErrorState titulo="No se pudieron cargar las estadísticas" error={q.error} onReintentar={() => void q.refetch()} /></Card>
         : (
           <ProveedorEstadisticas value={valor}>
-            <PanelFiltros f={f} setF={setF} datos={valor.datos} F={valor.F} hoy={hoy} onInforme={() => setInforme(true)} />
+            {!enCalendario && <PanelFiltros f={f} setF={setF} datos={valor.datos} F={valor.F} hoy={hoy} onInforme={() => setInforme(true)} />}
             <NavEstadisticas />
             <Routes>
               <Route index element={<Navigate to={`${BASE}/resumen`} replace />} />

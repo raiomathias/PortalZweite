@@ -55,6 +55,8 @@
   --color-c3: var(--pz-c3);
   --color-c4: var(--pz-c4);
   --color-heat-ink: var(--pz-heat-ink);
+  --color-dia: var(--pz-dia); --color-dia-ink: var(--pz-dia-ink); --color-dia-sub: var(--pz-dia-sub); --color-dia-icono: var(--pz-dia-icono); --color-dia-borde: var(--pz-dia-borde);
+  --color-noche: var(--pz-noche); --color-noche-ink: var(--pz-noche-ink); --color-noche-sub: var(--pz-noche-sub); --color-noche-icono: var(--pz-noche-icono); --color-noche-borde: var(--pz-noche-borde);
 }
 
 :root {
@@ -68,6 +70,9 @@
   /* Gráficos: B-2 / Activos = c1, HX-2 / Canjes = c2, H-2 / Aspirantes = c3, Honorarios = c4 (validado para daltonismo). */
   --pz-c1: #1a64b4; --pz-c2: #d9730d; --pz-c3: #0e8f82; --pz-c4: #8a4fbf; --pz-heat-ink: #ffffff;
   --pz-sombra: 0 1px 2px rgba(11, 42, 82, 0.06), 0 6px 20px rgba(11, 42, 82, 0.08);
+  /* Calendario de guardias: diurna (ámbar claro) y nocturna (azul noche); difieren en luminosidad, no solo en tono. */
+  --pz-dia: #fcd58a; --pz-dia-ink: #3d2303; --pz-dia-sub: #5c3505; --pz-dia-icono: #9a4504; --pz-dia-borde: #e0b45c;
+  --pz-noche: #0b2a52; --pz-noche-ink: #eef4fb; --pz-noche-sub: #c4d3e6; --pz-noche-icono: #fcd58a; --pz-noche-borde: #0b2a52;
   color-scheme: light;
 }
 .dark {
@@ -80,6 +85,8 @@
   --pz-c1: #4c97e8; --pz-c2: #d9822f; --pz-c3: #2db5a5; --pz-c4: #a97be0; --pz-heat-ink: #071a33;
   --pz-sombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
+  --pz-dia: #f2c46b; --pz-dia-ink: #2b1802; --pz-dia-sub: #4a2b05; --pz-dia-icono: #7a3a03; --pz-dia-borde: #f2c46b;
+  --pz-noche: #23497c; --pz-noche-ink: #eef4fb; --pz-noche-sub: #c9d7ea; --pz-noche-icono: #fcd58a; --pz-noche-borde: #4c79b3;
 }
 
 html, body, #root { height: 100%; }
