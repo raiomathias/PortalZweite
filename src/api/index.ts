@@ -65,6 +65,8 @@ export const pdAdminGuardarParte = (id: number, datos: { parte: Record<string, u
 export const pdAdminEliminarParte = (id: number) => rpc<unknown>('pd_admin_eliminar_parte', { p_id: id });
 export const pdAdminMarcarPrueba = (id: number, valor: boolean) => rpc<unknown>('pd_admin_marcar_prueba', { p_id: id, p_valor: valor });
 export const pdAdminGuardias = (desde: Fecha, hasta: Fecha) => rpc<T.Guardia[]>('pd_admin_guardias', { p_desde: desde, p_hasta: hasta });
+/** Edita una guardia por id (puede moverla de fecha o tipo). Mismo payload que `pdGuardarGuardia`. */
+export const pdAdminEditarGuardia = (id: number, datos: T.GuardiaPayload) => rpc<{ id: number; uid: string; version: number }>('pd_admin_editar_guardia', { p_id: id, p_datos: datos });
 export const pdAdminAuditoria = (entidad: string | null, texto: string | null) => rpc<T.AuditoriaPd[]>('pd_admin_auditoria', { p_entidad: entidad, p_texto: texto });
 export const pdAdminStatsDatos = () => rpc<T.StatsDatos>('pd_admin_stats_datos');
 export const pdStatsVerParte = (id: number) => rpc<T.FichaParte>('pd_stats_ver_parte', { p_id: id });

@@ -699,6 +699,6 @@ export function llCsv(d: DatosStats, p: ParteStats): { nombre: string; filas: Ar
 export const SECCIONES: Array<{ id: string; titulo: string }> = [
   { id: 'resumen', titulo: 'Resumen' }, { id: 'maquinas', titulo: 'Movimientos de máquinas' }, { id: 'actos', titulo: 'Actos de servicio' }, { id: 'horarios', titulo: 'Horarios de salida' },
   { id: 'top', titulo: 'Mejores asistencias (10)' }, { id: 'asistencia', titulo: 'Asistencia general' }, { id: 'canjes', titulo: 'Canjes y participantes' },
-  { id: 'aspirantes', titulo: 'Aspirantes' }, { id: 'guardias', titulo: 'Guardias' }, { id: 'persona', titulo: 'Ficha por persona' }, { id: 'llamados', titulo: 'Asistencia por llamado' },
+  { id: 'aspirantes', titulo: 'Aspirantes' }, { id: 'guardias', titulo: 'Guardias' }, { id: 'calendario', titulo: 'Calendario de guardias' }, { id: 'persona', titulo: 'Ficha por persona' }, { id: 'llamados', titulo: 'Asistencia por llamado' },
   { id: 'pdfs', titulo: 'PDFs' },
 ];

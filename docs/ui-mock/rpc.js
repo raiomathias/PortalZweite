@@ -203,6 +203,20 @@ function handle(name, a) {
     case 'pd_payload_pdf': return payloadPdf(a.p_id);
     case 'pd_guardar_emergencia': return { id: D.partes[D.partes.length - 1].id, codigo: '2026-' + String(D.partes.filter(p => p.anio === 2026).length + 1).padStart(3, '0') };
     case 'pd_guardar_guardia': return { id: 999, uid: 'G-20261127-D', version: 3 };
+    case 'pd_admin_editar_guardia': {
+      const g = D.guardias.find(x => x.id === a.p_id); const d = a.p_datos || {};
+      if (!g) return { __error: { message: 'CONFLICTO: la guardia ya no existe, vuelve a cargar los datos' } };
+      if (String(g.version) !== String(d.versionBase)) return { __error: { message: 'CONFLICTO: la guardia fue modificada por otra persona' } };
+      if (D.guardias.some(x => x.id !== g.id && x.fecha === d.fecha && x.tipo === d.tipo)) return { __error: { message: 'Ya existe una guardia ' + d.tipo.toLowerCase() + ' el ' + d.fecha.split('-').reverse().join('-') + '. Ábrela y edítala ahí.' } };
+      const nombreDe = c => (D.guardias.flatMap(x => x.integrantes).find(i => i.clave === c) || {}).nombre || c;
+      Object.assign(g, {
+        fecha: d.fecha, tipo: d.tipo, uid: 'G-' + d.fecha.replace(/-/g, '') + '-' + d.tipo[0], version: g.version + 1, observaciones: d.observaciones || '',
+        integrantes: (d.integrantes || []).map(i => ({ clave: i.clave, nombre: nombreDe(i.clave), pieza: i.pieza || null, cama: i.cama || null, observacion: i.observacion || null, de_turno: i.deTurno !== false, es_jefe: !!i.esJefe, es_conductor: !!i.esConductor })),
+        emergencias: (d.parteIds || []).map(Number).map(id => ({ parte_id: id, codigo: (D.partes.find(p => p.id === id) || {}).codigo || String(id) }))
+      });
+      D.guardias.sort((x, y) => (x.fecha + x.tipo < y.fecha + y.tipo ? -1 : 1));
+      return { id: g.id, uid: g.uid, version: g.version };
+    }
     case 'pd_actualizar_pdf': case 'registrar_bitacora': return { ok: true };
     // Invitaciones personales (simuladas en memoria). Código especial «VENCIDA» para probar el error.
     case 'pd_admin_crear_invitaciones': {

@@ -7,14 +7,14 @@ import { cn } from '@/lib/formato';
 export const BASE_ESTADISTICAS = '/admin/estadisticas';
 interface Vista { id: string; texto: string }
 interface Grupo { id: string; texto: string; icono: ComponentType<LucideProps>; vistas: Vista[] }
-/** Las 12 secciones agrupadas en 6 pestañas. Las rutas de cada sección no cambian. */
+/** Las 13 secciones agrupadas en 6 pestañas. Las rutas de cada sección no cambian. */
 export const GRUPOS: Grupo[] = [
   { id: 'resumen', texto: 'Resumen', icono: LayoutDashboard, vistas: [{ id: 'resumen', texto: 'Resumen' }] },
   { id: 'actividad', texto: 'Actividad', icono: Activity, vistas: [{ id: 'maquinas', texto: 'Máquinas' }, { id: 'actos', texto: 'Actos de servicio' }, { id: 'horarios', texto: 'Horarios' }] },
   { id: 'asistencia', texto: 'Asistencia', icono: Users, vistas: [
     { id: 'top', texto: 'Mejores 10' }, { id: 'asistencia', texto: 'General' }, { id: 'canjes', texto: 'Canjes' }, { id: 'aspirantes', texto: 'Aspirantes' }, { id: 'persona', texto: 'Por persona' },
   ] },
-  { id: 'guardias', texto: 'Guardias', icono: BedDouble, vistas: [{ id: 'guardias', texto: 'Guardias' }] },
+  { id: 'guardias', texto: 'Guardias', icono: BedDouble, vistas: [{ id: 'guardias', texto: 'Indicadores' }, { id: 'calendario', texto: 'Calendario' }] },
   { id: 'llamados', texto: 'Llamados', icono: PhoneCall, vistas: [{ id: 'llamados', texto: 'Asistencia por llamado' }] },
   { id: 'pdfs', texto: 'PDFs', icono: FileText, vistas: [{ id: 'pdfs', texto: 'PDFs' }] },
 ];

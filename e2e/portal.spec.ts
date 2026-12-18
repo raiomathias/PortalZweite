@@ -308,3 +308,39 @@ test('Estadísticas · Horarios: horas de salida más comunes', async ({ page })
   expect(ancho).toBeLessThanOrEqual(vista);
   expect(errores).toEqual([]);
 });
+
+test('Calendario de guardias: vistas, filtros, detalle y edición que mueve la guardia', async ({ page }, info) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/calendario');
+  const cal = page.getByRole('region', { name: 'Calendario de guardias' });
+  await expect(cal.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
+  await expect(cal.getByRole('button', { name: /^Guardia nocturna del / }).first()).toBeVisible();
+  // Los filtros generales de Estadísticas no aplican aquí.
+  await expect(page.getByRole('button', { name: /Filtros/ })).toHaveCount(0);
+  // Semana y lista.
+  await cal.getByRole('button', { name: 'Semana', exact: true }).click();
+  await expect(cal.getByText('Jefe de guardia').first()).toBeVisible();
+  await cal.getByRole('button', { name: 'Lista', exact: true }).click();
+  await cal.getByRole('button', { name: 'Diurna', exact: true }).click();
+  await expect(cal.getByRole('button', { name: /^Guardia nocturna del / })).toHaveCount(0);
+  await cal.getByRole('button', { name: 'Todas', exact: true }).click();
+  // Abrir una guardia nocturna, editarla (el aviso de mover aparece al cambiar el tipo) y guardar.
+  // No se mueve de verdad y cada proyecto edita una guardia distinta: el backend simulado es compartido.
+  const noches = cal.getByRole('button', { name: /^Guardia nocturna del / });
+  await (info.project.name === 'celular' ? noches.first() : noches.last()).click();
+  const panel = page.getByRole('dialog', { name: /^Guardia nocturna · / });
+  await expect(panel.getByText(/Integrantes ·/).first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Editar guardia' }).click();
+  await panel.getByRole('button', { name: 'Diurna', exact: true }).click();
+  await expect(panel.getByText('Se moverá la guardia')).toBeVisible();
+  await panel.getByRole('button', { name: 'Nocturna', exact: true }).click();
+  await expect(panel.getByText('Se moverá la guardia')).toHaveCount(0);
+  const pedido = page.waitForRequest((r) => r.url().includes('/rpc/pd_admin_editar_guardia'));
+  await panel.getByRole('button', { name: 'Guardar cambios' }).click();
+  const cuerpo = (await pedido).postDataJSON();
+  expect(cuerpo.p_datos).toMatchObject({ tipo: 'Nocturna' });
+  expect(typeof cuerpo.p_id).toBe('number');
+  await expect(panel.getByRole('button', { name: 'Editar guardia' })).toBeVisible();
+  expect(errores).toEqual([]);
+});
