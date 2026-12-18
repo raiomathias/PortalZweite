@@ -36,9 +36,9 @@ function TarjetaGuardias({ titulo, icono, v, c, j }: { titulo: string; icono: Re
   );
 }
 
-function FueraDeGuardia({ lista }: { lista: Perfil['emergenciasFuera'] }) {
+function PartesConAsistencia({ lista }: { lista: Perfil['partesAsistencia'] }) {
   const { visibles, boton } = usePaginado(lista, 10, lista);
-  if (!lista.length) return <p className="rounded-[14px] border border-linea bg-surf px-3.5 py-4 text-tinta2">No hay emergencias registradas en este período.</p>;
+  if (!lista.length) return <p className="rounded-[14px] border border-linea bg-surf px-3.5 py-4 text-tinta2">No tienes partes con asistencia en este período.</p>;
   return (
     <>
       <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
@@ -171,8 +171,8 @@ export default function PerfilPage() {
               <KPI etiqueta="Emergencias en guardia" valor={p.emergenciasEnGuardia} />
               <KPI etiqueta="Asistencia" valor={`${p.pctAsistencia} %`} detalle="Del total de emergencias" />
             </Kpis>
-            <div className="eyebrow mt-1">Emergencias fuera de guardia</div>
-            <FueraDeGuardia lista={p.emergenciasFuera ?? []} />
+            <div className="eyebrow mt-1">Partes con asistencia</div>
+            <PartesConAsistencia lista={p.partesAsistencia ?? []} />
           </>
         ) : null}
     </Pagina>
