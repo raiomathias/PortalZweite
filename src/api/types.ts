@@ -92,6 +92,12 @@ export interface TurnoSemanal {
   refuerzo_viernes: string | null; refuerzo_sabado: string | null; orden: string | null;
 }
 export type TurnoPayload = Omit<TurnoSemanal, 'id'> & { id?: number };
+/** Turno de un día y tipo (diurnos de fin de semana, turnos especiales). Conductor y oficial a cargo opcionales; nombres tal cual. */
+export interface TurnoDia {
+  id: number; fecha: string; tipo: 'Diurna' | 'Nocturna'; titulo: string; nota: string | null; conductor: string | null; a_cargo: string | null;
+  integrantes: string[]; orden: string | null;
+}
+export type TurnoDiaPayload = Omit<TurnoDia, 'id'> & { id?: number };
 export interface GuardiaPayload {
   fecha: string; tipo: string; observaciones: string; versionBase: string | null;
   integrantes: Array<{ clave: string; esJefe: boolean; esConductor: boolean; pieza: string | null; cama: string | null; observacion: string | null; deTurno: boolean }>;

@@ -419,3 +419,46 @@ test('Calendario: turno semanal visible (oficial y responsable), ficha del grupo
   await expect(page.getByRole('dialog', { name: 'Turnos semanales' })).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('Calendario: turnos por día (fin de semana y especiales) visibles en el día, ficha y alta/baja', async ({ page }, info) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/calendario');
+  const cal = page.getByRole('region', { name: 'Calendario de guardias' });
+  await cal.getByRole('button', { name: 'Mes', exact: true }).click();
+  await expect(cal.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
+  // Diurno de fin de semana: se ve en el día sin hacer clic; al tocarlo, los voluntarios.
+  const finde = cal.getByRole('button', { name: /^Turno fin de semana, diurna del .*Ver integrantes$/ }).first();
+  await expect(finde).toBeVisible();
+  await finde.click();
+  const ficha = page.getByRole('dialog', { name: 'Turno fin de semana' });
+  await expect(ficha.getByText('Ingreso 12:00 hasta 20:00 hrs')).toBeVisible();
+  await expect(ficha.getByRole('region', { name: 'Voluntarios' }).getByRole('listitem')).toHaveCount(3);
+  await ficha.getByRole('button', { name: 'Cerrar' }).click();
+  // Turnos especiales de fin de año: el oficial a cargo (o el conductor) se ve sin hacer clic.
+  await cal.getByRole('button', { name: 'Mes siguiente' }).click();
+  await expect(cal.getByRole('button', { name: /^Turno especial fin de año, nocturna del .*conductor/ }).first()).toBeVisible();
+  await cal.getByRole('button', { name: 'Mes siguiente' }).click();
+  await expect(cal.getByRole('button', { name: /^Turno especial fin de año, diurna del .*a cargo Ignacio Grob/ })).toBeVisible();
+  // Alta y baja (cada proyecto usa un tipo distinto: el backend simulado es compartido).
+  const tipo = info.project.name === 'celular' ? 'Diurno' : 'Nocturno';
+  await cal.getByRole('button', { name: 'Turnos por día' }).click();
+  await page.getByRole('dialog', { name: 'Turnos por día' }).getByRole('button', { name: 'Nuevo turno por día' }).click();
+  const form = page.getByRole('dialog', { name: 'Nuevo turno por día' });
+  await form.getByRole('button', { name: tipo, exact: true }).click();
+  await form.getByLabel('Nombre del turno').fill('Turno prueba');
+  await form.getByLabel('Oficial a cargo').fill('Oficial Prueba');
+  await form.getByRole('textbox', { name: 'Voluntario 1' }).fill('Ana Prueba');
+  const alta = page.waitForRequest((r) => r.url().includes('/rpc/pd_admin_guardar_turno_dia'));
+  await form.getByRole('button', { name: 'Guardar turno' }).click();
+  expect((await alta).postDataJSON().p_datos).toMatchObject({ titulo: 'Turno prueba', a_cargo: 'Oficial Prueba', integrantes: ['Ana Prueba'], tipo: tipo === 'Diurno' ? 'Diurna' : 'Nocturna' });
+  const nueva = page.getByRole('dialog', { name: 'Turno prueba' });
+  await expect(nueva.getByText('Oficial Prueba')).toBeVisible();
+  await nueva.getByRole('button', { name: 'Editar turno' }).click();
+  const baja = page.waitForRequest((r) => r.url().includes('/rpc/pd_admin_eliminar_turno_dia'));
+  await page.getByRole('dialog').getByRole('button', { name: 'Eliminar turno' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click();
+  await baja;
+  await expect(page.getByRole('dialog', { name: 'Turnos por día' })).toBeVisible();
+  expect(errores).toEqual([]);
+});

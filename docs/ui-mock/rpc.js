@@ -198,6 +198,17 @@ for (let i = 0, d = '2026-09-27'; d <= '2026-12-27'; i++, d = D.addDays(d, 7)) {
   });
 }
 let TURNO_N = TURNOS.length;
+// Turnos por día simulados: diurnos de fin de semana (3 voluntarios) y especiales de fin de año.
+const TURNOS_DIA = [];
+for (let i = 0, d = '2026-10-03'; d <= '2026-11-29'; i++, d = D.addDays(d, i % 2 ? 1 : 6)) {
+  TURNOS_DIA.push({ id: i + 1, fecha: d, tipo: 'Diurna', titulo: 'Turno fin de semana', nota: 'Ingreso 12:00 hasta 20:00 hrs', conductor: null, a_cargo: null,
+    integrantes: [REF[i % 6], GRUPOS[i % 4][2][0], GRUPOS[(i + 1) % 4][2][1]].map(corto), orden: 'OD N°16 – 2026' });
+}
+[['2026-12-24', 'Nocturna', '228', null], ['2026-12-25', 'Diurna', '235', null], ['2026-12-31', 'Nocturna', '242', null], ['2027-01-01', 'Diurna', '249', '231']].forEach(([fecha, tipo, c, o], k) => {
+  TURNOS_DIA.push({ id: 100 + k, fecha, tipo, titulo: 'Turno especial fin de año', nota: 'Ingreso 20:00 hrs; salida 12:00 hrs del día siguiente', conductor: corto(c), a_cargo: o ? corto(o) : null,
+    integrantes: GRUPOS[k][2].concat(REF[k]).map(corto), orden: 'OD N°21 – 2026' });
+});
+let TURNO_DIA_N = 200;
 
 function handle(name, a) {
   a = a || {};
@@ -307,6 +318,25 @@ function handle(name, a) {
       const k = TURNOS.findIndex(x => x.id === a.p_id);
       if (k < 0) return { __error: { message: 'El turno ya no existe, vuelve a cargar los datos' } };
       TURNOS.splice(k, 1); return { ok: true };
+    }
+    case 'pd_admin_turnos_dia':
+      return TURNOS_DIA.filter(t => (!a.p_desde || t.fecha >= a.p_desde) && (!a.p_hasta || t.fecha <= a.p_hasta)).sort((x, y) => (x.fecha + x.tipo < y.fecha + y.tipo ? -1 : 1));
+    case 'pd_admin_guardar_turno_dia': {
+      const d = a.p_datos || {}, id = d.id ? Number(d.id) : null, limpio = v => (v == null ? '' : String(v).trim()) || null;
+      if (!d.fecha) return { __error: { message: 'Falta la fecha del turno' } };
+      if (!limpio(d.titulo)) return { __error: { message: 'Falta el nombre del turno' } };
+      if (TURNOS_DIA.some(t => t.id !== id && t.fecha === d.fecha && t.tipo === d.tipo)) return { __error: { message: 'Ya hay un turno ' + String(d.tipo).toLowerCase() + ' cargado ese día' } };
+      const t = { id: id || ++TURNO_DIA_N, fecha: d.fecha, tipo: d.tipo, titulo: limpio(d.titulo), nota: limpio(d.nota), conductor: limpio(d.conductor), a_cargo: limpio(d.a_cargo),
+        integrantes: (d.integrantes || []).map(x => String(x).trim()).filter(Boolean), orden: limpio(d.orden) };
+      const k = TURNOS_DIA.findIndex(x => x.id === id);
+      if (id && k < 0) return { __error: { message: 'El turno ya no existe, vuelve a cargar los datos' } };
+      if (k >= 0) TURNOS_DIA[k] = t; else TURNOS_DIA.push(t);
+      return t;
+    }
+    case 'pd_admin_eliminar_turno_dia': {
+      const k = TURNOS_DIA.findIndex(x => x.id === a.p_id);
+      if (k < 0) return { __error: { message: 'El turno ya no existe, vuelve a cargar los datos' } };
+      TURNOS_DIA.splice(k, 1); return { ok: true };
     }
     case 'pd_actualizar_pdf': case 'registrar_bitacora': return { ok: true };
     // Invitaciones personales (simuladas en memoria). Código especial «VENCIDA» para probar el error.
