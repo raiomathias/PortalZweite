@@ -30,6 +30,24 @@ test.describe('Sesión y navegación', () => {
   });
 });
 
+test('Emergencia: una fecha de otro año pide confirmación, pero se puede aceptar', async ({ page }) => {
+  await ingresar(page);
+  await ir(page, 'emergencia?s=cuando');
+  const anio = new Date().getFullYear();
+  await page.getByLabel('Fecha de inicio').fill('1212' + (anio + 1));
+  const dialogo = page.getByRole('alertdialog');
+  await expect(dialogo).toContainText(`¿El parte es del año ${anio + 1}?`);
+  await dialogo.getByRole('button', { name: 'Corregir la fecha' }).click();
+  await expect(dialogo).toHaveCount(0);
+  await expect(page.getByLabel('Fecha de inicio')).toBeFocused();
+  await page.getByLabel('Fecha de inicio').fill('0101' + (anio - 20));
+  await dialogo.getByRole('button', { name: `Sí, es de ${anio - 20}` }).click();
+  await expect(page.getByLabel('Fecha de inicio')).toHaveValue(`01-01-${anio - 20}`);
+  // Con el año actual no hay aviso.
+  await page.getByRole('button', { name: 'Hoy' }).click();
+  await expect(dialogo).toHaveCount(0);
+});
+
 test('Emergencia: se llena en cualquier orden y llega a «Parte registrado»', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
