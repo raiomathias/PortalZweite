@@ -3,12 +3,13 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CircleAlert, Pencil, Plus, X } from 'lucide-react';
 import type { Directorio, Persona } from '@/api/types';
-import { Aviso, Badge, Button, Card, Chip, FechaInput, Field, HoraInput, Input, Kv, Marca, PersonaChip, PersonaPicker, PersonasMulti, Switch, TRAZO, Textarea } from '@/components/ui';
+import { Aviso, Badge, Button, Card, Chip, FechaInput, FilaAsistente, Field, HoraInput, Input, Kv, Marca, PersonaChip, PersonaPicker, PersonasMulti, Switch, TRAZO, Textarea } from '@/components/ui';
 import { fFecha, hoyISO, sumarDias } from '@/lib/fechas';
 import { CATEGORIAS, cn, colorMaquina, plural, type Categoria } from '@/lib/formato';
 import { nombreActo, sugerirActos } from './actos';
+import { BloquePreseleccionados, textoPreseleccionados, usePreseleccionados } from './Preseleccionados';
 import {
-  CAMPOS, CATS_UI, CON_BOMBA, DESCRIPCION_MAQUINA, MAQUINAS, SECCIONES, maquinasConcurrentes, textoMaterial, totalAsistentes,
+  CAMPOS, CATS_UI, CON_BOMBA, DESCRIPCION_MAQUINA, MAQUINAS, SECCIONES, maquinasConcurrentes, textoMaterial, totalAsistentes, totalCuartel,
   type Campo, type Errores, type FormEmergencia, type Maquina, type MaterialMenor, type Seccion, type UnidadForm,
 } from './modelo';
 
@@ -210,8 +211,10 @@ export function SeccionAsistencia({ f, cambiar, dir }: PropsSeccion) {
   const grupos = useMemo(() => CATS_UI.map((c) => ({ titulo: CATEGORIAS[c], personas: dir[c].slice().sort(porNombre) })), [dir]);
   const catDe = useMemo(() => { const m = new Map<string, Categoria>(); for (const c of CATS_UI) for (const p of dir[c]) if (!m.has(p.clave)) m.set(p.clave, c); return m; }, [dir]);
   const seleccion = useMemo(() => new Set(CATS_UI.flatMap((c) => f.asistentes[c].map((p) => p.clave))), [f.asistentes]);
-  const total = totalAsistentes(f);
-  const quitar = (c: Categoria, clave: string) => cambiar({ asistentes: { ...f.asistentes, [c]: f.asistentes[c].filter((x) => x.clave !== clave) } });
+  const total = totalAsistentes(f), enCuartel = totalCuartel(f);
+  const { pendientes } = usePreseleccionados(f);
+  const quitar = (c: Categoria, clave: string) => cambiar({ asistentes: { ...f.asistentes, [c]: f.asistentes[c].filter((x) => x.clave !== clave) }, cuartel: f.cuartel.filter((x) => x !== clave) });
+  const marcarCuartel = (clave: string, v: boolean) => cambiar({ cuartel: v ? [...f.cuartel.filter((x) => x !== clave), clave] : f.cuartel.filter((x) => x !== clave) });
   const alternar = (p: Persona) => {
     const donde = CATS_UI.find((c) => f.asistentes[c].some((x) => x.clave === p.clave));
     if (donde) return quitar(donde, p.clave);
@@ -226,9 +229,18 @@ export function SeccionAsistencia({ f, cambiar, dir }: PropsSeccion) {
           {CATS_UI.map((c) => <Chip key={c} como="span" contorno={!f.asistentes[c].length}>{CATEGORIAS[c]}<b className="tabular-nums">{f.asistentes[c].length}</b></Chip>)}
         </div>
         {total > 0
-          ? <div className="flex flex-wrap gap-1.5">{CATS_UI.flatMap((c) => f.asistentes[c].map((p) => <PersonaChip key={p.clave} persona={p} onQuitar={() => quitar(c, p.clave)} />))}</div>
+          ? <>
+              <p className="text-[12.5px] text-tinta2">Marca <b className="font-semibold">Cuartel</b> a quien no fue al lugar de la emergencia pero dejó el cuartel operativo. Ambos cuentan como asistencia.</p>
+              <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+                {CATS_UI.flatMap((c) => f.asistentes[c].map((p) => (
+                  <FilaAsistente key={p.clave} persona={p} detalle={CATEGORIAS[c]} cuartel={f.cuartel.includes(p.clave)} onCuartel={(v) => marcarCuartel(p.clave, v)} onQuitar={() => quitar(c, p.clave)} />
+                )))}
+              </div>
+              <p className="text-[12.5px] text-tinta2 tabular-nums" aria-live="polite">{plural(total - enCuartel, 'al llamado', 'al llamado')} · {plural(enCuartel, 'en cuartel', 'en cuartel')}</p>
+            </>
           : <p className="text-[12.5px] text-tinta2">Aún no hay asistentes. Márcalos en la lista de abajo.</p>}
       </Card>
+      <BloquePreseleccionados f={f} cambiar={cambiar} pendientes={pendientes} />
       <PersonasMulti grupos={grupos} seleccion={seleccion} onAlternar={alternar} porGrupo={8} />
     </>
   );
@@ -249,6 +261,7 @@ export function SeccionRevisar({ f, errores, irA, children }: { f: FormEmergenci
   const activas = MAQUINAS.filter((m) => f.unidades[m].activa);
   const concurrentes = maquinasConcurrentes(f);
   const total = totalAsistentes(f);
+  const presel = usePreseleccionados(f).pendientes;
   const v = (s: string) => s.trim() || '—';
   return (
     <>
@@ -304,10 +317,11 @@ export function SeccionRevisar({ f, errores, irA, children }: { f: FormEmergenci
         {total > 0 ? CATS_UI.filter((c) => f.asistentes[c].length).map((c) => (
           <div key={c}>
             <div className="eyebrow mb-1.5">{CATEGORIAS[c]} · {f.asistentes[c].length}</div>
-            <div className="flex flex-wrap gap-1.5">{f.asistentes[c].map((p) => <PersonaChip key={p.clave} persona={p} />)}</div>
+            <div className="flex flex-wrap gap-1.5">{f.asistentes[c].map((p) => <PersonaChip key={p.clave} persona={p} cuartel={f.cuartel.includes(p.clave)} />)}</div>
           </div>
         )) : <p className="text-[13.5px] text-tinta2">Aún no hay asistentes marcados.</p>}
-        {total > 0 && <p className="text-[12.5px] text-tinta3">{plural(total, 'persona', 'personas')} en total.</p>}
+        {total > 0 && <p className="text-[12.5px] text-tinta3">{plural(total, 'persona', 'personas')} en total{totalCuartel(f) > 0 && ` · ${totalCuartel(f)} cubrieron cuartel`}.</p>}
+        {presel.length > 0 && <p className="text-[12.5px] text-tinta3" data-resumen-preseleccion>{textoPreseleccionados(presel.length)}</p>}
       </Resumen>
     </>
   );

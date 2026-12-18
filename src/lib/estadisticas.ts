@@ -24,6 +24,8 @@ export type GuardiaCruda = StatsDatos['guardias'][number];
 export interface ParteStats extends ParteCrudo {
   acto: string; fam: string; dow: number | null; h: number | null; dur: number | null;
   mq: string[]; nm: number; as: Array<[string, string]>; na: number;
+  /** Claves de `as` que solo cubrieron cuartel (no fueron al lugar). */
+  cu: string[];
 }
 export interface GuardiaStats extends GuardiaCruda { dow: number }
 export interface PersonaInfo { n: string; cat: string; lista: boolean; perm: string }
@@ -32,11 +34,13 @@ export interface DatosStats {
   P: Record<string, PersonaInfo>; actos: Array<[string, number]>; anios: string[];
 }
 export type Granularidad = 'auto' | 'dia' | 'semana' | 'mes';
+/** Qué asistencia a partes se cuenta: todas, solo quienes fueron al llamado o solo quienes cubrieron cuartel. */
+export type ModoAsistencia = 'todas' | 'llamado' | 'cuartel';
 export interface Filtros {
   rapido: string; desde: string; hasta: string; pruebas: 'reales' | 'pruebas' | 'todas'; origen: 'todos' | 'excel' | 'app';
-  acto: string; maq: string; gt: string; gran: Granularidad;
+  acto: string; maq: string; gt: string; gran: Granularidad; asis: ModoAsistencia;
 }
-export const FILTROS_INICIALES: Filtros = { rapido: 'todo', desde: '', hasta: '', pruebas: 'reales', origen: 'todos', acto: '', maq: '', gt: '', gran: 'auto' };
+export const FILTROS_INICIALES: Filtros = { rapido: 'todo', desde: '', hasta: '', pruebas: 'reales', origen: 'todos', acto: '', maq: '', gt: '', gran: 'auto', asis: 'todas' };
 export interface Filtrado { partes: ParteStats[]; guardias: GuardiaStats[] }
 /** Contexto de cálculo: datos preparados, filtros activos y «hoy» (aaaa-mm-dd). */
 export interface Ctx { datos: DatosStats; f: Filtros; hoy: string }
@@ -109,9 +113,12 @@ export function prep(d: StatsDatos): DatosStats {
     const mq = Array.from(new Set(p.m || []));
     const seen: Record<string, number> = {}; const as: Array<[string, string]> = [];
     (p.a || []).forEach((r) => { if (!seen[r[0]]) { seen[r[0]] = 1; as.push([r[0], r[1] || (P[r[0]] && P[r[0]].cat) || 'activos']); } });
+    // Cuartel solo si todas sus filas en el parte dicen cuartel (si alguna dice llamado, fue al llamado).
+    const llamado = new Set((p.a || []).filter((r) => !r[2]).map((r) => r[0]));
+    const cu = as.filter((a) => !llamado.has(a[0])).map((a) => a[0]);
     return {
       ...p, acto, fam: famActo(acto), dow: p.f ? dowDe(p.f) : null, h: p.hi ? parseInt(p.hi.slice(0, 2), 10) : null,
-      dur: durMin(p.hi, p.ht), mq, nm: mq.length, as, na: as.length,
+      dur: durMin(p.hi, p.ht), mq, nm: mq.length, as, na: as.length, cu,
     };
   });
   const guardias: GuardiaStats[] = d.guardias.map((g) => ({ ...g, dow: dowDe(g.f) }));
@@ -128,9 +135,17 @@ export function filtrar(d: DatosStats, f: Filtros): Filtrado {
   const partes = d.partes.filter((p) =>
     ok(p.f) && (f.pruebas === 'todas' || (f.pruebas === 'pruebas') === !!p.p) &&
     (f.origen === 'todos' || (f.origen === 'excel') === !!p.x) &&
-    (!f.acto || p.acto === f.acto) && (!f.maq || p.mq.indexOf(f.maq) >= 0));
+    (!f.acto || p.acto === f.acto) && (!f.maq || p.mq.indexOf(f.maq) >= 0))
+    .map((p) => soloAsistencia(p, f.asis));
   const guardias = d.guardias.filter((g) => ok(g.f) && (!f.gt || g.t === f.gt) && (f.origen === 'todos' || (f.origen === 'excel') === !!g.x));
   return { partes, guardias };
+}
+/** Deja en `as` solo la asistencia del modo pedido (el parte se mantiene aunque quede sin asistentes). */
+export function soloAsistencia(p: ParteStats, modo: ModoAsistencia | undefined): ParteStats {
+  if (!modo || modo === 'todas') return p;
+  const cu = new Set(p.cu);
+  const as = p.as.filter((a) => cu.has(a[0]) === (modo === 'cuartel'));
+  return { ...p, as, na: as.length, cu: modo === 'cuartel' ? p.cu : [] };
 }
 /** Atajos de período: `todo`, `y<año>`, `mes`, `30`, `90`. */
 export function aplicarRapido(f: Filtros, k: string, hoy: string): Filtros {
@@ -151,7 +166,7 @@ export function resumenFiltro(F: Filtrado): string {
 export function filtrosActivos(f: Filtros): number {
   let n = 0;
   if (f.desde || f.hasta) n++;
-  (['pruebas', 'origen', 'acto', 'maq', 'gt', 'gran'] as const).forEach((k) => { if (f[k] !== FILTROS_INICIALES[k]) n++; });
+  (['pruebas', 'origen', 'acto', 'maq', 'gt', 'gran', 'asis'] as const).forEach((k) => { if ((f[k] ?? FILTROS_INICIALES[k]) !== FILTROS_INICIALES[k]) n++; });
   return n;
 }
 
@@ -222,17 +237,20 @@ function catDe(d: DatosStats, c: string, fb?: string): string { const p = d.P[c]
 const sinPartes = (): Omit<PersonaPartes, 'c'> => ({ partes: 0, pri: null, ult: null, actos: new Map(), maq: new Map(), dow: [0, 0, 0, 0, 0, 0, 0] });
 
 export interface FilaPersona extends Fila {
+  /** `ll` partes en que fue al llamado · `cu` partes en que cubrió cuartel (ll + cu = partes). */
+  ll: number; cu: number;
   c: string; n: string; cat: string; partes: number; pct: number; gd: number; gn: number; g: number; just: number; falla: number; apoyo: number;
   jefe: number; cond: number; atr: number; atrMin: number; cumpl: number | null; comb: number; pri: string | null; ult: string | null; topActo: string; a: Omit<PersonaPartes, 'c'> | PersonaPartes;
 }
 export function personasTabla(F: Filtrado, d: DatosStats, cat: string | null): FilaPersona[] {
   const pp = personasPartes(F, cat), pg = personasGuardias(F), claves = new Set(pp.keys());
+  const cuP = new Map<string, number>(); F.partes.forEach((p) => p.cu.forEach((c) => inc(cuP, c)));
   pg.forEach((_, c) => { if (!cat || catDe(d, c) === cat) claves.add(c); });
   return Array.from(claves).map((c) => {
     const a = pp.get(c) || sinPartes(), g = pg.get(c) || { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0, atr: 0, atrMin: 0 };
     const asig = g.gd + g.gn + g.just + g.falla;
     return {
-      c, n: nombre(d, c), cat: catDe(d, c), partes: a.partes, pct: Math.round(pct(a.partes, F.partes.length) * 10) / 10, gd: g.gd, gn: g.gn, g: g.gd + g.gn,
+      c, n: nombre(d, c), cat: catDe(d, c), partes: a.partes, ll: a.partes - (cuP.get(c) || 0), cu: cuP.get(c) || 0, pct: Math.round(pct(a.partes, F.partes.length) * 10) / 10, gd: g.gd, gn: g.gn, g: g.gd + g.gn,
       just: g.just, falla: g.falla, apoyo: g.apoyo, jefe: g.jefe, cond: g.cond, atr: g.atr, atrMin: g.atrMin, cumpl: asig ? Math.round(pct(g.gd + g.gn, asig) * 10) / 10 : null,
       comb: a.partes + g.gd + g.gn, pri: a.pri, ult: a.ult, topActo: (topN(a.actos, 1)[0] || [''])[0], a,
     };
@@ -498,15 +516,18 @@ export function sAsistencia(F: Filtrado, ctx: Ctx, genCat: string): Bloque[] {
   const enLista = Object.keys(d.P).filter((c) => d.P[c].lista);
   const sinAs = enLista.filter((c) => !rows.some((r) => r.c === c && (r.partes > 0 || r.g > 0)));
   const gcat = genCat === 'todas' ? rows : rows.filter((r) => r.cat === genCat);
+  const totCu = sum(P, (p) => p.cu.length), conCu = P.filter((p) => p.cu.length).length;
   return [
-    { tipo: 'kpis', items: cats.map((c) => { const o = porCat[c]; return kn(CATS[c], o.as, nf(o.pers.size) + (enCat[c] ? ' de ' + nf(enCat[c]) : '') + ' personas · ' + nf(pct(o.as, tot)) + '%'); }).concat([kn('Sin ninguna asistencia', sinAs.length, 'personas de la lista sin partes ni guardias')]) },
+    { tipo: 'kpis', items: cats.map((c) => { const o = porCat[c]; return kn(CATS[c], o.as, nf(o.pers.size) + (enCat[c] ? ' de ' + nf(enCat[c]) : '') + ' personas · ' + nf(pct(o.as, tot)) + '%'); }).concat([kn('Sin ninguna asistencia', sinAs.length, 'personas de la lista sin partes ni guardias'),
+      kn('Al llamado', tot - totCu, nf(pct(tot - totCu, tot)) + '% de las asistencias · fueron al lugar'),
+      kn('Cubriendo cuartel', totCu, nf(pct(totCu, tot)) + '% de las asistencias · en ' + nf(conCu) + ' partes')]) },
     grid(
       card('Participación por categoría', dona(cats.map((c) => ({ label: CATS[c], v: porCat[c].as, c: catColor(c) })), { centro: 'asistencias' })),
       card('Asistentes por parte (histograma)', columnas(hl, [{ n: 'Partes', c: 'c1', v: hv }], { aria: 'Histograma de asistentes por parte', h: 220 }), { s: 'Cuántos partes tuvieron entre X e Y asistentes.' }),
     ),
     card('Asistencias por categoría en el tiempo', columnas(bk.labels, cats.map((c) => ({ n: CATS[c], c: catColor(c), v: vec(bk, P, (p) => p.as.filter((a) => a[1] === c).length) })), { aria: 'Asistencias por categoría' }), { s: 'Asistencias ' + granTxt(bk) + ', apiladas por categoría.', w: true }),
     card('Partes con más asistentes', tabla('llenos', [{ k: 'c', t: 'Parte' }, { k: 'f', t: 'Fecha', fmt: 'fecha' }, { k: 'acto', t: 'Acto' }, { k: 'd', t: 'Dirección' }, { k: 'na', t: 'Asistentes', num: true }], llenos, { sort: 'na', lim: 10, csv: 'partes_concurridos' }), { w: true }),
-    card('Asistencia por persona', ([tabla('gen' + genCat, [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'cat', t: 'Categoría', fmt: 'cat' }, { k: 'partes', t: 'Partes', num: true }, { k: 'pct', t: '% partes', num: true }, { k: 'g', t: 'Guardias', num: true }, { k: 'just', t: 'Inas. justif.', num: true }, { k: 'falla', t: 'Inas. injustif.', num: true }, { k: 'atrMin', t: 'Min. de atraso', num: true }, { k: 'ult', t: 'Última asistencia', fmt: 'fecha' }], gcat, { sort: 'partes', lim: 20, csv: 'asistencia_personas' })] as Bloque[])
+    card('Asistencia por persona', ([tabla('gen' + genCat, [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'cat', t: 'Categoría', fmt: 'cat' }, { k: 'partes', t: 'Partes', num: true }, { k: 'll', t: 'Al llamado', num: true }, { k: 'cu', t: 'En cuartel', num: true }, { k: 'pct', t: '% partes', num: true }, { k: 'g', t: 'Guardias', num: true }, { k: 'just', t: 'Inas. justif.', num: true }, { k: 'falla', t: 'Inas. injustif.', num: true }, { k: 'atrMin', t: 'Min. de atraso', num: true }, { k: 'ult', t: 'Última asistencia', fmt: 'fecha' }], gcat, { sort: 'partes', lim: 20, csv: 'asistencia_personas' })] as Bloque[])
       .concat(sinAs.length ? [{ tipo: 'detalle', resumen: 'Ver personas de la lista sin ninguna asistencia (' + sinAs.length + ')', texto: sinAs.map((c) => nombre(d, c) + ' (' + c + ')').join(' · ') }] : []), { w: true, id: 'genCat' }),
   ];
 }
@@ -676,9 +697,11 @@ export function llPartes(d: DatosStats, L: BusquedaLlamado, pr: Filtros['pruebas
 }
 /** Cuántos partes se muestran: 100 si hay fecha o búsqueda; si no, los 30 más recientes. */
 export function llLimite(L: BusquedaLlamado): number { return L.fecha || L.q ? 100 : 30; }
-export interface AsistenteLlamado { c: string; n: string; cat: string }
+/** `cu`: cubrió cuartel (no fue al lugar). */
+export interface AsistenteLlamado { c: string; n: string; cat: string; cu: boolean }
 export function llAsistentes(d: DatosStats, p: ParteStats): AsistenteLlamado[] {
-  return p.as.map((a) => ({ c: a[0], n: nombre(d, a[0]), cat: a[1] })).sort((x, y) => {
+  const cu = new Set(p.cu);
+  return p.as.map((a) => ({ c: a[0], n: nombre(d, a[0]), cat: a[1], cu: cu.has(a[0]) })).sort((x, y) => {
     const i = CAT_ORD.indexOf(x.cat), j = CAT_ORD.indexOf(y.cat);
     return (i < 0 ? 9 : i) - (j < 0 ? 9 : j) || x.n.localeCompare(y.n, 'es');
   });
@@ -686,12 +709,12 @@ export function llAsistentes(d: DatosStats, p: ParteStats): AsistenteLlamado[] {
 /** Texto que se copia al portapapeles con la lista de asistentes de un parte. */
 export function llTextoLista(d: DatosStats, p: ParteStats): string {
   return 'Parte ' + (p.c || p.id) + ' · ' + fecha(p.f) + (p.hi ? ' ' + p.hi : '') + ' · ' + (p.t || '') + '\n' +
-    llAsistentes(d, p).map((a, i) => (i + 1) + '. ' + a.c + ' - ' + a.n + ' (' + (CATS[a.cat] || a.cat || '') + ')').join('\n');
+    llAsistentes(d, p).map((a, i) => (i + 1) + '. ' + a.c + ' - ' + a.n + ' (' + (CATS[a.cat] || a.cat || '') + ')' + (a.cu ? ' · cubrió cuartel' : '')).join('\n');
 }
 /** Filas del CSV de asistencia de un parte (la primera es el encabezado) y nombre del archivo. */
 export function llCsv(d: DatosStats, p: ParteStats): { nombre: string; filas: Array<Array<string | number | null | undefined>> } {
-  const filas: Array<Array<string | number | null | undefined>> = [['Parte', 'Fecha', 'Hora', 'Acto', 'Clave', 'Nombre', 'Categoría']];
-  llAsistentes(d, p).forEach((a) => { filas.push([p.c, p.f, p.hi, p.t, a.c, a.n, CATS[a.cat] || a.cat]); });
+  const filas: Array<Array<string | number | null | undefined>> = [['Parte', 'Fecha', 'Hora', 'Acto', 'Clave', 'Nombre', 'Categoría', 'Asistencia']];
+  llAsistentes(d, p).forEach((a) => { filas.push([p.c, p.f, p.hi, p.t, a.c, a.n, CATS[a.cat] || a.cat, a.cu ? 'Cubrió cuartel' : 'Al llamado']); });
   return { nombre: 'asistencia_' + String(p.c || p.id).replace(/[^\w-]+/g, '_') + '.csv', filas };
 }
 

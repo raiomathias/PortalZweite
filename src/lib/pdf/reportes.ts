@@ -303,7 +303,7 @@ export function pdfFichaPersona(libs: Libs, d: DatosStats, F: Filtrado, clave: s
       columnStyles: { 0: { fontStyle: 'bold', cellWidth: 140 }, 1: { halign: 'center', cellWidth: 90 }, 2: { cellWidth: 170 } } });
   }
   const tablaPartes = (filas: FilaParte[], conCat: boolean) => h.tabla({ head: ['N°', 'Parte', 'Fecha', 'Hora', 'Acto', 'Dirección', conCat ? 'Categoría' : 'Asist.'], tam: 8,
-    body: filas.slice().reverse().map((p, i) => [i + 1, p.c, fechaCorta(p.f), p.hi, p.acto, p.d, conCat ? CATS[p.cat] || p.cat || '' : p.na]),
+    body: filas.slice().reverse().map((p, i) => [i + 1, p.c, fechaCorta(p.f), p.hi, p.acto, p.d, conCat ? (CATS[p.cat] || p.cat || '') + (p.modo === 'Cuartel' ? ' (cuartel)' : '') : p.na]),
     columnStyles: { 0: { halign: 'center', cellWidth: 24 }, 1: { cellWidth: 52 }, 2: { halign: 'center', cellWidth: 56 }, 3: { halign: 'center', cellWidth: 32 }, 4: { cellWidth: 56 }, 5: { cellWidth: 170 }, 6: { halign: 'center', cellWidth: 54 } } });
   if (s.partes) {
     T('DETALLE DE PARTES ASISTIDOS:');

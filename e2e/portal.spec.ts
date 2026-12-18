@@ -30,6 +30,24 @@ test.describe('Sesión y navegación', () => {
   });
 });
 
+test('Emergencia: una fecha de otro año pide confirmación, pero se puede aceptar', async ({ page }) => {
+  await ingresar(page);
+  await ir(page, 'emergencia?s=cuando');
+  const anio = new Date().getFullYear();
+  await page.getByLabel('Fecha de inicio').fill('1212' + (anio + 1));
+  const dialogo = page.getByRole('alertdialog');
+  await expect(dialogo).toContainText(`¿El parte es del año ${anio + 1}?`);
+  await dialogo.getByRole('button', { name: 'Corregir la fecha' }).click();
+  await expect(dialogo).toHaveCount(0);
+  await expect(page.getByLabel('Fecha de inicio')).toBeFocused();
+  await page.getByLabel('Fecha de inicio').fill('0101' + (anio - 20));
+  await dialogo.getByRole('button', { name: `Sí, es de ${anio - 20}` }).click();
+  await expect(page.getByLabel('Fecha de inicio')).toHaveValue(`01-01-${anio - 20}`);
+  // Con el año actual no hay aviso.
+  await page.getByRole('button', { name: 'Hoy' }).click();
+  await expect(dialogo).toHaveCount(0);
+});
+
 test('Emergencia: se llena en cualquier orden y llega a «Parte registrado»', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
@@ -37,6 +55,11 @@ test('Emergencia: se llena en cualquier orden y llega a «Parte registrado»', a
   await ir(page, 'emergencia?s=asistencia');
   await page.getByRole('checkbox', { name: /Andrés Bittner Saldivia/ }).click();
   await page.getByRole('checkbox', { name: /Camila Rosas Bórquez/ }).click();
+  // Camila no fue al lugar: cubrió cuartel (cuenta como asistencia, en el PDF va con O).
+  const cuartel = page.getByRole('checkbox', { name: 'Camila Rosas Bórquez: cubrió cuartel' });
+  await cuartel.click();
+  await expect(cuartel).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText('1 al llamado · 1 en cuartel')).toBeVisible();
   // Enviar sin el resto: no avanza y lista lo que falta.
   await ir(page, 'emergencia?s=revisar');
   await expect(page.getByText(/Faltan \d+ datos/)).toBeVisible();
@@ -56,6 +79,7 @@ test('Emergencia: se llena en cualquier orden y llega a «Parte registrado»', a
   await page.getByRole('button', { name: /Continuar/ }).click();
   await ir(page, 'emergencia?s=revisar');
   await expect(page.getByText(/Faltan \d+ datos/)).toHaveCount(0);
+  await expect(page.getByText('2 personas en total · 1 cubrieron cuartel.')).toBeVisible();
   await page.getByRole('button', { name: 'Enviar parte' }).click();
   await expect(page.getByRole('heading', { name: /Parte .+ registrado/ })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/Cierra tu sesión/)).toBeVisible();
@@ -120,6 +144,15 @@ test('Admin: partes paginados, KPI «De prueba» y editor', async ({ page }) => 
   const editor = page.getByRole('dialog');
   await expect(editor).toContainText('2026-232');
   await expect(editor.getByLabel(/Hora de inicio/)).toHaveValue('15:43');
+  // Asistencia: cada persona se puede marcar como «Cubrió cuartel».
+  const marcas = editor.getByRole('checkbox', { name: /cubrió cuartel/ });
+  await expect(marcas.first()).toBeVisible();
+  const antes = await editor.getByRole('checkbox', { name: /cubrió cuartel/, checked: true }).count();
+  const libre = editor.getByRole('checkbox', { name: /cubrió cuartel/, checked: false }).first();
+  const nombre = await libre.getAttribute('aria-label');
+  await libre.click();
+  await expect(editor.getByRole('checkbox', { name: nombre!, exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(editor.getByRole('checkbox', { name: /cubrió cuartel/, checked: true })).toHaveCount(antes + 1);
   expect(errores).toEqual([]);
 });
 

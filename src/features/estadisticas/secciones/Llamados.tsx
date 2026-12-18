@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileText, Lock, RotateCcw, Users } from 'lucide-react';
 import { useDirectorio } from '@/auth/sesion';
-import { Avatar, Badge, Buscador, Button, Card, Chip, EmptyState, FechaInput, Field, IconButton, Sheet, Textarea, TRAZO, useToast } from '@/components/ui';
+import { Avatar, Badge, Buscador, Button, Card, Chip, EmptyState, FechaInput, Field, IconButton, MarcaCuartel, Sheet, Textarea, TRAZO, useToast } from '@/components/ui';
 import { fFecha, sumarDias } from '@/lib/fechas';
 import { descargarCSV, fNum, nombreCorto, plural } from '@/lib/formato';
 import { useRetardo } from '@/lib/hooks';
@@ -36,7 +36,7 @@ function Asistentes({ lista }: { lista: AsistenteLlamado[] }) {
         <div key={g.c}>
           <div className="eyebrow mb-1.5">{CATS[g.c] || g.c || 'Sin categoría'} · {g.personas.length}</div>
           <ul className="flex flex-wrap gap-1.5">
-            {g.personas.map((a) => <li key={a.c}><Chip como="span" contorno className="pl-1 text-tinta"><Avatar tam="xs" nombre={a.n} clave={a.c} foto={fotoDe(a.c)} />{nombreCorto(a.n)} <span className="tabular-nums text-tinta3">{a.c}</span></Chip></li>)}
+            {g.personas.map((a) => <li key={a.c}><Chip como="span" contorno className="pl-1 text-tinta"><Avatar tam="xs" nombre={a.n} clave={a.c} foto={fotoDe(a.c)} />{nombreCorto(a.n)} <span className="tabular-nums text-tinta3">{a.c}</span>{a.cu && <MarcaCuartel />}</Chip></li>)}
           </ul>
         </div>
       ))}

@@ -50,7 +50,8 @@ export function hayRegistros(d: DatosStats): boolean {
 }
 
 // ───────── Filas de las listas ─────────
-export interface FilaParte { [k: string]: unknown; id: number; c: string; f: string; hi: string; acto: string; d: string; cat: string; mq: string; na: number; reporto: string }
+export interface FilaParte { [k: string]: unknown; id: number; c: string; f: string; hi: string; acto: string; d: string; cat: string; mq: string; na: number; reporto: string;
+  /** «Llamado» si fue al lugar · «Cuartel» si solo cubrió cuartel. */ modo: string }
 export interface FilaGuardia { [k: string]: unknown; id: number; f: string; t: string; est: string; rol: string; obs: string; n: number; creo: string }
 
 const PG0: Omit<PersonaGuardias, 'c'> = { gd: 0, gn: 0, just: 0, falla: 0, apoyo: 0, jefe: 0, cond: 0, atr: 0, atrMin: 0 };
@@ -61,7 +62,7 @@ export function partesAsistidos(F: Filtrado, d: DatosStats, c: string): FilaPart
 }
 function filaParte(p: ParteStats, d: DatosStats, c: string): FilaParte {
   const a = p.as.find((x) => x[0] === c);
-  return { id: p.id, c: p.c, f: p.f, hi: p.hi || '', acto: p.acto, d: p.d || '', cat: a ? a[1] : '', mq: p.mq.join(', '), na: p.na, reporto: p.r ? nombre(d, p.r) : '' };
+  return { id: p.id, c: p.c, f: p.f, hi: p.hi || '', acto: p.acto, d: p.d || '', cat: a ? a[1] : '', mq: p.mq.join(', '), na: p.na, reporto: p.r ? nombre(d, p.r) : '', modo: a ? (p.cu.includes(c) ? 'Cuartel' : 'Llamado') : '' };
 }
 export function guardiasPersona(F: Filtrado, c: string): FilaGuardia[] {
   return F.guardias.filter((g) => g.i.some((r) => r[0] === c)).sort(desc).map((g) => {
@@ -126,10 +127,11 @@ export function bloquesResumen(F: Filtrado, d: DatosStats, c: string, gran: Filt
   const g = personasGuardias({ guardias: gs }).get(c) || { ...PG0, c };
   const k = comparar(F, d, c), asig = g.gd + g.gn + g.just + g.falla;
   const fs = ps.map((p) => p.f).sort();
+  const cuartel = ps.filter((p) => p.cu.includes(c)).length;
   const regP = F.partes.filter((p) => p.r === c).length, regG = F.guardias.filter((x) => guardiaCreadaPor(x, d, c)).length;
   const catTxt = CATS[k.cat] || k.cat;
   const bloques: Bloque[] = [{ tipo: 'kpis', items: [
-    kn('Partes asistidos', ps.length, nf(k.pct) + '% de ' + nf(k.total) + ' partes del período'),
+    kn('Partes asistidos', ps.length, nf(k.pct) + '% de ' + nf(k.total) + ' partes · ' + nf(ps.length - cuartel) + ' al llamado · ' + nf(cuartel) + ' en cuartel'),
     kp('Puesto en la Compañía', k.n ? nf(k.puesto) + '° de ' + nf(k.de) : '—', 'Por partes asistidos · ' + nf(k.puestoCat) + '° de ' + nf(k.deCat) + ' en ' + catTxt),
     kn('Guardias cumplidas', g.gd + g.gn, nf(g.gn) + ' noct. · ' + nf(g.gd) + ' diurnas · ' + nf(g.jefe) + ' como jefe · ' + nf(g.cond) + ' como conductor'),
     kp('Cumplimiento de guardias', asig ? nf(pct(g.gd + g.gn, asig)) + '%' : '—', nf(g.just) + ' justif. · ' + nf(g.falla) + ' injustif. · ' + nf(g.atr) + ' atrasos (' + nf(g.atrMin) + ' min)'),

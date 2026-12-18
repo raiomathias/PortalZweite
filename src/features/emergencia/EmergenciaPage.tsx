@@ -8,7 +8,7 @@ import { ErrorApi } from '@/api';
 import { useDirectorio, useSesion } from '@/auth/sesion';
 import { BarraAcciones, Pagina, Titulo } from '@/components/layout/Pagina';
 import { Aviso, Button, Card, ErrorState, Kv, Skeleton, TRAZO, useConfirmar, useToast } from '@/components/ui';
-import { fFecha, fFechaHora, fHora, horaActual } from '@/lib/fechas';
+import { fFecha, fFechaHora, fHora, horaActual, hoyISO } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
 import {
   CAMPOS, MAQUINAS, SECCIONES, borrarBorrador, construirPayload, esSeccion, formVacio, guardarBorrador, guardarResultado, leerBorrador,
@@ -201,6 +201,26 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
     return () => cancelAnimationFrame(raf);
   }, [seccion, tick]);
 
+  // Aviso si la fecha es de otro año que el actual (p. ej. 2027 o 2006 por error de tipeo). Se puede aceptar igual.
+  const anioAceptado = useRef<string | null>(null); // fecha cuyo año ya se confirmó
+  const avisarAnio = useCallback(async (fecha: string): Promise<boolean> => {
+    const anio = fecha.slice(0, 4), actual = hoyISO().slice(0, 4);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || anio === actual || anioAceptado.current === fecha) return true;
+    const ok = await confirmar({
+      titulo: `¿El parte es del año ${anio}?`,
+      texto: `Pusiste la fecha ${fFecha(fecha)}, que es del año ${anio}, pero estamos en ${actual}. Revisa que el año esté bien antes de seguir.`,
+      accion: `Sí, es de ${anio}`, cancelar: 'Corregir la fecha',
+    });
+    if (ok) anioAceptado.current = fecha; else irA('cuando', 'fecha');
+    return ok;
+  }, [confirmar, irA]);
+  const fechaPrevia = useRef(f.fecha);
+  useEffect(() => {
+    if (fechaPrevia.current === f.fecha) return;
+    fechaPrevia.current = f.fecha;
+    if (f.fecha) void avisarAnio(f.fecha);
+  }, [f.fecha, avisarAnio]);
+
   async function enviar(forzar = false) {
     if (ocupado.current || (sinConfirmar && !forzar)) return;
     ocupado.current = true;
@@ -211,6 +231,7 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
       return;
     }
     if (!navigator.onLine) { soltar(); toast.error('Sin conexión. El parte sigue guardado en este equipo: envíalo cuando vuelva la señal.'); return; }
+    if (!(await avisarAnio(f.fecha))) { soltar(); return; }
     if (!totalAsistentes(f) && !(await confirmar({ titulo: 'El parte no tiene asistentes', texto: 'No marcaste a nadie en la asistencia. ¿Quieres enviarlo así de todos modos?', accion: 'Enviar sin asistentes', cancelar: 'Volver' }))) { soltar(); return; }
 
     setErrorEnvio(null); setSinConfirmar(false); setProgreso(0);

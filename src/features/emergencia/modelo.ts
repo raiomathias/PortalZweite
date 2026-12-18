@@ -20,13 +20,15 @@ export interface FormEmergencia {
   tipoActo: string; direccion: string; ciudad: string; propietario: string; encargado: string; contacto: string; obsAntecedentes: string;
   unidades: Record<Maquina, UnidadForm>; maquinas: string[]; maquinaPendiente: string; obsMatMayor: string;
   asistentes: Record<Categoria, Persona[]>;
+  /** Claves de asistentes que cubrieron cuartel (no fueron al lugar). El resto fue al llamado. */
+  cuartel: string[];
 }
 const unidadVacia = (): UnidadForm => ({ activa: false, conductor: null, kmSalida: '', kmRegreso: '', bomba: false, material: [] });
 export const formVacio = (): FormEmergencia => ({
   fecha: '', horaInicio: '', horaTermino: '', mandoCBPM: '', mandoCompania: null,
   tipoActo: '', direccion: '', ciudad: 'Puerto Montt', propietario: '', encargado: '', contacto: '', obsAntecedentes: '',
   unidades: { 'B-2': unidadVacia(), 'HX-2': unidadVacia(), 'H-2': unidadVacia() }, maquinas: [], maquinaPendiente: '', obsMatMayor: '',
-  asistentes: { activos: [], honorarios: [], confederados: [], aspirantes: [] },
+  asistentes: { activos: [], honorarios: [], confederados: [], aspirantes: [] }, cuartel: [],
 });
 export const tieneContenido = (f: FormEmergencia) => JSON.stringify(f) !== JSON.stringify(formVacio());
 
@@ -68,6 +70,8 @@ export function validar(f: FormEmergencia): Errores {
   return e;
 }
 export const totalAsistentes = (f: FormEmergencia) => CATS_PAYLOAD.reduce((n, c) => n + f.asistentes[c].length, 0);
+/** Cuántos de los asistentes marcados cubrieron cuartel. */
+export const totalCuartel = (f: FormEmergencia) => CATS_PAYLOAD.reduce((n, c) => n + f.asistentes[c].filter((p) => f.cuartel.includes(p.clave)).length, 0);
 export const maquinasConcurrentes = (f: FormEmergencia) => { const t = f.maquinaPendiente.trim(); return t ? [...f.maquinas, t] : f.maquinas; };
 export const textoMaterial = (m: MaterialMenor[]) => m.map((t) => `${t.nombre} x${t.cantidad}`).join(', ');
 
@@ -86,7 +90,7 @@ export function construirPayload(f: FormEmergencia, horaCierre: string): Emergen
       unidad: u, conductor: f.unidades[u].conductor?.clave || null, kmSalida: f.unidades[u].kmSalida, kmRegreso: f.unidades[u].kmRegreso,
       bombaInterna: bombaInterna.includes(u), materialMenor: textoMaterial(f.unidades[u].material),
     })),
-    asistentes: CATS_PAYLOAD.flatMap((c) => f.asistentes[c].map((p) => ({ clave: p.clave, nombre: p.nombre, categoria: c }))),
+    asistentes: CATS_PAYLOAD.flatMap((c) => f.asistentes[c].map((p) => ({ clave: p.clave, nombre: p.nombre, categoria: c, cuartel: f.cuartel.includes(p.clave) }))),
   };
 }
 
@@ -102,6 +106,7 @@ export function leerBorrador(usuario: string): Borrador | null {
     for (const u of MAQUINAS) form.unidades[u] = { ...base.unidades[u], ...(b.form.unidades?.[u] ?? {}) };
     for (const c of CATS_PAYLOAD) form.asistentes[c] = Array.isArray(b.form.asistentes?.[c]) ? b.form.asistentes[c] : [];
     if (!Array.isArray(form.maquinas)) form.maquinas = [];
+    form.cuartel = Array.isArray(b.form.cuartel) ? b.form.cuartel.filter((c) => typeof c === 'string') : [];
     if (!tieneContenido(form)) return null;
     return { ...b, form, seccion: esSeccion(b.seccion) ? b.seccion : 'cuando' };
   } catch { return null; }

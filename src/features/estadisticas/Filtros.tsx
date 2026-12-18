@@ -9,6 +9,7 @@ import { aplicarRapido, FILTROS_INICIALES, filtrosActivos, lblActo, MAQS, opcion
 const PARTES: Array<[Filtros['pruebas'], string]> = [['reales', 'Solo reales'], ['pruebas', 'Solo de prueba'], ['todas', 'Todos']];
 const ORIGEN: Array<[Filtros['origen'], string]> = [['todos', 'Todos'], ['excel', 'Histórico (Excel)'], ['app', 'Registrados en la app']];
 const GUARDIA: Array<[string, string]> = [['', 'Diurna y nocturna'], ['Diurna', 'Solo diurna'], ['Nocturna', 'Solo nocturna']];
+const ASIS: Array<[Filtros['asis'], string]> = [['todas', 'Llamado y cuartel'], ['llamado', 'Solo al llamado'], ['cuartel', 'Solo cubriendo cuartel']];
 const AGRUPAR: Array<[Filtros['gran'], string]> = [['auto', 'Automático'], ['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']];
 const de = <T extends string>(ops: Array<[T, string]>, v: string) => ops.find((o) => o[0] === v)?.[1] ?? v;
 
@@ -20,6 +21,7 @@ function etiquetas(f: Filtros, d: DatosStats): string[] {
   if (f.acto) r.push('Acto ' + f.acto);
   if (f.maq) r.push(f.maq);
   if (f.gt) r.push('Guardia ' + f.gt.toLowerCase());
+  if (f.asis && f.asis !== 'todas') r.push('Asistencia: ' + de(ASIS, f.asis).toLowerCase());
   if (f.gran !== 'auto') r.push('Por ' + de(AGRUPAR, f.gran).toLowerCase());
   return r;
 }
@@ -49,6 +51,7 @@ function Formulario({ f, setF, datos, hoy }: { f: Filtros; setF: (f: Filtros) =>
         {sel('acto', 'Tipo de acto', [['', 'Todos'] as [string, string]].concat(datos.actos.map((a): [string, string] => [a[0], `${lblActo(a[0])} (${a[1]})`])))}
         {sel('maq', 'Máquina', [['', 'Todas'] as [string, string]].concat(MAQS.map((q): [string, string] => [q, q])))}
         {sel('gt', 'Guardia', GUARDIA)}
+        {sel('asis', 'Asistencia a partes', ASIS)}
         {sel('gran', 'Agrupar por', AGRUPAR)}
       </div>
     </div>

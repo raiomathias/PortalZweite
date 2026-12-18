@@ -20,13 +20,15 @@ const TIPOS: Record<Tipo, string> = { reales: 'Solo reales', todas: 'Todos', pru
 const I = { size: 18, strokeWidth: TRAZO };
 
 export default function EmergenciasPage() {
-  const { esAdminSistema } = useSesion();
+  const { esAdminSistema, tienePermiso } = useSesion();
+  // Editar la ficha: admin o permiso «Editar partes». PDF, prueba y eliminar siguen siendo del admin.
+  const puedeEditar = tienePermiso('emergencias_editar');
   const { nombreDe } = useDirectorio();
   const esc = useEsEscritorio();
   const nav = useNavigate();
   const loc = useLocation();
   const params = useParams();
-  const idEditor = esAdminSistema && params.id && /^\d+$/.test(params.id) ? Number(params.id) : null;
+  const idEditor = puedeEditar && params.id && /^\d+$/.test(params.id) ? Number(params.id) : null;
 
   const [texto, setTexto] = useState('');
   const [desde, setDesde] = useState('');
@@ -66,7 +68,7 @@ export default function EmergenciasPage() {
 
   return (
     <>
-      <Titulo detalle={esAdminSistema ? 'Consulta y administra la ficha completa de cada parte.' : 'Consulta de los partes registrados (solo lectura).'}
+      <Titulo detalle={puedeEditar ? 'Consulta y administra la ficha completa de cada parte.' : 'Consulta de los partes registrados (solo lectura).'}
         accion={<IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>}>
         Partes de emergencia
       </Titulo>
@@ -101,7 +103,7 @@ export default function EmergenciasPage() {
               <thead>
                 <tr className="[&>th]:border-b [&>th]:border-linea [&>th]:px-3 [&>th]:py-2.5 [&>th]:text-left [&>th]:text-xs [&>th]:font-semibold [&>th]:whitespace-nowrap [&>th]:text-tinta3">
                   <th scope="col">Código</th><th scope="col">Fecha</th><th scope="col">Acto y lugar</th><th scope="col">Mando de Compañía</th><th scope="col">Material mayor</th>
-                  <th scope="col" className="text-right!">Asist.</th>{esAdminSistema && <th scope="col"><span className="sr-only">Acciones</span></th>}
+                  <th scope="col" className="text-right!">Asist.</th>{puedeEditar && <th scope="col"><span className="sr-only">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -113,11 +115,11 @@ export default function EmergenciasPage() {
                     <td>{mando(p)}</td>
                     <td className="whitespace-nowrap">{mayor(p)}</td>
                     <td className="text-right tabular-nums">{(p.asistentes || []).length}</td>
-                    {esAdminSistema && (
+                    {puedeEditar && (
                       <td className="w-px whitespace-nowrap pl-0! text-right">
                         <div className="flex items-center justify-end">
                           <Button variante="fantasma" tam="sm" icono={<Pencil size={16} strokeWidth={TRAZO} />} onClick={() => abrir(p)}>Editar</Button>
-                          <MenuMas etiqueta={`Más acciones para ${codigo(p)}`} acciones={menu(p, false)} className="size-9!" />
+                          {esAdminSistema && <MenuMas etiqueta={`Más acciones para ${codigo(p)}`} acciones={menu(p, false)} className="size-9!" />}
                         </div>
                       </td>
                     )}
@@ -140,7 +142,7 @@ export default function EmergenciasPage() {
               );
               return (
                 <div key={p.id} className="flex items-start border-b border-linea last:border-b-0">
-                  {esAdminSistema
+                  {puedeEditar
                     ? <button type="button" onClick={() => abrir(p)} aria-label={`Abrir la ficha de ${codigo(p)}`} className="flex min-w-0 flex-1 flex-col gap-1 py-3 pr-1 pl-3.5 text-left hover:bg-surf2">{cuerpo}</button>
                     : <div className="flex min-w-0 flex-1 flex-col gap-1 px-3.5 py-3">{cuerpo}</div>}
                   {esAdminSistema && <MenuMas etiqueta={`Más acciones para ${codigo(p)}`} acciones={menu(p, true)} className="mt-1 mr-1" />}
@@ -151,7 +153,7 @@ export default function EmergenciasPage() {
         )}
       {!q.isPending && !q.isError && lista.length > 0 && <div className="flex flex-col items-stretch lg:items-center">{boton}</div>}
 
-      {esAdminSistema && <EditorParte id={idEditor} onCerrar={cerrarEditor} />}
+      {puedeEditar && <EditorParte id={idEditor} onCerrar={cerrarEditor} />}
       {esAdminSistema && <VisorPdf id={pdf} onCerrar={() => setPdf(null)} />}
     </>
   );

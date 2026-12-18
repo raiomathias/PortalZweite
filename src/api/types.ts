@@ -27,8 +27,21 @@ export interface Directorio {
   honorarios: Persona[]; activos: Persona[]; confederados: Persona[]; aspirantes: Persona[];
   conductores: Persona[]; jefes: Persona[]; todos: Persona[];
 }
-export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal';
-export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[] }
+export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal' | 'preselecciones' | 'roles';
+/** Permisos que se dan a un rol (Ayudante, Oficial…). Los menús del panel salen de aquí. */
+export type PermisoRol = 'emergencias' | 'emergencias_editar' | 'guardias' | 'estadisticas' | 'auditoria' | 'tarjeta_cia' | 'preselecciones' | 'preselecciones_todas';
+export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[]; permisos?: PermisoRol[] }
+export interface Rol { rol: string; nombre: string; permisos: PermisoRol[]; personas: string[] }
+export interface RolesAdmin { permisos: PermisoRol[]; roles: Rol[] }
+/** Tramo de una preselección, en hora local: «YYYY-MM-DDTHH:MM». */
+export interface Tramo { inicio: string; fin: string }
+export interface Preseleccion {
+  id: number; motivo: string; config: Record<string, unknown>; creado_por: string; creado_nombre: string | null; creado_en: string; actualizado_en: string;
+  puede_editar: boolean; personas: Persona[]; tramos: Tramo[]; partes: number;
+}
+export interface PreseleccionPayload { id?: number; motivo: string; config: Record<string, unknown>; personas: string[]; tramos: Tramo[] }
+/** Quien tendrá lista por preselección en un horario (formulario de parte). */
+export interface Preseleccionado { clave: string; nombre: string; categoria: string; preseleccion_id: number; motivo: string }
 
 export interface RegistroBitacora {
   uid_inventario: string; nombre_material: string; maquina: string; fecha_registro: string; ubicacion_actual: string | null;
@@ -63,7 +76,7 @@ export interface EmergenciaPayload {
   fechaInicio: string; horaInicio: string; horaTermino: string; horaCierre: string; mandoCBPM: string; mandoCompania: string;
   maquinas: string; tipoActo: string; direccion: string; ciudad: string; propietarioRut: string; encargadoRut: string; contacto: string;
   observacionesAntecedentes: string; materialMayor: string[]; bombaInterna: string[]; observacionesMaterialMayor: string;
-  unidades: UnidadPayload[]; asistentes: Array<{ clave: string; nombre: string; categoria: string }>;
+  unidades: UnidadPayload[]; asistentes: Array<{ clave: string; nombre: string; categoria: string; cuartel: boolean }>;
 }
 export interface IntegranteGuardia {
   clave: string; nombre: string; pieza: string | null; cama: string | null; observacion: string | null;
@@ -78,10 +91,14 @@ export interface GuardiaPayload {
   integrantes: Array<{ clave: string; esJefe: boolean; esConductor: boolean; pieza: string | null; cama: string | null; observacion: string | null; deTurno: boolean }>;
   parteIds: Array<string | number>;
 }
+export interface ParteConAsistencia { codigo: string; fecha: string; tipoActo: string; enGuardia: boolean }
 export interface Perfil {
   desde: string; hasta: string; diurnaV: number; diurnaC: number; diurnaJ: number; nocturnaV: number; nocturnaC: number; nocturnaJ: number;
   totalGuardias: number; emergenciasEnGuardia: number; pctAsistencia: number;
-  emergenciasFuera: Array<{ codigo: string; fecha: string; tipoActo: string; enGuardia: boolean }>;
+  /** Todos los partes del período en que la persona tiene asistencia (en guardia o no). */
+  partesAsistencia: ParteConAsistencia[];
+  /** Solo los partes fuera de guardia (lo usaba la app anterior). */
+  emergenciasFuera: ParteConAsistencia[];
   [extra: string]: unknown;
 }
 export interface FilaRanking { clave: string; nombre: string; total: number; foto_url: string | null; pos: number }
@@ -97,7 +114,9 @@ export interface Parte {
   [extra: string]: unknown;
 }
 export interface UnidadParte { id?: number; parte_id?: number; unidad: string; conductor: string | null; km_salida: string | null; km_regreso: string | null; bomba_interna: boolean; material_menor: string | null }
-export interface AsistenteParte { id?: number; parte_id?: number; clave: string; nombre: string; categoria: Categoria | string }
+/** `cuartel`: no fue al lugar de la emergencia, cubrió el cuartel (también cuenta como asistencia). Ausente o false = fue al llamado. */
+/** `preseleccion_id`: tiene lista por una preselección (actividad); la agrega el servidor, no se edita en el parte. */
+export interface AsistenteParte { id?: number; parte_id?: number; clave: string; nombre: string; categoria: Categoria | string; cuartel?: boolean | null; preseleccion_id?: number | null }
 export interface ParteAdmin extends Parte { unidades: UnidadParte[]; asistentes: AsistenteParte[] }
 export interface FichaParte {
   parte: Parte; unidades: UnidadParte[]; asistencia: AsistenteParte[];
@@ -110,7 +129,7 @@ export interface AuditoriaPd {
 /** Datos compactos de estadísticas (`pd_admin_stats_datos`). */
 export interface StatsDatos {
   partes: Array<{ id: number; c: string; f: string; hi: string; ht: string; t: string; d: string; m: string[]; p: boolean; x: boolean;
-    /** Clave de quien reportó el parte (desde `ficha_persona.sql`). */ r?: string | null; a: Array<[string, string]> }>;
+    /** Clave de quien reportó el parte (desde `ficha_persona.sql`). */ r?: string | null; a: Array<[string, string] | [string, string, boolean]> }>;
   guardias: Array<{ id: number; f: string; t: string; x: boolean;
     /** Nombre de quien creó la guardia (desde `ficha_persona.sql`). */ cp?: string | null; i: Array<[string, boolean, string | null, boolean, boolean]> }>;
   personas: Array<[string, string, string, boolean, string]>;

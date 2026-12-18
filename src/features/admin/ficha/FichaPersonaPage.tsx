@@ -30,10 +30,11 @@ const colPartes = (conCat: boolean): Columna<FilaParte>[] => [
   { k: 'hi', t: 'Hora' },
   { k: 'acto', t: 'Acto' },
   { k: 'd', t: 'Dirección' },
+  { k: 'modo', t: 'Asistió' },
   conCat ? { k: 'cat', t: 'Categoría', render: (f) => CATS[f.cat] || f.cat || '—', valor: (f) => CATS[f.cat] || f.cat } : { k: 'na', t: 'Asistentes', num: true },
   { k: 'mq', t: 'Máquinas', render: (f) => f.mq || '—' },
 ];
-const movilParte = (f: FilaParte) => ({ titulo: <>{f.c} · {f.acto}</>, detalle: <>{fFecha(f.f)} {f.hi} · {f.d || 'Sin dirección'}</>, extra: f.mq ? <span className="text-[12px] text-tinta3">{f.mq}</span> : undefined });
+const movilParte = (f: FilaParte) => ({ titulo: <>{f.c} · {f.acto}</>, detalle: <>{fFecha(f.f)} {f.hi} · {f.d || 'Sin dirección'}{f.modo === 'Cuartel' ? ' · Cubrió cuartel' : ''}</>, extra: f.mq ? <span className="text-[12px] text-tinta3">{f.mq}</span> : undefined });
 const movilGuardia = (f: FilaGuardia) => ({ titulo: <>{fFecha(f.f)} · {f.t}</>, detalle: [f.est, f.rol, f.obs].filter(Boolean).join(' · ') });
 const COL_GUARDIAS: Columna<FilaGuardia>[] = [
   { k: 'f', t: 'Fecha', render: (f) => fFecha(f.f) },
