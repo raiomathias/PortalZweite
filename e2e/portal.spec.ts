@@ -462,3 +462,25 @@ test('Calendario: turnos por día (fin de semana y especiales) visibles en el d�
   await expect(page.getByRole('dialog', { name: 'Turnos por día' })).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('Calendario: descarga una imagen PNG de la vista actual (mes, semana y lista)', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/calendario');
+  const cal = page.getByRole('region', { name: 'Calendario de guardias' });
+  for (const [vista, nombre] of [['Mes', /^calendario-guardias-mes-2026-11\.png$/], ['Semana', /^calendario-guardias-semana-2026-11-22\.png$/], ['Lista', /^calendario-guardias-lista-2026-11-01_2026-11-30\.png$/]] as const) {
+    await cal.getByRole('button', { name: vista, exact: true }).click();
+    await cal.getByRole('button', { name: 'Hoy' }).click();
+    const descarga = page.waitForEvent('download');
+    await cal.getByRole('button', { name: 'Descargar imagen' }).click();
+    const d = await descarga;
+    expect(d.suggestedFilename()).toMatch(nombre);
+    const ruta = await d.path();
+    const fs = await import('node:fs');
+    const png = fs.readFileSync(ruta);
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(png.readUInt32BE(16)).toBeGreaterThan(1000); // ancho ≥ 1000 px (incluye lo que queda fuera al desplazar)
+  }
+  await expect(page.getByText('Imagen descargada.').first()).toBeVisible();
+  expect(errores).toEqual([]);
+});
