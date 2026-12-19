@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazyConRecarga } from '@/lib/recarga';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { CalendarCheck, ChartColumn, ClipboardList, History, ShieldCheck, Siren, Users } from 'lucide-react';
 import type { MenuAdmin } from '@/api/types';
@@ -13,7 +14,7 @@ import FichaPersonaPage from './ficha/FichaPersonaPage';
 import PreseleccionesPage from './PreseleccionesPage';
 import RolesPage from './RolesPage';
 
-const Estadisticas = lazy(() => import('@/features/estadisticas/EstadisticasRutas'));
+const Estadisticas = lazyConRecarga(() => import('@/features/estadisticas/EstadisticasRutas'));
 
 const I = { size: 16, strokeWidth: TRAZO };
 const PESTANAS: Record<MenuAdmin, { texto: string; icono: ReactNode }> = {

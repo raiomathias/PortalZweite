@@ -484,3 +484,29 @@ test('Calendario: descarga una imagen PNG de la vista actual (mes, semana y list
   await expect(page.getByText('Imagen descargada.').first()).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('Si una sección no carga porque se publicó una versión nueva, la página se recarga sola (sin pantalla en blanco)', async ({ page }) => {
+  await ingresar(page);
+  // Simula el archivo de Estadísticas de una versión anterior que ya no existe en el servidor (solo la primera vez).
+  let bloqueado = 0;
+  await page.route(/\/assets\/EstadisticasRutas-[^/]+\.js$/, (r) => (bloqueado++ === 0 ? r.fulfill({ status: 404, body: 'no existe' }) : r.continue()));
+  const recarga = page.waitForEvent('load');
+  await ir(page, 'admin/estadisticas/calendario');
+  await recarga;
+  await expect(page.getByRole('region', { name: 'Calendario de guardias' })).toBeVisible();
+  expect(bloqueado).toBeGreaterThanOrEqual(2);
+});
+
+test('Un error al dibujar una pantalla muestra «Recargar» en vez de dejarla en blanco', async ({ page }) => {
+  await ingresar(page);
+  // Respuesta con forma inválida: la pantalla de calendario falla al dibujarse.
+  await page.route(/\/rpc\/pd_admin_turnos_dia$/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[{"id":1,"fecha":"2026-11-02","tipo":"Diurna","titulo":"X","integrantes":null}]' }));
+  await ir(page, 'admin/estadisticas/calendario');
+  const aviso = page.getByRole('alert').filter({ hasText: 'Algo falló al abrir esta pantalla' });
+  await expect(aviso).toBeVisible();
+  await expect(aviso.getByRole('button', { name: 'Recargar' })).toBeVisible();
+  // El menú sigue disponible y al cambiar de sección se recupera.
+  await page.unroute(/\/rpc\/pd_admin_turnos_dia$/);
+  await ir(page, 'perfil');
+  await expect(aviso).toHaveCount(0);
+});
