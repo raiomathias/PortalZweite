@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, Moon, Pencil, Sun, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, ImageDown, Moon, Pencil, Sun, Users } from 'lucide-react';
 import * as api from '@/api';
 import type { Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
 import {
-  Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar,
+  Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar, useToast,
 } from '@/components/ui';
 import { DetalleGuardia } from '@/features/admin/DetalleGuardia';
 import { desdeGuardia, FormularioGuardia, type Tipo } from '@/features/guardia/FormularioGuardia';
@@ -18,6 +18,8 @@ import { useEsEscritorio } from '@/lib/hooks';
 import { useEstadisticas } from '../contexto';
 import { BandaTurno, PanelTurnos, type HojaTurnos } from './TurnosSemanales';
 import { ChipTurnoDia, PanelTurnosDia, type HojaTurnosDia } from './TurnosDia';
+import { imagenCalendario, nombreImagen } from './imagenCalendario';
+import { descargarBlob } from '../Informe';
 
 /** Vista, mes y filtros sobreviven al cambiar de sección dentro de Estadísticas. */
 const memoria: { vista: VistaCal | null; cursor: string | null; f: FiltrosCal } = { vista: null, cursor: null, f: FILTROS_CAL };
@@ -183,6 +185,21 @@ export default function Calendario() {
   const abrir = (g: Guardia) => setSelId(g.id);
   const tenue = (g: Guardia) => filtrando && !coincide(g, f);
   const conRango = vista === 'lista' && !!(f.desde || f.hasta);
+  const toast = useToast();
+  const lienzo = useRef<HTMLDivElement>(null);
+  const [capturando, setCapturando] = useState(false);
+  /** Descarga una imagen PNG de lo que se ve (mes, semana o lista), sin los botones de navegación. */
+  const descargarImagen = async () => {
+    if (!lienzo.current || capturando) return;
+    setCapturando(true);
+    try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      descargarBlob(await imagenCalendario(lienzo.current), nombreImagen(vista, per));
+      toast.ok('Imagen descargada.');
+    } catch {
+      toast.error('No se pudo crear la imagen. Inténtalo de nuevo.');
+    } finally { setCapturando(false); }
+  };
   /** Turno por día de esa fecha y tipo (respeta el filtro de tipo). */
   const turnoDia = (d: string, t: TipoGuardia) => (f.tipo && f.tipo !== t ? undefined : indiceDia.get(d)?.[t]);
 
@@ -229,8 +246,9 @@ export default function Calendario() {
               <KPI etiqueta="Noches sin registro" valor={sinNoche} />
             </Kpis>
 
+            <div ref={lienzo} className={cn('flex min-w-0 flex-col gap-3.5', capturando && 'w-max min-w-full bg-fondo p-4 [&_.flex-wrap]:flex-nowrap [&_.overflow-x-auto]:overflow-visible')}>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5" data-sin-imagen>
                 <IconButton etiqueta={vista === 'semana' ? 'Semana anterior' : 'Mes anterior'} disabled={conRango} onClick={() => setCursor(moverCursor(vista, cursor, -1))}><ChevronLeft size={19} strokeWidth={TRAZO} /></IconButton>
                 <Button variante="secundario" tam="sm" className="h-11 lg:h-9" disabled={conRango} onClick={() => setCursor(hoy)}>Hoy</Button>
                 <IconButton etiqueta={vista === 'semana' ? 'Semana siguiente' : 'Mes siguiente'} disabled={conRango} onClick={() => setCursor(moverCursor(vista, cursor, 1))}><ChevronRight size={19} strokeWidth={TRAZO} /></IconButton>
@@ -241,6 +259,7 @@ export default function Calendario() {
                 <span className="inline-flex items-center gap-1.5"><span className="size-3.5 rounded border border-noche-borde bg-noche" />Nocturna</span>
                 <span className="inline-flex items-center gap-1.5"><span className="size-3.5 rounded border-[1.5px] border-dashed border-tinta3/60" />Noche sin registro</span>
               </div>
+              <Button variante="secundario" tam="sm" className="h-11 lg:h-9" data-sin-imagen cargando={capturando} icono={<ImageDown size={16} strokeWidth={TRAZO} />} onClick={() => void descargarImagen()}>Descargar imagen</Button>
             </div>
             {qt.isError && <Aviso tono="peligro" titulo="No se pudieron cargar los turnos semanales">{qt.error.message} <button type="button" className="font-semibold underline" onClick={() => void qt.refetch()}>Reintentar</button></Aviso>}
             {qd.isError && <Aviso tono="peligro" titulo="No se pudieron cargar los turnos por día">{qd.error.message} <button type="button" className="font-semibold underline" onClick={() => void qd.refetch()}>Reintentar</button></Aviso>}
@@ -320,6 +339,7 @@ export default function Calendario() {
                 </div>
               ) : <Card><EmptyState tipo="guardias" titulo="No hay guardias que coincidan" texto="Prueba con otro período o limpia los filtros." accion={filtrando ? <Button variante="secundario" onClick={() => setF(FILTROS_CAL)}>Limpiar filtros</Button> : undefined} /></Card>;
             })()}
+            </div>
           </>
         )}
 
