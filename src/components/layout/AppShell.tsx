@@ -1,4 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react';
+import { AtrapaErrores } from './AtrapaErrores';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { DropdownMenu } from 'radix-ui';
 import { motion } from 'motion/react';
@@ -92,7 +93,7 @@ export function AppShell() {
           <BannerSinConexion />
           <main id="contenido" className="flex-1 pb-[var(--pz-nav-h)]">
             <motion.div key={seccion} initial={reducido ? false : esc ? { opacity: 0, y: 8 } : { opacity: 0, x: tipoNav === 'POP' ? -36 : 36 }} animate={{ opacity: 1, x: 0, y: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
-              <Outlet />
+              <AtrapaErrores clave={loc.pathname}><Outlet /></AtrapaErrores>
             </motion.div>
           </main>
         </div>

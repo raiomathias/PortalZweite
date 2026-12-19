@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { lazyConRecarga as lazy } from '@/lib/recarga';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSesion } from '@/auth/sesion';
 import { AppShell } from '@/components/layout/AppShell';
