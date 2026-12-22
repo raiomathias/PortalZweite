@@ -570,6 +570,14 @@ test('Claves radiales: cargos con período, mando con la clave del cargo y unió
   await hoja.getByRole('button', { name: /Camila Rosas Bórquez/ }).click();
   await hoja.getByRole('button', { name: 'Guardar' }).click();
   await expect(t3.getByText(/^Hoy: Camila Rosas Bórquez/)).toBeVisible();
+  // Categorías: parte como operativo y se pasa a administrativo.
+  const operativos = page.getByRole('region', { name: 'Operativos' }), administrativos = page.getByRole('region', { name: 'Administrativos' });
+  await expect(operativos.locator(`[data-cargo="${nueva}"]`)).toBeVisible();
+  await t3.getByRole('button', { name: 'Editar el cargo Teniente 3°' }).click();
+  await page.getByLabel('Categoría').selectOption('administrativo');
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+  await expect(administrativos.locator(`[data-cargo="${nueva}"]`)).toBeVisible();
+  await expect(operativos.locator('[data-cargo="42"]')).toBeVisible();
   // Una clave de voluntario no puede ser clave de cargo.
   await page.getByRole('button', { name: 'Nuevo cargo' }).click();
   await page.getByLabel('Clave radial').fill('225');

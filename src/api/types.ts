@@ -155,7 +155,8 @@ export interface StatsDatos {
   personas: Array<[string, string, string, boolean, string] | [string, string, string, boolean, string, boolean]>;
 }
 /** Cargo con clave radial propia (oficialidad y directorio). */
-export interface Cargo { clave: string; nombre: string; orden: number }
+export type CategoriaCargo = 'operativo' | 'administrativo';
+export interface Cargo { clave: string; nombre: string; orden: number; /** Desde `cargos_categorias.sql`. */ categoria?: CategoriaCargo }
 /** Persona en un cargo durante un período (`hasta` null = vigente). */
 export interface AsignacionCargo { id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null }
 export interface CargosDatos { cargos: Cargo[]; asignaciones: AsignacionCargo[] }

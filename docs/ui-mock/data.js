@@ -173,7 +173,7 @@ partes.forEach(p => {
 
 // Claves radiales de cargos: Capitán 42 (otra persona hasta mayo de 2026) y Teniente 4° 204. En los partes de quien tiene
 // el cargo, la mitad del mando y de las salidas como conductor quedan con la clave del cargo (sin rand()).
-const CARGOS = [{ clave: '42', nombre: 'Capitán', orden: 1 }, { clave: '204', nombre: 'Teniente 4°', orden: 5 }];
+const CARGOS = [{ clave: '42', nombre: 'Capitán', orden: 1, categoria: 'operativo' }, { clave: '204', nombre: 'Teniente 4°', orden: 5, categoria: 'operativo' }];
 const ASIGNACIONES = [
   { id: 1, cargo: '42', usuario: '211', desde: '2025-01-01', hasta: '2026-05-31' },
   { id: 2, cargo: '42', usuario: '225', desde: '2026-06-01', hasta: null },
