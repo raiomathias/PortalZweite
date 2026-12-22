@@ -53,7 +53,7 @@ export default function EmergenciasPage() {
 
   const abrir = (p: ParteAdmin) => nav(`/admin/emergencias/${p.id}`, { state: { desdeLista: true } });
   const cerrarEditor = () => { if ((loc.state as { desdeLista?: boolean } | null)?.desdeLista) nav(-1); else nav('/admin/emergencias', { replace: true }); };
-  const mando = (p: ParteAdmin) => (p.mando_compania ? (nombreDe(p.mando_compania) === p.mando_compania ? p.mando_compania : `${nombreCorto(nombreDe(p.mando_compania))} (${p.mando_compania})`) : '—');
+  const mando = (p: ParteAdmin) => { const c = p.mando_compania, n = c ? nombreDe(c, p.fecha_inicio) : ''; return !c ? '—' : n === c ? c : `${nombreCorto(n)} (${c})`; };
   const codigo = (p: ParteAdmin) => p.codigo || `Parte #${p.id}`;
   const cuando = (p: ParteAdmin) => `${p.fecha_inicio ? fFecha(p.fecha_inicio) : 'Sin fecha'} · ${fHora(p.hora_inicio)}`;
   const lugar = (p: ParteAdmin) => [p.direccion, p.ciudad].filter(Boolean).join(', ') || 'Sin ubicación';

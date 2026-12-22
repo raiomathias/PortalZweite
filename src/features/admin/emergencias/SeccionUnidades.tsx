@@ -34,10 +34,13 @@ function TarjetaMaquina({ m, u, onCambio, conductores, personaDe }: { m: Maquina
 
 /** Material mayor: una tarjeta por máquina (se marca y despliega sus datos) y las máquinas concurrentes como chips. */
 export function SeccionUnidades({ form, set }: { form: ParteForm; set: (c: Partial<ParteForm>) => void }) {
-  const { dir, porClave } = useDirectorio();
+  const { dir, porClave, cargosPara } = useDirectorio();
   const [nueva, setNueva] = useState('');
-  const conductores = dir.conductores.length ? dir.conductores : dir.todos;
-  const personaDe = (clave: string): Persona => porClave.get(clave) ?? { clave, nombre: clave };
+  const base = dir.conductores.length ? dir.conductores : dir.todos;
+  // Claves radiales de los cargos (si quien lo tenía en la fecha del parte es conductor).
+  const cargos = cargosPara(form.fecha_inicio, base);
+  const conductores = [...cargos, ...base];
+  const personaDe = (clave: string): Persona => cargos.find((p) => p.clave === clave) ?? porClave.get(clave) ?? { clave, nombre: clave };
   const agregar = () => {
     const nuevas = nueva.split(',').map((s) => s.trim()).filter((s) => s && !form.concurrentes.includes(s));
     if (nuevas.length) set({ concurrentes: [...form.concurrentes, ...nuevas] });

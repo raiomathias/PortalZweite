@@ -4,6 +4,7 @@
  * «hoy» y los filtros llegan como parámetros. Cada sección devuelve una lista de bloques (KPIs, gráficos, tablas)
  * que la interfaz dibuja; `estadisticas.test.ts` compara esos bloques con los que produce la versión anterior.
  */
+import { claveDePersona, tramosDe, type TramoCargo } from './cargos';
 import { leerIntegrante, textoIntegrante } from './guardiaEstado';
 import type { StatsDatos } from '@/api/types';
 import { fFecha } from '@/lib/fechas';
@@ -36,6 +37,8 @@ export interface DatosStats {
   P: Record<string, PersonaInfo>; actos: Array<[string, number]>; anios: string[];
   /** Claves de conductores rentados (no voluntarios). */
   rentados: Set<string>;
+  /** Personas en cargos con clave radial (para unir la clave del cargo con la de voluntario). */
+  cargos: TramoCargo[];
 }
 export type Granularidad = 'auto' | 'dia' | 'semana' | 'mes';
 /** Qué asistencia a partes se cuenta: todas, solo quienes fueron al llamado o solo quienes cubrieron cuartel. */
@@ -114,26 +117,29 @@ export function inc<K>(map: Map<K, number>, k: K, v?: number) { map.set(k, (map.
 export function prep(d: StatsDatos): DatosStats {
   const P: Record<string, PersonaInfo> = {};
   d.personas.forEach((r) => { P[r[0]] = { n: r[1], cat: r[2], lista: r[3], perm: r[4] }; });
+  // La clave radial de un cargo (ej. Capitán 42) se suma a quien lo tenía en la fecha.
+  const cargos = tramosDe(d.cargos), unir = (c: string, f: string) => (cargos.length ? claveDePersona(cargos, c, f) : c);
   const partes: ParteStats[] = d.partes.map((p) => {
     const acto = normActo(p.t);
     const mq = Array.from(new Set(p.m || []));
     const seen: Record<string, number> = {}; const as: Array<[string, string]> = [];
-    (p.a || []).forEach((r) => { if (!seen[r[0]]) { seen[r[0]] = 1; as.push([r[0], r[1] || (P[r[0]] && P[r[0]].cat) || 'activos']); } });
+    const filas = (p.a || []).map((r) => [unir(r[0], p.f), r[1], r[2]] as const);
+    filas.forEach((r) => { if (!seen[r[0]]) { seen[r[0]] = 1; as.push([r[0], r[1] || (P[r[0]] && P[r[0]].cat) || 'activos']); } });
     // Cuartel solo si todas sus filas en el parte dicen cuartel (si alguna dice llamado, fue al llamado).
-    const llamado = new Set((p.a || []).filter((r) => !r[2]).map((r) => r[0]));
+    const llamado = new Set(filas.filter((r) => !r[2]).map((r) => r[0]));
     const cu = as.filter((a) => !llamado.has(a[0])).map((a) => a[0]);
     return {
       ...p, acto, fam: famActo(acto), dow: p.f ? dowDe(p.f) : null, h: p.hi ? parseInt(p.hi.slice(0, 2), 10) : null,
-      dur: durMin(p.hi, p.ht), mq, nm: mq.length, as, na: as.length, cu, u: (p.u || []).map((x): [string, string | null] => [x[0], x[1] || null]),
+      dur: durMin(p.hi, p.ht), mq, nm: mq.length, as, na: as.length, cu, u: (p.u || []).map((x): [string, string | null] => [x[0], x[1] ? unir(x[1], p.f) : null]),
     };
   });
-  const guardias: GuardiaStats[] = d.guardias.map((g) => ({ ...g, dow: dowDe(g.f) }));
+  const guardias: GuardiaStats[] = d.guardias.map((g) => ({ ...g, i: cargos.length ? g.i.map((r) => [unir(r[0], g.f), ...r.slice(1)] as typeof r) : g.i, dow: dowDe(g.f) }));
   const cuenta: Record<string, number> = {};
   partes.forEach((p) => { cuenta[p.acto] = (cuenta[p.acto] || 0) + 1; });
   const actos = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]).map((a): [string, number] => [a, cuenta[a]]);
   const anios = Array.from(new Set([...partes, ...guardias].map((x) => (x.f ? x.f.slice(0, 4) : null)).filter(Boolean) as string[])).sort();
   const rentados = new Set(d.personas.filter((r) => r[5] === true).map((r) => r[0]));
-  return { partes, guardias, personas: d.personas, P, actos, anios, rentados };
+  return { partes, guardias, personas: d.personas, P, actos, anios, rentados, cargos };
 }
 
 // ───────── Filtros ─────────

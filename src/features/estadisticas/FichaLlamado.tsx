@@ -1,3 +1,4 @@
+import { claveDePersona } from '@/lib/cargos';
 import { type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, FileText, Lock } from 'lucide-react';
@@ -11,9 +12,10 @@ import { useEstadisticas } from './contexto';
 
 const v = (x: unknown): string => (Array.isArray(x) ? (x.length ? x.join(', ') : '—') : x == null || x === '' ? '—' : String(x));
 /** «Nombre (clave)» cuando el dato es una clave conocida; si no, el texto tal cual. */
-function persona(d: DatosStats, clave: unknown, nombre?: unknown): string {
+function persona(d: DatosStats, clave: unknown, nombre?: unknown, fecha?: string): string {
   if (clave == null || clave === '') return '—';
-  const c = String(clave), n = (nombre && String(nombre)) || d.P[c]?.n;
+  // Con clave de cargo (ej. 42), el nombre de quien lo tenía en la fecha del parte.
+  const c = String(clave), n = (nombre && String(nombre)) || d.P[d.cargos?.length ? claveDePersona(d.cargos, c, fecha) : c]?.n;
   return n && n !== c ? `${n} (${c})` : c;
 }
 const Grupo = ({ titulo, children }: { titulo: string; children: ReactNode }) => (
@@ -29,14 +31,14 @@ function Contenido({ ficha }: { ficha: FichaParte }) {
         <Kv filas={[['Código', v(p.codigo)], ['Año / N°', v(p.anio) + ' / ' + v(p.numero)], ['Fecha', fFecha(p.fecha_inicio)], ['Hora inicio', fHora(p.hora_inicio)], ['Hora término', fHora(p.hora_termino)], ['Hora cierre', fHora(p.hora_cierre)], ['Reportado por', persona(datos, p.reportado_por, p.reportado_por_nombre)]]} />
       </Grupo>
       <Grupo titulo="Mando, ubicación y clasificación">
-        <Kv filas={[['Tipo de acto', v(p.tipo_acto)], ['Dirección', v(p.direccion)], ['Ciudad', v(p.ciudad)], ['Mando CBPM', v(p.mando_cbpm)], ['Mando de compañía', persona(datos, p.mando_compania)], ['Máquinas concurrentes', v(p.maquinas_concurrentes)], ['RUT propietario', v(p.propietario_rut)], ['RUT encargado', v(p.encargado_rut)], ['Contacto', v(p.contacto)]]} />
+        <Kv filas={[['Tipo de acto', v(p.tipo_acto)], ['Dirección', v(p.direccion)], ['Ciudad', v(p.ciudad)], ['Mando CBPM', v(p.mando_cbpm)], ['Mando de compañía', persona(datos, p.mando_compania, undefined, p.fecha_inicio)], ['Máquinas concurrentes', v(p.maquinas_concurrentes)], ['RUT propietario', v(p.propietario_rut)], ['RUT encargado', v(p.encargado_rut)], ['Contacto', v(p.contacto)]]} />
       </Grupo>
       <Grupo titulo="Antecedentes y recursos">
         <Kv className="[&_dd]:whitespace-pre-wrap" filas={[['Antecedentes y observaciones', v(p.observaciones_antecedentes)], ['Material mayor', v(p.material_mayor)], ['Bomba interna', v(p.bomba_interna)], ['Observaciones material mayor', v(p.observaciones_material_mayor)]]} />
       </Grupo>
       <Grupo titulo="Unidades participantes">
         {U.length ? <TablaSimple cols={['Unidad', 'Conductor', 'KM salida', 'KM regreso', 'Bomba interna', 'Material menor']}
-          filas={U.map((u) => [v(u.unidad), persona(datos, u.conductor), v(u.km_salida), v(u.km_regreso), u.bomba_interna ? 'Sí' : 'No', v(u.material_menor)])} />
+          filas={U.map((u) => [v(u.unidad), persona(datos, u.conductor, undefined, p.fecha_inicio), v(u.km_salida), v(u.km_regreso), u.bomba_interna ? 'Sí' : 'No', v(u.material_menor)])} />
           : <p className="text-[13px] text-tinta2">Sin unidades registradas.</p>}
       </Grupo>
       <Grupo titulo={`Asistencia (${A.length})`}>

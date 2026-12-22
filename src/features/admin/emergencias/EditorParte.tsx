@@ -37,8 +37,10 @@ function Documentos({ ficha }: { ficha: FichaParte }) {
 }
 
 function Formulario({ form, set, err }: { form: ParteForm; set: (c: Partial<ParteForm>) => void; err: ErroresParte }) {
-  const { dir, porClave } = useDirectorio();
-  const mando: Persona | null = form.mando_compania ? porClave.get(form.mando_compania) ?? { clave: form.mando_compania, nombre: form.mando_compania } : null;
+  const { dir, porClave, cargosPara } = useDirectorio();
+  // Claves radiales de los cargos según quién los tenía en la fecha del parte.
+  const cargos = cargosPara(form.fecha_inicio);
+  const mando: Persona | null = form.mando_compania ? cargos.find((p) => p.clave === form.mando_compania) ?? porClave.get(form.mando_compania) ?? { clave: form.mando_compania, nombre: form.mando_compania } : null;
   const txt = (k: 'mando_cbpm' | 'tipo_acto' | 'direccion' | 'ciudad' | 'propietario_rut' | 'encargado_rut' | 'contacto' | 'codigo' | 'anio' | 'numero' | 'reportado_por' | 'reportado_por_nombre', etiqueta: string, extra: { opcional?: boolean; num?: boolean } = {}) => (
     <Field etiqueta={etiqueta} htmlFor={`ed-${k}`} error={err[k]} opcional={extra.opcional}>
       <Input id={`ed-${k}`} value={form[k]} invalido={!!err[k]} inputMode={extra.num ? 'numeric' : undefined} className={extra.num ? 'tabular-nums' : undefined} onChange={(e) => set({ [k]: e.target.value })} />
@@ -58,7 +60,7 @@ function Formulario({ form, set, err }: { form: ParteForm; set: (c: Partial<Part
         </div>
         <div className="grid gap-3 lg:grid-cols-2">
           {txt('mando_cbpm', 'Mando CBPM')}
-          <PersonaPicker etiqueta="Mando de Compañía" valor={mando} onCambio={(p) => set({ mando_compania: p?.clave ?? '' })} personas={dir.todos} error={err.mando_compania} max={3} />
+          <PersonaPicker etiqueta="Mando de Compañía" valor={mando} onCambio={(p) => set({ mando_compania: p?.clave ?? '' })} personas={[...cargos, ...dir.todos]} error={err.mando_compania} max={3} />
         </div>
       </Seccion>
 

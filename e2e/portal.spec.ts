@@ -544,3 +544,48 @@ test('Conductor rentado: marca en Personal, se elige como conductor (no en asist
   await expect(page.getByText(/salida\(s\) del conductor rentado no se muestran/)).toHaveCount(0);
   expect(errores).toEqual([]);
 });
+
+test('Claves radiales: cargos con período, mando con la clave del cargo y unión en estadísticas', async ({ page }, info) => {
+  const errores = vigilarConsola(page);
+  // El mock comparte su estado entre proyectos: una clave nueva distinta en cada uno.
+  const nueva = info.project.name === 'celular' ? '207' : '203', titulo = `Teniente 3° (${nueva})`;
+  await ingresar(page);
+  await ir(page, 'admin/cargos');
+  const capitan = page.locator('[data-cargo="42"]');
+  await expect(capitan.getByRole('heading', { name: 'Capitán' })).toBeVisible();
+  await expect(capitan.getByText('Hoy: Matías Schwerter Paredes (225)')).toBeVisible();
+  // Sin desborde horizontal en celular: el botón de eliminar queda dentro de la pantalla.
+  const caja = (await capitan.getByRole('button', { name: 'Eliminar el cargo Capitán' }).boundingBox())!;
+  expect(caja.x + caja.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  // Nuevo cargo y su titular.
+  await page.getByRole('button', { name: 'Nuevo cargo' }).click();
+  await page.getByLabel('Clave radial').fill(nueva);
+  await page.getByLabel('Nombre del cargo').fill('Teniente 3°');
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+  const t3 = page.locator(`[data-cargo="${nueva}"]`);
+  await expect(t3.getByText('Sin titular vigente')).toBeVisible();
+  await t3.getByRole('button', { name: 'Asignar persona' }).click();
+  const hoja = page.getByRole('dialog', { name: titulo });
+  await hoja.getByRole('searchbox', { name: 'Persona' }).fill('Camila');
+  await hoja.getByRole('button', { name: /Camila Rosas Bórquez/ }).click();
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(t3.getByText(/^Hoy: Camila Rosas Bórquez/)).toBeVisible();
+  // Una clave de voluntario no puede ser clave de cargo.
+  await page.getByRole('button', { name: 'Nuevo cargo' }).click();
+  await page.getByLabel('Clave radial').fill('225');
+  await page.getByLabel('Nombre del cargo').fill('Director');
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText(/ya es la clave de voluntario/)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  // En el parte, el mando se elige por la clave del cargo.
+  await ir(page, 'emergencia?s=cuando');
+  await page.getByRole('searchbox', { name: 'Mando de Compañía (OBAC)' }).fill('42');
+  await page.getByRole('button', { name: /Capitán · Matías Schwerter Paredes/ }).click();
+  await ir(page, 'emergencia?s=revisar');
+  await expect(page.getByText('Capitán · Matías Schwerter Paredes (42)')).toBeVisible();
+  // Estadísticas: la clave 42 no aparece como conductor aparte.
+  await ir(page, 'admin/estadisticas/maquinas');
+  await expect(page.getByRole('heading', { name: 'Salidas por conductor' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '42', exact: true })).toHaveCount(0);
+  expect(errores).toEqual([]);
+});

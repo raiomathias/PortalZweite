@@ -171,6 +171,21 @@ partes.forEach(p => {
   unidades.filter(u => u.parte_id === p.id).forEach(u => { if (u.id % 3 === 0) u.conductor = RENTADO.clave; });
 });
 
+// Claves radiales de cargos: Capitán 42 (otra persona hasta mayo de 2026) y Teniente 4° 204. En los partes de quien tiene
+// el cargo, la mitad del mando y de las salidas como conductor quedan con la clave del cargo (sin rand()).
+const CARGOS = [{ clave: '42', nombre: 'Capitán', orden: 1 }, { clave: '204', nombre: 'Teniente 4°', orden: 5 }];
+const ASIGNACIONES = [
+  { id: 1, cargo: '42', usuario: '211', desde: '2025-01-01', hasta: '2026-05-31' },
+  { id: 2, cargo: '42', usuario: '225', desde: '2026-06-01', hasta: null },
+  { id: 3, cargo: '204', usuario: '226', desde: '2026-01-01', hasta: null },
+];
+const cargoDe = (u, f) => (ASIGNACIONES.find(a => a.usuario === u && a.desde <= f && (!a.hasta || a.hasta >= f)) || {}).cargo;
+partes.forEach(p => {
+  const cm = cargoDe(p.mando_compania, p.fecha_inicio);
+  if (cm && p.id % 2 === 0) p.mando_compania = cm;
+  unidades.filter(u => u.parte_id === p.id).forEach(u => { const cc = cargoDe(u.conductor, p.fecha_inicio); if (cc && u.id % 2 === 1) u.conductor = cc; });
+});
+
 // ───────── Guardias (6 meses) ─────────
 const guardias = [];
 let gid = 500;
@@ -310,4 +325,4 @@ auditoriaPd.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 
 const adminMenus = { '226': ['emergencias', 'estadisticas'], '231': ['guardias'], '211': ['estadisticas'] };
 
-module.exports = { addDays, HOY, ADMIN, PERSONAS, RENTADO, P, nombre, partes, unidades, asistencia, guardias, inventario, categorias, cortinas, MAQUINAS, bitacoras, auditoriaSistema, auditoriaPd, adminMenus };
+module.exports = { addDays, HOY, ADMIN, PERSONAS, RENTADO, CARGOS, ASIGNACIONES, P, nombre, partes, unidades, asistencia, guardias, inventario, categorias, cortinas, MAQUINAS, bitacoras, auditoriaSistema, auditoriaPd, adminMenus };
