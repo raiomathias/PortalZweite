@@ -29,7 +29,7 @@ export interface Directorio {
   /** Conductores rentados (no voluntarios, sin lista): solo se eligen como conductor. Incluidos también en `conductores`. */
   rentados?: Persona[];
 }
-export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal' | 'preselecciones' | 'roles';
+export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal' | 'preselecciones' | 'cargos' | 'roles';
 /** Permisos que se dan a un rol (Ayudante, Oficial…). Los menús del panel salen de aquí. */
 export type PermisoRol = 'emergencias' | 'emergencias_editar' | 'guardias' | 'estadisticas' | 'auditoria' | 'tarjeta_cia' | 'preselecciones' | 'preselecciones_todas';
 export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[]; permisos?: PermisoRol[] }
@@ -149,9 +149,16 @@ export interface StatsDatos {
     /** Máquinas que salieron y su conductor: [unidad, clave del conductor] (desde `conductor_rentado.sql`). */ u?: Array<[string, string | null]> }>;
   guardias: Array<{ id: number; f: string; t: string; x: boolean;
     /** Nombre de quien creó la guardia (desde `ficha_persona.sql`). */ cp?: string | null; i: Array<[string, boolean, string | null, boolean, boolean]> }>;
+  /** Personas en cargos con clave radial: [clave del cargo, clave de voluntario, desde, hasta] (desde `cargos_radiales.sql`). */
+  cargos?: Array<[string, string, string, string | null]>;
   /** [clave, nombre, categoría, lista, permisos, conductor rentado (desde `conductor_rentado.sql`)]. */
   personas: Array<[string, string, string, boolean, string] | [string, string, string, boolean, string, boolean]>;
 }
+/** Cargo con clave radial propia (oficialidad y directorio). */
+export interface Cargo { clave: string; nombre: string; orden: number }
+/** Persona en un cargo durante un período (`hasta` null = vigente). */
+export interface AsignacionCargo { id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null }
+export interface CargosDatos { cargos: Cargo[]; asignaciones: AsignacionCargo[] }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
 export type PayloadPdf = Record<string, unknown> & { idParte: string };
 

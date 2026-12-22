@@ -259,6 +259,24 @@ describe.each(Object.entries(FILTROS))('filtros: %s', (_nombre, f) => {
   });
 });
 
+describe('claves radiales de cargos', () => {
+  const crudo = datosMock();
+  it('el mock usa la clave del cargo como conductor', () => {
+    expect(crudo.partes.some((p) => (p.u || []).some((u) => u[1] === '42'))).toBe(true);
+  });
+  it('la clave del cargo se suma a quien lo tenía en la fecha (salidas por conductor y guardias)', () => {
+    expect(datos.partes.some((p) => p.u.some((u) => u[1] === '42' || u[1] === '204'))).toBe(false);
+    const F = E.filtrar(datos, base);
+    const filas = E.salidasPorConductor(F.partes, datos, true).filas;
+    expect(filas.some((r) => r.c === '42' || r.c === '204')).toBe(false);
+    // Sin cargos, las mismas salidas quedarían repartidas entre la clave del cargo y la de voluntario.
+    const sin = E.prep({ ...crudo, cargos: [] });
+    const filasSin = E.salidasPorConductor(E.filtrar(sin, base).partes, sin, true).filas;
+    const total = (l: E.Fila[], c: string) => Number(l.find((r) => r.c === c)?.total ?? 0);
+    expect(total(filas, '225')).toBe(total(filasSin, '225') + total(filasSin, '42') - (total(filas, '211') - total(filasSin, '211')));
+  });
+});
+
 describe('conductor rentado', () => {
   const R = '262';
   const salidas = (F: E.Filtrado) => F.partes.reduce((s, p) => s + p.u.length, 0);

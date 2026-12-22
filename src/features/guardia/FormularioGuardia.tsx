@@ -237,7 +237,7 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
                 return (
                   <button key={e.parte_id} type="button" role="checkbox" aria-checked={on} onClick={() => alternarParte(e.parte_id)} className="flex min-h-[56px] w-full items-center gap-3 border-b border-linea px-3 py-2.5 text-left last:border-b-0 hover:bg-surf2">
                     <Marca activa={on} />
-                    <span className="min-w-0 flex-1"><b>{e.codigo}</b> · {e.tipo_acto}<span className="block truncate text-[12.5px] text-tinta2"><span className="tabular-nums">{e.fecha !== fecha ? `${fFecha(e.fecha)} · ` : ''}{fHora(e.hora_inicio)}</span> · Mando: {nombreDe(e.mando)}{nombreDe(e.mando) !== e.mando && ` (${e.mando})`}</span></span>
+                    <span className="min-w-0 flex-1"><b>{e.codigo}</b> · {e.tipo_acto}<span className="block truncate text-[12.5px] text-tinta2"><span className="tabular-nums">{e.fecha !== fecha ? `${fFecha(e.fecha)} · ` : ''}{fHora(e.hora_inicio)}</span> · Mando: {nombreDe(e.mando, e.fecha)}{nombreDe(e.mando, e.fecha) !== e.mando && ` (${e.mando})`}</span></span>
                   </button>
                 );
               })}

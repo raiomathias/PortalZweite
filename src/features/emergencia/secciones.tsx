@@ -3,6 +3,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CircleAlert, Pencil, Plus, X } from 'lucide-react';
 import type { Directorio, Persona } from '@/api/types';
+import { useDirectorio } from '@/auth/sesion';
 import { Aviso, Badge, Button, Card, Chip, FechaInput, FilaAsistente, Field, HoraInput, Input, Kv, Marca, PersonaChip, PersonaPicker, PersonasMulti, Switch, TRAZO, Textarea } from '@/components/ui';
 import { fFecha, hoyISO, sumarDias } from '@/lib/fechas';
 import { CATEGORIAS, cn, colorMaquina, plural, type Categoria } from '@/lib/formato';
@@ -28,7 +29,9 @@ const porNombre = (a: Persona, b: Persona) => a.nombre.localeCompare(b.nombre, '
 export function SeccionCuando({ f, cambiar, error, tocar, dir }: PropsSeccion) {
   const hoy = hoyISO();
   // Todo el personal se puede elegir (como antes); los oficiales aparecen primero como sugerencia.
-  const mandos = useMemo(() => { const j = new Set(dir.jefes.map((p) => p.clave)); return [...dir.jefes, ...dir.todos.filter((p) => !j.has(p.clave)).sort(porNombre)]; }, [dir]);
+  // Primero las claves radiales de los cargos (ej. «Capitán · Nombre», clave 42), que es lo que se dice por radio.
+  const { cargosPara } = useDirectorio();
+  const mandos = useMemo(() => { const j = new Set(dir.jefes.map((p) => p.clave)); return [...cargosPara(f.fecha || hoy), ...dir.jefes, ...dir.todos.filter((p) => !j.has(p.clave)).sort(porNombre)]; }, [dir, cargosPara, f.fecha, hoy]);
   return (
     <>
       <Field etiqueta="Fecha de inicio" htmlFor={idDe('fecha')} error={error('fecha')} ayuda="Día-mes-año. También puedes abrir el calendario.">
@@ -189,7 +192,9 @@ function TarjetaUnidad({ m, u, conductores, onCambio }: { m: Maquina; u: UnidadF
   );
 }
 export function SeccionMaterial({ f, cambiar, dir }: PropsSeccion) {
-  const conductores = useMemo(() => dir.conductores.slice().sort(porNombre), [dir]);
+  const { cargosPara } = useDirectorio();
+  // Un cargo aparece como conductor si quien lo tiene es conductor: «Capitán · Nombre» (clave 42).
+  const conductores = useMemo(() => { const l = dir.conductores.slice().sort(porNombre); return [...cargosPara(f.fecha, l), ...l]; }, [dir, cargosPara, f.fecha]);
   return (
     <>
       <p className="text-[13.5px] text-tinta2">Marca las máquinas de la Compañía que concurrieron para registrar su conductor, kilometraje y material menor.</p>

@@ -150,6 +150,7 @@ function statsDatos() {
   return {
     partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), r: p.reportado_por, a: D.asistencia.filter(s => s.parte_id === p.id).map(s => [s.clave, s.categoria, !!s.cuartel]), u: D.unidades.filter(u => u.parte_id === p.id).sort((a, b) => a.id - b.id).map(u => [u.unidad, u.conductor || null]) })),
     guardias: D.guardias.map(g => ({ id: g.id, f: g.fecha, t: g.tipo, x: g.creado_por === 'Importación Excel', cp: g.creado_por, i: g.integrantes.map(i => [i.clave, i.de_turno, i.observacion, i.es_jefe, i.es_conductor]) })),
+    cargos: D.ASIGNACIONES.map(x => [x.cargo, x.usuario, x.desde, x.hasta]),
     personas: D.PERSONAS.map(p => [p[0], p[1], p[2], p[0] !== '251', p[3], false]).concat([[D.RENTADO.clave, D.RENTADO.nombre, 'activos', false, 'Voluntario', D.RENTADO.rentado !== false]]).sort((a, b) => a[1].localeCompare(b[1], 'es'))
   };
 }
@@ -225,9 +226,32 @@ function handle(name, a) {
         posiciones: ['Superior', 'Media', 'Inferior', 'Puerta', 'Piso'], estados: ESTADOS, maquinas: D.MAQUINAS
       };
     case 'cerrar_sesion': return null;
-    case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'preselecciones', 'roles'], permisos: PERMISOS };
+    case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'preselecciones', 'cargos', 'roles'], permisos: PERMISOS };
     case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES };
     case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.forEach(u => { (o[u] = o[u] || []).push(r.rol); })); return o; }
+    case 'pd_cargos': return { cargos: D.CARGOS.slice().sort((x, y) => x.orden - y.orden || x.clave.localeCompare(y.clave)), asignaciones: D.ASIGNACIONES.map(x => ({ ...x, nombre: nombre(x.usuario) })) };
+    case 'pd_admin_cargo_guardar': {
+      const clave = String(a.p_clave || '').trim(), nom = String(a.p_nombre || '').trim();
+      if (!clave || !nom) return { __error: { message: 'Escribe la clave y el nombre del cargo', code: 'P0001' } };
+      if (D.P[clave] && !D.CARGOS.some(c => c.clave === clave)) return { __error: { message: 'La clave ' + clave + ' ya es la clave de voluntario de ' + nombre(clave), code: 'P0001' } };
+      if (clave !== a.p_clave_original && D.CARGOS.some(c => c.clave === clave)) return { __error: { message: 'Ya existe un cargo con la clave ' + clave, code: 'P0001' } };
+      const c = a.p_clave_original ? D.CARGOS.find(x => x.clave === a.p_clave_original) : null;
+      if (c) { D.ASIGNACIONES.forEach(x => { if (x.cargo === c.clave) x.cargo = clave; }); Object.assign(c, { clave, nombre: nom, orden: Number(a.p_orden) || 0 }); }
+      else D.CARGOS.push({ clave, nombre: nom, orden: Number(a.p_orden) || 0 });
+      return { ok: true, clave };
+    }
+    case 'pd_admin_cargo_eliminar': { const i = D.CARGOS.findIndex(c => c.clave === a.p_clave); if (i < 0) return { __error: { message: 'No existe el cargo', code: 'P0001' } }; D.CARGOS.splice(i, 1); for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (D.ASIGNACIONES[j].cargo === a.p_clave) D.ASIGNACIONES.splice(j, 1); return { ok: true }; }
+    case 'pd_admin_asignacion_guardar': {
+      if (!a.p_desde) return { __error: { message: 'Indica desde qué fecha tiene el cargo', code: 'P0001' } };
+      const hasta = a.p_hasta || null;
+      if (a.p_id == null && !hasta) D.ASIGNACIONES.forEach(x => { if (x.cargo === a.p_cargo && !x.hasta && x.desde < a.p_desde) x.hasta = D.addDays(a.p_desde, -1); });
+      const choque = D.ASIGNACIONES.find(x => x.cargo === a.p_cargo && x.id !== a.p_id && x.desde <= (hasta || '9999-12-31') && (x.hasta || '9999-12-31') >= a.p_desde);
+      if (choque) return { __error: { message: 'Ese período se cruza con el de ' + nombre(choque.usuario), code: 'P0001' } };
+      if (a.p_id != null) Object.assign(D.ASIGNACIONES.find(x => x.id === a.p_id), { cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
+      else D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
+      return { ok: true };
+    }
+    case 'pd_admin_asignacion_eliminar': { const i = D.ASIGNACIONES.findIndex(x => x.id === a.p_id); if (i >= 0) D.ASIGNACIONES.splice(i, 1); return { ok: true }; }
     case 'pd_admin_guardar_rol': { const r = ROLES.find(x => x.rol === a.p_rol); if (!r) return { __error: { message: 'No existe el rol', code: 'P0001' } }; r.permisos = a.p_permisos || []; r.personas = a.p_personas || []; return { ok: true }; }
     case 'pd_preselecciones_listar':
       return PRESEL.filter(ps => !a.p_desde || ps.tramos.some(t => t.fin.slice(0, 10) >= a.p_desde)).map(presJson).reverse();

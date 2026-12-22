@@ -2,12 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '@/api';
 import { guardarToken, tokenGuardado } from '@/api/client';
-import type { DatosIniciales, Directorio, MenuAdmin, PermisoRol, PermisosRol, Sesion } from '@/api/types';
+import type { CargosDatos, DatosIniciales, Directorio, MenuAdmin, Persona, PermisoRol, PermisosRol, Sesion } from '@/api/types';
+import { titularEn, type TramoCargo } from '@/lib/cargos';
 
 export const ROL_ADMIN = 'Administrador de sistema';
-export const MENUS_ADMIN_ORDEN: MenuAdmin[] = ['emergencias', 'guardias', 'estadisticas', 'preselecciones', 'auditoria', 'personal', 'roles'];
+export const MENUS_ADMIN_ORDEN: MenuAdmin[] = ['emergencias', 'guardias', 'estadisticas', 'preselecciones', 'auditoria', 'personal', 'cargos', 'roles'];
 /** Menús exclusivos del Administrador de sistema. */
-const SOLO_ADMIN: MenuAdmin[] = ['personal', 'roles'];
+const SOLO_ADMIN: MenuAdmin[] = ['personal', 'cargos', 'roles'];
 export const CLAVE_DATOS = ['datos-iniciales'] as const;
 
 interface Ctx {
@@ -101,13 +102,38 @@ export function useSesion(): Ctx {
 }
 
 const DIR_VACIO: Directorio = { honorarios: [], activos: [], confederados: [], aspirantes: [], conductores: [], jefes: [], todos: [], rentados: [] };
-/** Directorio de personas (pd_directorio), en caché durante la sesión. */
+const CARGOS_VACIO: CargosDatos = { cargos: [], asignaciones: [] };
+/** Cargos con clave radial (pd_cargos), en caché durante la sesión. Si falla, se sigue sin cargos. */
+export function useCargos() {
+  const q = useQuery({ queryKey: ['cargos'], queryFn: api.pdCargos, staleTime: 10 * 60_000, retry: 1 });
+  const datos = q.data ?? CARGOS_VACIO;
+  const tramos = useMemo<TramoCargo[]>(() => datos.asignaciones.map((a) => ({ cargo: a.cargo, usuario: a.usuario, desde: a.desde, hasta: a.hasta })), [datos]);
+  return { ...q, datos, tramos };
+}
+
+/** Directorio de personas (pd_directorio), en caché durante la sesión. Incluye las claves radiales de los cargos. */
 export function useDirectorio() {
   const q = useQuery({ queryKey: ['directorio'], queryFn: api.pdDirectorio, staleTime: 10 * 60_000 });
+  const { datos: cargos, tramos } = useCargos();
   const dir = q.data ?? DIR_VACIO;
   // Incluye a los conductores rentados (no están en `todos`) para mostrar su nombre donde figuren como conductor.
-  const porClave = useMemo(() => new Map([...(dir.rentados ?? []), ...dir.conductores, ...dir.todos].map((p) => [p.clave, p])), [dir]);
-  const nombreDe = useCallback((clave?: string | null) => (clave ? porClave.get(clave)?.nombre ?? clave : '—'), [porClave]);
+  const personas = useMemo(() => new Map([...(dir.rentados ?? []), ...dir.conductores, ...dir.todos].map((p) => [p.clave, p])), [dir]);
+  /** Claves de cargo con titular en la fecha (sin fecha: hoy), como «Capitán · Nombre». Con `entre`, solo si el titular está en esa lista. */
+  const cargosPara = useCallback((fecha?: string | null, entre?: Persona[]): Persona[] => {
+    const ok = entre ? new Set(entre.map((p) => p.clave)) : null;
+    return cargos.cargos.flatMap((c) => {
+      const u = titularEn(tramos, c.clave, fecha);
+      const p = u ? personas.get(u) : undefined;
+      return u && (!ok || ok.has(u)) ? [{ clave: c.clave, nombre: `${c.nombre} · ${p?.nombre ?? u}`, foto_url: p?.foto_url ?? null }] : [];
+    });
+  }, [cargos, tramos, personas]);
+  const porClave = useMemo(() => { const m = new Map(personas); cargosPara().forEach((p) => { if (!m.has(p.clave)) m.set(p.clave, p); }); return m; }, [personas, cargosPara]);
+  /** Nombre de la persona; con clave de cargo, el de quien lo tenía en `fecha` (sin fecha: hoy). */
+  const nombreDe = useCallback((clave?: string | null, fecha?: string | null) => {
+    if (!clave) return '—';
+    const u = cargos.cargos.length ? titularEn(tramos, clave, fecha) : null;
+    return (u ? personas.get(u)?.nombre ?? u : porClave.get(clave)?.nombre) ?? clave;
+  }, [cargos, tramos, personas, porClave]);
   const fotoDe = useCallback((clave?: string | null) => (clave ? porClave.get(clave)?.foto_url ?? null : null), [porClave]);
-  return { ...q, dir, porClave, nombreDe, fotoDe };
+  return { ...q, dir, porClave, nombreDe, fotoDe, cargosPara };
 }
