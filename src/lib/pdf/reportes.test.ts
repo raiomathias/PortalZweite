@@ -41,6 +41,18 @@ describe('informes PDF', () => {
     ok(R.pdfLibroPartes(libs, d, F, extra, o), 3);
   });
   it('movimiento de máquinas', () => { ok(R.pdfMovimientoMaquinas(libs, d, partesAdmin, o), 2); });
+  it('movimiento de máquinas: el conductor rentado solo sale en «Salidas por conductor» si se pide', () => {
+    const tablas = (conRentado: boolean) => {
+      const bodies: unknown[][][] = [];
+      const spy: Libs = { jsPDF, autoTable: ((doc: unknown, op: { body: unknown[][] }) => { bodies.push(op.body); return (autoTable as unknown as Libs['autoTable'])(doc as never, op as never); }) as Libs['autoTable'] };
+      ok(R.pdfMovimientoMaquinas(spy, d, partesAdmin, { ...o, conRentado }), 2);
+      return bodies;
+    };
+    const filaRentado = (b: unknown[][][]) => b[1].find((r) => r[1] === '262');
+    expect(partesAdmin.some((p) => (p.unidades || []).some((u) => u.conductor === '262'))).toBe(true);
+    expect(filaRentado(tablas(false))).toBeUndefined();
+    expect(String(filaRentado(tablas(true))?.[0])).toMatch(/\(rentado\)$/);
+  });
   it('inventario por carro (una y todas las máquinas)', () => {
     ok(R.pdfInventarioCarro(libs, inventario, ['B-2'], { ...o, hoy: '2026-11-27' }));
     ok(R.pdfInventarioCarro(libs, inventario, ['B-2', 'HX-2', 'H-2'], { ...o, hoy: '2026-11-27' }), 3);

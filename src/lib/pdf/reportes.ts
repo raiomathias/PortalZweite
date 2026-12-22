@@ -164,7 +164,7 @@ export function kmRecorridos(salida: string | null | undefined, regreso: string 
   if (a == null || b == null || b < a || b - a > 2000) return null;
   return Math.round((b - a) * 10) / 10;
 }
-export function pdfMovimientoMaquinas(libs: Libs, d: DatosStats, partes: ParteAdmin[], o: OpcionesReporte) {
+export function pdfMovimientoMaquinas(libs: Libs, d: DatosStats, partes: ParteAdmin[], o: OpcionesReporte & { conRentado?: boolean }) {
   const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Movimiento de Máquinas periodo ' + periodoTexto(o.desde, o.hasta)) });
   const sal = partes.flatMap((p) => (p.unidades || []).map((u) => ({ p, u, km: kmRecorridos(u.km_salida, u.km_regreso) })));
   const maqs = [...MAQS, ...Array.from(new Set(sal.map((s) => s.u.unidad))).filter((m) => !MAQS.includes(m)).sort()];
@@ -181,12 +181,17 @@ export function pdfMovimientoMaquinas(libs: Libs, d: DatosStats, partes: ParteAd
 
   h.titulo('2.  SALIDAS POR CONDUCTOR:');
   const cond = new Map<string, { s: Record<string, number>; k: number; t: number }>();
-  sal.forEach((x) => { const c = x.u.conductor || '(sin conductor)'; const r = cond.get(c) || { s: {}, k: 0, t: 0 }; r.s[x.u.unidad] = (r.s[x.u.unidad] || 0) + 1; r.k += x.km || 0; r.t++; cond.set(c, r); });
+  // El conductor rentado (no voluntario) se puede dejar fuera de esta tabla; sus salidas siguen en el resumen y el detalle.
+  const rentados = d.rentados ?? new Set<string>();
+  const ocultas = o.conRentado ? 0 : sal.filter((x) => x.u.conductor && rentados.has(x.u.conductor)).length;
+  sal.forEach((x) => { if (!o.conRentado && x.u.conductor && rentados.has(x.u.conductor)) return; const c = x.u.conductor || '(sin conductor)'; const r = cond.get(c) || { s: {}, k: 0, t: 0 }; r.s[x.u.unidad] = (r.s[x.u.unidad] || 0) + 1; r.k += x.km || 0; r.t++; cond.set(c, r); });
   const fc = Array.from(cond.entries()).sort((a, b) => b[1].t - a[1].t || nombre(d, a[0]).localeCompare(nombre(d, b[0]), 'es'));
   const anchoM = Math.min(46, 200 / maqs.length);
   h.tabla({ head: ['CONDUCTOR', 'CLAVE', ...maqs, 'TOTAL', 'KM'], tam: 8,
-    body: fc.map(([c, r]) => [c.startsWith('(') ? c : nombre(d, c), c.startsWith('(') ? '' : c, ...maqs.map((m) => r.s[m] || 0), r.t, r.k.toLocaleString('es-CL', { maximumFractionDigits: 1 })]),
+    body: fc.map(([c, r]) => [c.startsWith('(') ? c : nombre(d, c) + (rentados.has(c) ? ' (rentado)' : ''), c.startsWith('(') ? '' : c, ...maqs.map((m) => r.s[m] || 0), r.t, r.k.toLocaleString('es-CL', { maximumFractionDigits: 1 })]),
     columnStyles: { 0: { cellWidth: CW - 44 - anchoM * maqs.length - 40 - 56 }, 1: { halign: 'center', cellWidth: 44 }, ...Object.fromEntries(maqs.map((_, i) => [i + 2, { halign: 'center', cellWidth: anchoM }])), [maqs.length + 2]: { halign: 'center', cellWidth: 40 }, [maqs.length + 3]: { halign: 'center', cellWidth: 56 } } });
+
+  if (ocultas) h.parrafo('No se incluyen ' + ocultas + ' salida(s) del conductor rentado.', { tam: 8, despues: 8 });
 
   h.titulo('3.  DETALLE DE SALIDAS POR MÁQUINA:');
   maqs.forEach((m) => {

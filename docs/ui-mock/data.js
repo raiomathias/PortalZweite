@@ -59,6 +59,9 @@ const PERSONAS = [
 const ADMIN = '225';
 const P = {}; PERSONAS.forEach(p => { P[p[0]] = { clave: p[0], nombre: p[1], cat: p[2], perm: p[3], cond: p[4], enc: p[5], act: p[6] }; });
 const nombre = c => (P[c] ? P[c].nombre : c);
+// Conductor rentado (contratado, no voluntario): sin lista; solo figura como conductor. Fuera de PERSONAS para no alterar los datos aleatorios.
+const RENTADO = { clave: '262', nombre: 'Óscar Vidal Muñoz', cat: 'activos', perm: 'Voluntario', cond: true, enc: false, act: 0 };
+P[RENTADO.clave] = RENTADO;
 
 // ───────── Partes de emergencia ─────────
 const ACTOS = [
@@ -160,6 +163,13 @@ for (let f = '2025-12-01'; f <= HOY; f = addDays(f, 1)) {
     asis.forEach((c, i) => asistencia.push({ id: idA++, parte_id: id, clave: c, nombre: nombre(c), categoria: P[c].cat, cuartel: enCuartel(c, i) }));
   }
 }
+
+// El conductor rentado maneja de lunes a viernes, 08:00–20:00: 1 de cada 3 salidas en ese horario de los partes registrados en la app (sin rand()).
+partes.forEach(p => {
+  const dow = new Date(p.fecha_inicio + 'T12:00:00Z').getUTCDay(), h = Number(p.hora_inicio.slice(0, 2));
+  if (dow < 1 || dow > 5 || h < 8 || h >= 20 || (p.legacy && p.legacy.origen === 'excel_2026')) return;
+  unidades.filter(u => u.parte_id === p.id).forEach(u => { if (u.id % 3 === 0) u.conductor = RENTADO.clave; });
+});
 
 // ───────── Guardias (6 meses) ─────────
 const guardias = [];
@@ -300,4 +310,4 @@ auditoriaPd.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 
 const adminMenus = { '226': ['emergencias', 'estadisticas'], '231': ['guardias'], '211': ['estadisticas'] };
 
-module.exports = { addDays, HOY, ADMIN, PERSONAS, P, nombre, partes, unidades, asistencia, guardias, inventario, categorias, cortinas, MAQUINAS, bitacoras, auditoriaSistema, auditoriaPd, adminMenus };
+module.exports = { addDays, HOY, ADMIN, PERSONAS, RENTADO, P, nombre, partes, unidades, asistencia, guardias, inventario, categorias, cortinas, MAQUINAS, bitacoras, auditoriaSistema, auditoriaPd, adminMenus };

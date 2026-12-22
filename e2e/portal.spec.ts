@@ -510,3 +510,37 @@ test('Un error al dibujar una pantalla muestra «Recargar» en vez de dejarla en
   await ir(page, 'perfil');
   await expect(aviso).toHaveCount(0);
 });
+
+test('Conductor rentado: marca en Personal, se elige como conductor (no en asistencia) y las estadísticas permiten mostrarlo', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  // Personal: sin lista, con la marca «Conductor rentado».
+  await ir(page, 'admin/personal');
+  await page.getByRole('searchbox', { name: 'Buscar personal' }).fill('Óscar');
+  await expect(page.getByText('Conductor rentado').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Editar a Óscar Vidal Muñoz' }).or(page.getByRole('button', { name: /^Óscar Vidal Muñoz Clave 262/ })).first().click();
+  await expect(page.getByRole('switch', { name: 'Conductor rentado' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('switch', { name: 'Aparece en las listas' })).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  // Emergencia: está entre los conductores, pero no en la asistencia.
+  await ir(page, 'emergencia?s=material');
+  await page.getByRole('button', { name: /^B-2/ }).click();
+  await page.getByRole('searchbox', { name: 'Conductor de B-2' }).fill('Óscar');
+  await expect(page.getByRole('button', { name: /Óscar Vidal Muñoz/ })).toBeVisible();
+  await ir(page, 'emergencia?s=asistencia');
+  await expect(page.getByRole('checkbox', { name: /Andrés Bittner Saldivia/ })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /Óscar Vidal Muñoz/ })).toHaveCount(0);
+  // Estadísticas · Máquinas: «Salidas por conductor» lo oculta por defecto y se puede mostrar desde Filtros.
+  await ir(page, 'admin/estadisticas/maquinas');
+  await expect(page.getByRole('heading', { name: 'Salidas por conductor' })).toBeVisible();
+  await expect(page.getByText(/salida\(s\) del conductor rentado no se muestran/)).toBeVisible();
+  await expect(page.getByText('Óscar Vidal Muñoz (rentado)')).toHaveCount(0);
+  const filtro = page.getByLabel('Conductor rentado');
+  if (!(await filtro.isVisible())) await page.getByRole('button', { name: /Filtros/ }).first().click();
+  await filtro.selectOption('si');
+  const ver = page.getByRole('button', { name: 'Ver resultados' });
+  if (await ver.isVisible()) await ver.click();
+  await expect(page.getByText('Óscar Vidal Muñoz (rentado)').first()).toBeVisible();
+  await expect(page.getByText(/salida\(s\) del conductor rentado no se muestran/)).toHaveCount(0);
+  expect(errores).toEqual([]);
+});

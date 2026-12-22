@@ -10,6 +10,7 @@ const PARTES: Array<[Filtros['pruebas'], string]> = [['reales', 'Solo reales'], 
 const ORIGEN: Array<[Filtros['origen'], string]> = [['todos', 'Todos'], ['excel', 'Histórico (Excel)'], ['app', 'Registrados en la app']];
 const GUARDIA: Array<[string, string]> = [['', 'Diurna y nocturna'], ['Diurna', 'Solo diurna'], ['Nocturna', 'Solo nocturna']];
 const ASIS: Array<[Filtros['asis'], string]> = [['todas', 'Llamado y cuartel'], ['llamado', 'Solo al llamado'], ['cuartel', 'Solo cubriendo cuartel']];
+const RENTADO: Array<[string, string]> = [['no', 'Ocultar'], ['si', 'Mostrar']];
 const AGRUPAR: Array<[Filtros['gran'], string]> = [['auto', 'Automático'], ['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']];
 const de = <T extends string>(ops: Array<[T, string]>, v: string) => ops.find((o) => o[0] === v)?.[1] ?? v;
 
@@ -22,6 +23,7 @@ function etiquetas(f: Filtros, d: DatosStats): string[] {
   if (f.maq) r.push(f.maq);
   if (f.gt) r.push('Guardia ' + f.gt.toLowerCase());
   if (f.asis && f.asis !== 'todas') r.push('Asistencia: ' + de(ASIS, f.asis).toLowerCase());
+  if (f.rentado) r.push('Con conductor rentado');
   if (f.gran !== 'auto') r.push('Por ' + de(AGRUPAR, f.gran).toLowerCase());
   return r;
 }
@@ -30,7 +32,7 @@ function Formulario({ f, setF, datos, hoy }: { f: Filtros; setF: (f: Filtros) =>
   const id = useId();
   const rapidos = useMemo(() => opcionesRapido(datos), [datos]);
   const set = <K extends keyof Filtros>(k: K, v: Filtros[K]) => setF({ ...f, [k]: v, ...(k === 'desde' || k === 'hasta' ? { rapido: '' } : {}) });
-  const sel = <T extends string>(k: keyof Filtros, etiqueta: string, ops: Array<[T, string]>) => (
+  const sel = <T extends string>(k: Exclude<keyof Filtros, 'rentado'>, etiqueta: string, ops: Array<[T, string]>) => (
     <Field etiqueta={etiqueta} htmlFor={id + k}>
       <Select id={id + k} value={f[k]} onChange={(e) => set(k, e.target.value as never)}>{ops.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
     </Field>
@@ -52,6 +54,11 @@ function Formulario({ f, setF, datos, hoy }: { f: Filtros; setF: (f: Filtros) =>
         {sel('maq', 'Máquina', [['', 'Todas'] as [string, string]].concat(MAQS.map((q): [string, string] => [q, q])))}
         {sel('gt', 'Guardia', GUARDIA)}
         {sel('asis', 'Asistencia a partes', ASIS)}
+        {datos.rentados.size > 0 && (
+          <Field etiqueta="Conductor rentado" htmlFor={id + 'rentado'} ayuda="En guardias y salidas por conductor.">
+            <Select id={id + 'rentado'} value={f.rentado ? 'si' : 'no'} onChange={(e) => set('rentado', e.target.value === 'si')}>{RENTADO.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
+          </Field>
+        )}
         {sel('gran', 'Agrupar por', AGRUPAR)}
       </div>
     </div>

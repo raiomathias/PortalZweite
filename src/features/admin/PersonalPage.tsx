@@ -17,7 +17,7 @@ const nombreDe = (p: Usuario) => p.nombre_persona || p.nombre || p.usuario;
 const categoriaDe = (p: Usuario) => CATEGORIAS[(p.categoria || 'activos') as Categoria] ?? String(p.categoria);
 
 function Marcas({ p }: { p: Usuario }) {
-  return <>{p.es_encargado && <Badge>Encargado</Badge>}{p.es_conductor && <Badge>Conductor</Badge>}{p.lista === false && <Badge tono="aviso">Fuera de las listas</Badge>}</>;
+  return <>{p.es_encargado && <Badge>Encargado</Badge>}{p.conductor_rentado ? <Badge tono="pri">Conductor rentado</Badge> : p.es_conductor && <Badge>Conductor</Badge>}{p.lista === false && <Badge tono="aviso">Fuera de las listas</Badge>}</>;
 }
 
 /** Personal: el Administrador de sistema gestiona; quien tiene «Estadísticas» solo ve la lista y las fichas. */
