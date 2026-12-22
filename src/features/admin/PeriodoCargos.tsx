@@ -105,7 +105,7 @@ export function HojaPeriodo({ abierto, onCerrar, onGuardado, datos, tramos, hoy,
       </div>
       {repetidas.map(([u, l]) => <Aviso key={u} tono="aviso">{nombreDe(u)} quedaría en más de un cargo: {l.join(' y ')}.</Aviso>)}
       <p role="status" className="text-[13px] text-tinta2">{plural(cuenta('mantiene'), 'se mantiene', 'se mantienen')} · {plural(cuenta('cambia'), 'cambia', 'cambian')} · {plural(cuenta('vacante'), 'vacante', 'vacantes')}{pendientes > 0 && ` · ${pendientes} por definir (no se modifican)`}</p>
-      <p className="text-xs text-tinta3">Quien asume o se mantiene en un cargo operativo tiene el rol «Oficial» durante el período y lo pierde al terminar. El permiso «Oficial» de la ficha en Personal es aparte y no cambia solo.</p>
+      <p className="text-xs text-tinta3">Los titulares operativos reciben solos el permiso y el rol «Oficial» al empezar el período y los pierden al terminar. No hay que cambiar nada en Personal.</p>
     </Sheet>
   );
 }

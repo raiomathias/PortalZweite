@@ -18,13 +18,15 @@ test('Roles: editar permisos del Ayudante y asignar personas', async ({ page }) 
   expect(errores).toEqual([]);
 });
 
-test('Preselecciones: crear con horario por día, editar un día y borrar', async ({ page }) => {
+test('Preselecciones: crear con horario por día, editar un día y borrar', async ({ page }, info) => {
+  // El mock comparte su estado entre pruebas en paralelo: cada proyecto busca su propia tarjeta.
+  const motivo = `Capacitación de rescate ${info.project.name}`;
   const errores = vigilarConsola(page);
   await ingresar(page);
   await ir(page, 'admin/preselecciones');
   await page.getByRole('button', { name: 'Nueva preselección' }).first().click();
   const d = page.getByRole('dialog');
-  await d.getByLabel('Motivo').fill('Capacitación de rescate');
+  await d.getByLabel('Motivo').fill(motivo);
   await d.getByRole('button', { name: 'Guardar' }).click();
   await expect(d.getByText('Elige al menos una persona.')).toBeVisible();
 
@@ -46,11 +48,11 @@ test('Preselecciones: crear con horario por día, editar un día y borrar', asyn
   await expect(page.getByText(/Preselección guardada/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Todas' }).click();
-  const tarjeta = page.locator('[data-preseleccion]').first();
-  await expect(tarjeta.getByText('Capacitación de rescate')).toBeVisible();
+  const tarjeta = page.locator('[data-preseleccion]').filter({ hasText: motivo }).first();
+  await expect(tarjeta.getByText(motivo)).toBeVisible();
   await expect(tarjeta.getByText(/3 días con horario propio/)).toBeVisible();
 
-  await tarjeta.getByRole('button', { name: 'Borrar Capacitación de rescate' }).click();
+  await tarjeta.getByRole('button', { name: `Borrar ${motivo}` }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Borrar' }).click();
   await expect(page.getByText('Preselección borrada.')).toBeVisible();
   expect(errores).toEqual([]);
