@@ -10,8 +10,8 @@ import { useRetardo } from '@/lib/hooks';
 import { PanelFiltros } from './comunes';
 import { DiffTabla, etiquetaCampo } from './DiffTabla';
 
-const ENTIDADES: Record<string, string> = { '': 'Todo', parte: 'Emergencias', guardia: 'Guardias', turno: 'Turnos semanales', turno_dia: 'Turnos por día', usuario: 'Accesos al panel' };
-const ENTIDAD_UNA: Record<string, string> = { parte: 'Emergencia', guardia: 'Guardia', turno: 'Turno semanal', turno_dia: 'Turno por día', usuario: 'Acceso al panel' };
+const ENTIDADES: Record<string, string> = { '': 'Todo', parte: 'Emergencias', guardia: 'Guardias', turno: 'Turnos semanales', turno_dia: 'Turnos por día', usuario: 'Accesos al panel', cargo: 'Claves radiales' };
+const ENTIDAD_UNA: Record<string, string> = { parte: 'Emergencia', guardia: 'Guardia', turno: 'Turno semanal', turno_dia: 'Turno por día', usuario: 'Acceso al panel', cargo: 'Clave radial' };
 const ACCIONES: Record<string, { texto: string; tono: 'exito' | 'aviso' | 'peligro' | 'pri' }> = {
   crear: { texto: 'Creación', tono: 'exito' }, actualizar: { texto: 'Actualización', tono: 'aviso' }, actualizar_admin: { texto: 'Edición desde el panel', tono: 'aviso' },
   eliminar: { texto: 'Eliminación', tono: 'peligro' }, eliminar_admin: { texto: 'Eliminación desde el panel', tono: 'peligro' },

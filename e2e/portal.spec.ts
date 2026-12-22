@@ -597,3 +597,41 @@ test('Claves radiales: cargos con período, mando con la clave del cargo y unió
   await expect(page.getByRole('cell', { name: '42', exact: true })).toHaveCount(0);
   expect(errores).toEqual([]);
 });
+
+test('Claves radiales: el próximo período se deja preparado y rige solo desde las 00:00 de Chile', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/cargos');
+  await page.getByRole('button', { name: /(Preparar|Editar) próximo período/ }).click();
+  const hoja = page.getByRole('dialog', { name: 'Próximo período' });
+  await expect(hoja.getByLabel('Desde')).toHaveValue('01-01-2027');
+  await expect(hoja.getByLabel('Hasta')).toHaveValue('31-12-2028');
+  await hoja.getByLabel('Próximo período de Teniente 4°').selectOption('mantiene');
+  await hoja.getByLabel('Próximo período de Capitán').selectOption('cambia');
+  // El mock se comparte entre proyectos: el otro puede haberlo dejado preparado ya con la misma persona.
+  const buscar = hoja.getByRole('searchbox', { name: 'Asume como Capitán' });
+  if (await buscar.isVisible()) {
+    await hoja.getByRole('button', { name: 'Guardar período' }).click();
+    await expect(page.getByText('Elige quién asume como Capitán.')).toBeVisible();
+    await buscar.fill('Andrés Bittner');
+    await hoja.getByRole('button', { name: /Andrés Bittner Saldivia/ }).click();
+  }
+  await expect(hoja.getByText(/\d se mantienen? · 1 cambia/)).toBeVisible();
+  await hoja.getByRole('button', { name: 'Guardar período' }).click();
+  await expect(hoja).toHaveCount(0);
+  await expect(page.getByText('Próximo período preparado:')).toBeVisible();
+  await expect(page.locator('[data-cargo="42"]').getByText('Hoy: Matías Schwerter Paredes (225)')).toBeVisible();
+  const linea = page.locator('[data-linea="42"]');
+  await expect(linea.getByText(/^Próximo: Andrés Bittner Saldivia \(244\), desde 01-01-2027 hasta 31-12-2028/)).toBeAttached();
+  // El mismo 42 en el parte: antes de medianoche es el titular saliente; a las 00:00 de Chile, el nuevo.
+  const titularEl = async (iso: string) => {
+    await page.evaluate((x) => localStorage.setItem('pz-reloj-mock', x), iso);
+    await ir(page, 'emergencia?s=cuando'); await page.reload();
+    await page.getByRole('searchbox', { name: 'Mando de Compañía (OBAC)' }).fill('42');
+  };
+  await titularEl('2026-12-31T23:59:00-03:00');
+  await expect(page.getByRole('button', { name: /Capitán · Matías Schwerter Paredes/ })).toBeVisible();
+  await titularEl('2027-01-01T00:00:00-03:00');
+  await expect(page.getByRole('button', { name: /Capitán · Andrés Bittner Saldivia/ })).toBeVisible();
+  expect(errores).toEqual([]);
+});

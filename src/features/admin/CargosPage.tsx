@@ -5,10 +5,11 @@ import * as api from '@/api';
 import type { AsignacionCargo, Cargo, CategoriaCargo, Persona } from '@/api/types';
 import { useCargos, useDirectorio } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
-import { Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, Input, ListaSkeleton, PersonaPicker, Select, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, Input, ListaSkeleton, PersonaPicker, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { titularEn } from '@/lib/cargos';
 import { fFecha, hoyISO, sumarDias } from '@/lib/fechas';
 import { msgError } from './comunes';
+import { HojaPeriodo, IconoPeriodo, LineaTiempo } from './PeriodoCargos';
 
 const I = { size: 18, strokeWidth: TRAZO };
 type EditCargo = { original: string | null; clave: string; nombre: string; orden: string; categoria: CategoriaCargo };
@@ -16,7 +17,7 @@ const CATEGORIAS: Array<{ id: CategoriaCargo; titulo: string; singular: string }
   { id: 'operativo', titulo: 'Operativos', singular: 'Operativo' },
   { id: 'administrativo', titulo: 'Administrativos', singular: 'Administrativo' },
 ];
-type EditAsig = { id: number | null; cargo: Cargo; persona: Persona | null; desde: string; hasta: string };
+type EditAsig = { id: number | null; cargo: Cargo; persona: Persona | null; desde: string; hasta: string; rol: boolean };
 
 /** Claves radiales de los cargos (Capitán 42, Teniente 4° 204…) y quién los tiene en cada período. Solo Administrador de sistema. */
 export default function CargosPage() {
@@ -28,9 +29,10 @@ export default function CargosPage() {
   const todos = [...dir.todos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const [cargo, setCargo] = useState<EditCargo | null>(null);
   const [asig, setAsig] = useState<EditAsig | null>(null);
+  const [periodo, setPeriodo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const hoy = hoyISO();
-  const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: ['cargos'] }), qc.invalidateQueries({ queryKey: ['stats-datos'] })]);
+  const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: ['cargos'] }), qc.invalidateQueries({ queryKey: ['stats-datos'] }), qc.invalidateQueries({ queryKey: ['admin', 'roles'] }), qc.invalidateQueries({ queryKey: ['admin', 'roles-usuarios'] })]);
   const nombreDe = (u: string, n?: string | null) => porClave.get(u)?.nombre ?? n ?? u;
 
   const guardarCargo = async () => {
@@ -53,7 +55,7 @@ export default function CargosPage() {
     setOcupado(true);
     try {
       // Al asignar un titular nuevo sin «hasta», la base cierra el período vigente anterior el día antes (todo o nada).
-      await api.pdAdminAsignacionGuardar(asig.id, asig.cargo.clave, asig.persona.clave, asig.desde, asig.hasta || null);
+      await api.pdAdminAsignacionGuardar(asig.id, asig.cargo.clave, asig.persona.clave, asig.desde, asig.hasta || null, asig.rol);
       toast.ok('Asignación guardada.'); await refrescar(); setAsig(null);
     } catch (e) { toast.error(msgError(e)); await refrescar(); } finally { setOcupado(false); }
   };
@@ -69,7 +71,16 @@ export default function CargosPage() {
       {q.isPending ? <ListaSkeleton filas={4} />
         : q.isError ? <ErrorState titulo="No se pudieron cargar los cargos" error={q.error} onReintentar={() => void q.refetch()} />
         : !q.datos.cargos.length ? <EmptyState tipo="busqueda" titulo="Todavía no hay cargos" texto="Agrega los cargos de la oficialidad y el directorio con su clave radial (ej. 42 · Capitán, 204 · Teniente 4°)." />
-        : CATEGORIAS.map((cat) => {
+        : <>
+        <div className="flex flex-wrap items-center gap-2.5 rounded-[14px] border border-linea bg-surf p-3.5">
+          <p className="min-w-0 flex-1 basis-[220px] text-[13.5px]">{(() => {
+            const f = q.datos.asignaciones.filter((a) => a.desde > hoy);
+            return f.length ? <><b>Próximo período preparado:</b> {f.length === 1 ? '1 cargo' : `${f.length} cargos`} desde el {fFecha(f.map((a) => a.desde).sort()[0])} a las 00:00.</> : <>Deja lista la próxima oficialidad: entra en vigencia sola en la fecha que indiques.</>;
+          })()}</p>
+          <Button tam="sm" variante="secundario" icono={IconoPeriodo} onClick={() => setPeriodo(true)}>{q.datos.asignaciones.some((a) => a.desde > hoy) ? 'Editar próximo período' : 'Preparar próximo período'}</Button>
+        </div>
+        <LineaTiempo datos={q.datos} hoy={hoy} nombreDe={nombreDe} />
+        {CATEGORIAS.map((cat) => {
           const cargos = q.datos.cargos.filter((c) => (c.categoria ?? 'operativo') === cat.id);
           return (
           <section key={cat.id} aria-label={cat.titulo} className="flex flex-col gap-2.5">
@@ -97,14 +108,14 @@ export default function CargosPage() {
                           <b className="block truncate font-medium">{nombreDe(a.usuario, a.nombre)} <span className="font-normal text-tinta2">({a.usuario})</span></b>
                           <span className="text-[12.5px] text-tinta2">Desde {fFecha(a.desde)}{a.hasta ? ` hasta ${fFecha(a.hasta)}` : ''}</span>
                         </div>
-                        {!a.hasta || a.hasta >= hoy ? (a.desde <= hoy && <Badge tono="pri">Vigente</Badge>) : null}
-                        <IconButton etiqueta={`Editar la asignación de ${nombreDe(a.usuario, a.nombre)} en ${c.nombre}`} onClick={() => setAsig({ id: a.id, cargo: c, persona: porClave.get(a.usuario) ?? { clave: a.usuario, nombre: a.nombre ?? a.usuario }, desde: a.desde, hasta: a.hasta ?? '' })}><Pencil {...I} /></IconButton>
+                        {!a.hasta || a.hasta >= hoy ? (a.desde <= hoy ? <Badge tono="pri">Vigente</Badge> : <Badge>Próximo</Badge>) : null}
+                        <IconButton etiqueta={`Editar la asignación de ${nombreDe(a.usuario, a.nombre)} en ${c.nombre}`} onClick={() => setAsig({ id: a.id, cargo: c, persona: porClave.get(a.usuario) ?? { clave: a.usuario, nombre: a.nombre ?? a.usuario }, desde: a.desde, hasta: a.hasta ?? '', rol: !!a.rol_oficial })}><Pencil {...I} /></IconButton>
                         <IconButton etiqueta={`Quitar a ${nombreDe(a.usuario, a.nombre)} de ${c.nombre}`} className="text-peligro" onClick={() => void quitarAsig(a, c)}><Trash2 {...I} /></IconButton>
                       </div>
                     ))}
                     {!lista.length && <p className="px-3 py-3 text-[13px] text-tinta2">Nadie asignado todavía.</p>}
                   </div>
-                  <Button tam="sm" variante="secundario" className="self-start" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setAsig({ id: null, cargo: c, persona: null, desde: hoy, hasta: '' })}>Asignar persona</Button>
+                  <Button tam="sm" variante="secundario" className="self-start" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setAsig({ id: null, cargo: c, persona: null, desde: hoy, hasta: '', rol: false })}>Asignar persona</Button>
                 </Card>
               );
             })}
@@ -112,6 +123,8 @@ export default function CargosPage() {
           </section>
           );
         })}
+        <HojaPeriodo abierto={periodo} onCerrar={() => setPeriodo(false)} onGuardado={refrescar} datos={q.datos} tramos={q.tramos} hoy={hoy} nombreDe={nombreDe} personas={todos} />
+        </>}
 
       <Sheet abierto={!!cargo} onCerrar={() => { if (!ocupado) setCargo(null); }} titulo={cargo?.original ? 'Editar cargo' : 'Nuevo cargo'} descripcion="La clave radial no puede ser la clave de voluntario de alguien."
         pie={<><Button variante="secundario" disabled={ocupado} onClick={() => setCargo(null)}>Cancelar</Button><Button cargando={ocupado} onClick={() => void guardarCargo()}>Guardar</Button></>}>
@@ -138,6 +151,12 @@ export default function CargosPage() {
               <Field etiqueta="Desde" htmlFor="as-desde"><FechaInput id="as-desde" value={asig.desde} onChange={(desde) => setAsig({ ...asig, desde })} /></Field>
               <Field etiqueta="Hasta" htmlFor="as-hasta" opcional><FechaInput id="as-hasta" value={asig.hasta} onChange={(hasta) => setAsig({ ...asig, hasta })} /></Field>
             </div>
+            {(asig.cargo.categoria ?? 'operativo') === 'operativo' && (
+              <div className="flex items-center gap-3 rounded-[14px] border border-linea px-3.5 py-2">
+                <div className="min-w-0 flex-1"><b className="block font-medium">Rol «Oficial»</b><span className="text-[12.5px] text-tinta2">Tiene los permisos del rol solo mientras dure el cargo.</span></div>
+                <Switch activo={asig.rol} onCambio={(rol) => setAsig({ ...asig, rol })} etiqueta="Rol Oficial durante el cargo" />
+              </div>
+            )}
             <p className="text-xs text-tinta3">Deja «Hasta» vacío si sigue en el cargo.</p>
             {asig.id == null && !asig.hasta && q.datos.asignaciones.some((a) => a.cargo === asig.cargo.clave && !a.hasta && a.desde < asig.desde) && (
               <Aviso tono="info">El período vigente de {nombreDe(q.datos.asignaciones.find((a) => a.cargo === asig.cargo.clave && !a.hasta)!.usuario)} se cerrará el {fFecha(sumarDias(asig.desde, -1))}.</Aviso>

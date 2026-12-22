@@ -86,8 +86,11 @@ export const pdCargos = () => rpc<T.CargosDatos>('pd_cargos');
 export const pdAdminCargoGuardar = (original: string | null, clave: string, nombre: string, orden: number, categoria: T.CategoriaCargo) =>
   rpc<unknown>('pd_admin_cargo_guardar', { p_clave_original: original, p_clave: clave, p_nombre: nombre, p_orden: orden, p_categoria: categoria });
 export const pdAdminCargoEliminar = (clave: string) => rpc<unknown>('pd_admin_cargo_eliminar', { p_clave: clave });
-export const pdAdminAsignacionGuardar = (id: number | null, cargo: string, usuario: string, desde: string, hasta: string | null) =>
-  rpc<unknown>('pd_admin_asignacion_guardar', { p_id: id, p_cargo: cargo, p_usuario: usuario, p_desde: desde, p_hasta: hasta });
+export const pdAdminAsignacionGuardar = (id: number | null, cargo: string, usuario: string, desde: string, hasta: string | null, rolOficial: boolean) =>
+  rpc<unknown>('pd_admin_asignacion_guardar', { p_id: id, p_cargo: cargo, p_usuario: usuario, p_desde: desde, p_hasta: hasta, p_rol_oficial: rolOficial });
+/** Prepara el próximo período de una vez (usuario null = vacante). Los cargos que no van en la lista no cambian. */
+export const pdAdminPeriodoGuardar = (desde: string, hasta: string | null, titulares: Array<{ cargo: string; usuario: string | null }>) =>
+  rpc<unknown>('pd_admin_periodo_guardar', { p_desde: desde, p_hasta: hasta, p_titulares: titulares });
 export const pdAdminAsignacionEliminar = (id: number) => rpc<unknown>('pd_admin_asignacion_eliminar', { p_id: id });
 export const pdAdminRolesUsuarios = () => rpc<Record<string, string[]>>('pd_admin_roles_usuarios');
 // Preselección de asistencia

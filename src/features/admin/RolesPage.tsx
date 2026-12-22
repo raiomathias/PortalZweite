@@ -84,6 +84,7 @@ function TarjetaRol({ rol }: { rol: Rol }) {
           {orden.map((c) => <PersonaChip key={c} persona={persona(c)} onQuitar={() => setPersonas((l) => l.filter((x) => x !== c))} />)}
           {!personas.length && <p className="text-[13px] text-tinta2">Nadie tiene este rol todavía.</p>}
         </div>
+        {!!rol.por_cargo?.length && <p className="mt-2 text-[12.5px] text-tinta2">Hoy también lo {rol.por_cargo.length === 1 ? 'tiene' : 'tienen'} por su cargo (Claves radiales): {rol.por_cargo.map((c) => persona(c).nombre).join(', ')}.</p>}
         <Button tam="sm" variante="secundario" className="mt-2" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setElegir(true)}>Asignar personas</Button>
       </div>
       <div className="flex justify-end gap-2 border-t border-linea pt-3">

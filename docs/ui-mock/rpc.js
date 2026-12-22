@@ -247,8 +247,16 @@ function handle(name, a) {
       if (a.p_id == null && !hasta) D.ASIGNACIONES.forEach(x => { if (x.cargo === a.p_cargo && !x.hasta && x.desde < a.p_desde) x.hasta = D.addDays(a.p_desde, -1); });
       const choque = D.ASIGNACIONES.find(x => x.cargo === a.p_cargo && x.id !== a.p_id && x.desde <= (hasta || '9999-12-31') && (x.hasta || '9999-12-31') >= a.p_desde);
       if (choque) return { __error: { message: 'Ese período se cruza con el de ' + nombre(choque.usuario), code: 'P0001' } };
-      if (a.p_id != null) Object.assign(D.ASIGNACIONES.find(x => x.id === a.p_id), { cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
-      else D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
+      if (a.p_id != null) Object.assign(D.ASIGNACIONES.find(x => x.id === a.p_id), { cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta, rol_oficial: !!a.p_rol_oficial });
+      else D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta, rol_oficial: !!a.p_rol_oficial });
+      return { ok: true };
+    }
+    case 'pd_admin_periodo_guardar': {
+      const hoy = D.HOY, lista = a.p_titulares || [], cs = lista.map(t => t.cargo);
+      if (!a.p_desde || a.p_desde <= hoy) return { __error: { message: 'El próximo período debe empezar después de hoy', code: 'P0001' } };
+      for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (cs.includes(D.ASIGNACIONES[j].cargo) && D.ASIGNACIONES[j].desde > hoy) D.ASIGNACIONES.splice(j, 1);
+      D.ASIGNACIONES.forEach(x => { if (cs.includes(x.cargo) && (!x.hasta || x.hasta >= hoy)) x.hasta = D.addDays(a.p_desde, -1); });
+      lista.filter(t => t.usuario).forEach(t => D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: t.cargo, usuario: t.usuario, desde: a.p_desde, hasta: a.p_hasta || null, rol_oficial: (D.CARGOS.find(c => c.clave === t.cargo) || {}).categoria === 'operativo' }));
       return { ok: true };
     }
     case 'pd_admin_asignacion_eliminar': { const i = D.ASIGNACIONES.findIndex(x => x.id === a.p_id); if (i >= 0) D.ASIGNACIONES.splice(i, 1); return { ok: true }; }
