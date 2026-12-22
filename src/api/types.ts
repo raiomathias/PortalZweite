@@ -33,7 +33,8 @@ export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria
 /** Permisos que se dan a un rol (Ayudante, Oficial…). Los menús del panel salen de aquí. */
 export type PermisoRol = 'emergencias' | 'emergencias_editar' | 'guardias' | 'estadisticas' | 'auditoria' | 'tarjeta_cia' | 'preselecciones' | 'preselecciones_todas';
 export interface MenusAdmin { admin?: boolean; menus: MenuAdmin[]; permisos?: PermisoRol[] }
-export interface Rol { rol: string; nombre: string; permisos: PermisoRol[]; personas: string[] }
+export interface Rol { rol: string; nombre: string; permisos: PermisoRol[]; personas: string[];
+  /** Quienes tienen hoy el rol por su cargo (desde `cargos_periodos.sql`). */ por_cargo?: string[] }
 export interface RolesAdmin { permisos: PermisoRol[]; roles: Rol[] }
 /** Tramo de una preselección, en hora local: «YYYY-MM-DDTHH:MM». */
 export interface Tramo { inicio: string; fin: string }
@@ -158,7 +159,8 @@ export interface StatsDatos {
 export type CategoriaCargo = 'operativo' | 'administrativo';
 export interface Cargo { clave: string; nombre: string; orden: number; /** Desde `cargos_categorias.sql`. */ categoria?: CategoriaCargo }
 /** Persona en un cargo durante un período (`hasta` null = vigente). */
-export interface AsignacionCargo { id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null }
+export interface AsignacionCargo { id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null;
+  /** Da el rol «Oficial» mientras está vigente (desde `cargos_periodos.sql`). */ rol_oficial?: boolean }
 export interface CargosDatos { cargos: Cargo[]; asignaciones: AsignacionCargo[] }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
 export type PayloadPdf = Record<string, unknown> & { idParte: string };

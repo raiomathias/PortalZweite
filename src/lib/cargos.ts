@@ -1,3 +1,5 @@
+import { hoyISO } from './fechas';
+
 /**
  * Claves radiales de cargos (oficialidad y directorio).
  * Un voluntario votado como oficial usa por radio la clave del cargo (ej. Capitán 42) y conserva su clave de voluntario.
@@ -5,11 +7,10 @@
  */
 export interface TramoCargo { cargo: string; usuario: string; desde: string; hasta: string | null }
 
-const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-/** Clave de voluntario de quien tenía el cargo en la fecha (o null si nadie). Sin fecha: hoy. */
+/** Clave de voluntario de quien tenía el cargo en la fecha (o null si nadie). Sin fecha: hoy en Chile. */
 export function titularEn(tramos: readonly TramoCargo[], cargo: string, fecha?: string | null): string | null {
-  const f = (fecha || hoyIso()).slice(0, 10);
+  const f = (fecha || hoyISO()).slice(0, 10);
   let mejor: TramoCargo | null = null;
   for (const t of tramos) if (t.cargo === cargo && t.desde <= f && (!t.hasta || t.hasta >= f) && (!mejor || t.desde > mejor.desde)) mejor = t;
   return mejor ? mejor.usuario : null;
