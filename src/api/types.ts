@@ -159,8 +159,7 @@ export interface StatsDatos {
 export type CategoriaCargo = 'operativo' | 'administrativo';
 export interface Cargo { clave: string; nombre: string; orden: number; /** Desde `cargos_categorias.sql`. */ categoria?: CategoriaCargo }
 /** Persona en un cargo durante un período (`hasta` null = vigente). */
-export interface AsignacionCargo { id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null;
-  /** Da el rol «Oficial» mientras está vigente (desde `cargos_periodos.sql`). */ rol_oficial?: boolean }
+export interface AsignacionCargo { id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null }
 export interface CargosDatos { cargos: Cargo[]; asignaciones: AsignacionCargo[] }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
 export type PayloadPdf = Record<string, unknown> & { idParte: string };

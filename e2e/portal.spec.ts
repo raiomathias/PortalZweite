@@ -623,6 +623,14 @@ test('Claves radiales: el próximo período se deja preparado y rige solo desde 
   await expect(page.locator('[data-cargo="42"]').getByText('Hoy: Matías Schwerter Paredes (225)')).toBeVisible();
   const linea = page.locator('[data-linea="42"]');
   await expect(linea.getByText(/^Próximo: Andrés Bittner Saldivia \(244\), desde 01-01-2027 hasta 31-12-2028/)).toBeAttached();
+  // «Oficial» viene con el cargo: se ve en Roles y en la ficha, sin asignarlo a mano.
+  await ir(page, 'admin/roles');
+  await expect(page.locator('[data-rol="oficial"]').getByText(/por su cargo \(Claves radiales\):.*Felipe Andrade Gallardo/)).toBeVisible();
+  await ir(page, 'admin/personal');
+  await page.getByRole('searchbox', { name: 'Buscar personal' }).fill('Felipe Andrade');
+  await page.getByRole('button', { name: 'Editar a Felipe Andrade Gallardo' }).or(page.getByRole('button', { name: /^Felipe Andrade Gallardo Clave 226/ })).first().click();
+  await expect(page.getByText(/permisos de «Oficial» por ser Teniente 4° \(204\)/)).toBeVisible();
+  await page.keyboard.press('Escape');
   // El mismo 42 en el parte: antes de medianoche es el titular saliente; a las 00:00 de Chile, el nuevo.
   const titularEl = async (iso: string) => {
     await page.evaluate((x) => localStorage.setItem('pz-reloj-mock', x), iso);

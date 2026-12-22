@@ -163,6 +163,8 @@ const ESTADOS = [
 
 const opts = { failPerfil: false };
 
+// Titulares de cargos operativos: tienen «Oficial» por su cargo.
+const oficiales = () => D.ASIGNACIONES.filter(x => x.desde <= D.HOY && (!x.hasta || x.hasta >= D.HOY) && D.CARGOS.some(c => c.clave === x.cargo && c.categoria === 'operativo')).map(x => x.usuario);
 // Roles y preselecciones (en memoria).
 const PERMISOS = ['emergencias', 'emergencias_editar', 'guardias', 'estadisticas', 'auditoria', 'tarjeta_cia', 'preselecciones', 'preselecciones_todas'];
 const ROLES = [
@@ -227,8 +229,8 @@ function handle(name, a) {
       };
     case 'cerrar_sesion': return null;
     case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'preselecciones', 'cargos', 'roles'], permisos: PERMISOS };
-    case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES };
-    case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.forEach(u => { (o[u] = o[u] || []).push(r.rol); })); return o; }
+    case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES.map(r => ({ ...r, por_cargo: r.rol === 'oficial' ? oficiales().filter(u => !r.personas.includes(u)) : [] })) };
+    case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.concat(r.rol === 'oficial' ? oficiales() : []).forEach(u => { if (!(o[u] = o[u] || []).includes(r.rol)) o[u].push(r.rol); })); return o; }
     case 'pd_cargos': return { cargos: D.CARGOS.slice().sort((x, y) => x.orden - y.orden || x.clave.localeCompare(y.clave)), asignaciones: D.ASIGNACIONES.map(x => ({ ...x, nombre: nombre(x.usuario) })) };
     case 'pd_admin_cargo_guardar': {
       const clave = String(a.p_clave || '').trim(), nom = String(a.p_nombre || '').trim();
@@ -247,8 +249,8 @@ function handle(name, a) {
       if (a.p_id == null && !hasta) D.ASIGNACIONES.forEach(x => { if (x.cargo === a.p_cargo && !x.hasta && x.desde < a.p_desde) x.hasta = D.addDays(a.p_desde, -1); });
       const choque = D.ASIGNACIONES.find(x => x.cargo === a.p_cargo && x.id !== a.p_id && x.desde <= (hasta || '9999-12-31') && (x.hasta || '9999-12-31') >= a.p_desde);
       if (choque) return { __error: { message: 'Ese período se cruza con el de ' + nombre(choque.usuario), code: 'P0001' } };
-      if (a.p_id != null) Object.assign(D.ASIGNACIONES.find(x => x.id === a.p_id), { cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta, rol_oficial: !!a.p_rol_oficial });
-      else D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta, rol_oficial: !!a.p_rol_oficial });
+      if (a.p_id != null) Object.assign(D.ASIGNACIONES.find(x => x.id === a.p_id), { cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
+      else D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
       return { ok: true };
     }
     case 'pd_admin_periodo_guardar': {
@@ -256,7 +258,7 @@ function handle(name, a) {
       if (!a.p_desde || a.p_desde <= hoy) return { __error: { message: 'El próximo período debe empezar después de hoy', code: 'P0001' } };
       for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (cs.includes(D.ASIGNACIONES[j].cargo) && D.ASIGNACIONES[j].desde > hoy) D.ASIGNACIONES.splice(j, 1);
       D.ASIGNACIONES.forEach(x => { if (cs.includes(x.cargo) && (!x.hasta || x.hasta >= hoy)) x.hasta = D.addDays(a.p_desde, -1); });
-      lista.filter(t => t.usuario).forEach(t => D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: t.cargo, usuario: t.usuario, desde: a.p_desde, hasta: a.p_hasta || null, rol_oficial: (D.CARGOS.find(c => c.clave === t.cargo) || {}).categoria === 'operativo' }));
+      lista.filter(t => t.usuario).forEach(t => D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: t.cargo, usuario: t.usuario, desde: a.p_desde, hasta: a.p_hasta || null }));
       return { ok: true };
     }
     case 'pd_admin_asignacion_eliminar': { const i = D.ASIGNACIONES.findIndex(x => x.id === a.p_id); if (i >= 0) D.ASIGNACIONES.splice(i, 1); return { ok: true }; }

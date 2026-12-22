@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, Trash2 } from 'lucide-react';
 import * as api from '@/api';
 import type { MenuAdmin, Usuario } from '@/api/types';
-import { ROL_ADMIN } from '@/auth/sesion';
+import { ROL_ADMIN, useCargos } from '@/auth/sesion';
+import { titularEn } from '@/lib/cargos';
 import { Aviso, Button, Field, Input, Marca, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { CATEGORIAS } from '@/lib/formato';
 import { msgError } from './comunes';
@@ -27,6 +28,9 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
   const [ver, setVer] = useState(false);
   const [ocupado, setOcupado] = useState<null | 'guardar' | 'eliminar'>(null);
   const editando = objetivo?.modo === 'editar' ? objetivo.persona : null;
+  const { datos: cargos, tramos } = useCargos();
+  // «Oficial» por el cargo: lo da la base mientras dura el período; la ficha guarda el permiso de siempre.
+  const cargo = editando ? cargos.cargos.find((c) => (c.categoria ?? 'operativo') === 'operativo' && titularEn(tramos, c.clave) === editando.usuario) : undefined;
 
   useEffect(() => {
     if (!objetivo) return;
@@ -89,7 +93,7 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
         <div className="grid gap-3 sm:grid-cols-2">
           <Field etiqueta="Clave o usuario" htmlFor="ap-usuario" error={err.usuario} ayuda={editando ? 'La clave no se puede cambiar.' : undefined}><Input id="ap-usuario" value={f.usuario} disabled={!!editando} invalido={!!err.usuario} autoComplete="off" onChange={(e) => set({ usuario: e.target.value })} /></Field>
           <Field etiqueta="Nombre completo" htmlFor="ap-nombre" error={err.nombre}><Input id="ap-nombre" value={f.nombre} invalido={!!err.nombre} autoComplete="off" onChange={(e) => set({ nombre: e.target.value })} /></Field>
-          <Field etiqueta="Rol" htmlFor="ap-permisos">
+          <Field etiqueta="Rol" htmlFor="ap-permisos" ayuda={cargo ? `Hoy tiene además los permisos de «Oficial» por ser ${cargo.nombre} (${cargo.clave}). Al dejar el cargo vuelve a este rol.` : undefined}>
             <Select id="ap-permisos" value={f.permisos} onChange={(e) => set({ permisos: e.target.value })}>
               {(ROLES.includes(f.permisos) ? ROLES : [f.permisos, ...ROLES]).map((r) => <option key={r}>{r}</option>)}
             </Select>
