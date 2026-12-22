@@ -236,8 +236,8 @@ function handle(name, a) {
       if (D.P[clave] && !D.CARGOS.some(c => c.clave === clave)) return { __error: { message: 'La clave ' + clave + ' ya es la clave de voluntario de ' + nombre(clave), code: 'P0001' } };
       if (clave !== a.p_clave_original && D.CARGOS.some(c => c.clave === clave)) return { __error: { message: 'Ya existe un cargo con la clave ' + clave, code: 'P0001' } };
       const c = a.p_clave_original ? D.CARGOS.find(x => x.clave === a.p_clave_original) : null;
-      if (c) { D.ASIGNACIONES.forEach(x => { if (x.cargo === c.clave) x.cargo = clave; }); Object.assign(c, { clave, nombre: nom, orden: Number(a.p_orden) || 0 }); }
-      else D.CARGOS.push({ clave, nombre: nom, orden: Number(a.p_orden) || 0 });
+      if (c) { D.ASIGNACIONES.forEach(x => { if (x.cargo === c.clave) x.cargo = clave; }); Object.assign(c, { clave, nombre: nom, orden: Number(a.p_orden) || 0, categoria: a.p_categoria || c.categoria }); }
+      else D.CARGOS.push({ clave, nombre: nom, orden: Number(a.p_orden) || 0, categoria: a.p_categoria || 'operativo' });
       return { ok: true, clave };
     }
     case 'pd_admin_cargo_eliminar': { const i = D.CARGOS.findIndex(c => c.clave === a.p_clave); if (i < 0) return { __error: { message: 'No existe el cargo', code: 'P0001' } }; D.CARGOS.splice(i, 1); for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (D.ASIGNACIONES[j].cargo === a.p_clave) D.ASIGNACIONES.splice(j, 1); return { ok: true }; }

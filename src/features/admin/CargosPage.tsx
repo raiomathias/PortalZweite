@@ -2,16 +2,20 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import * as api from '@/api';
-import type { AsignacionCargo, Cargo, Persona } from '@/api/types';
+import type { AsignacionCargo, Cargo, CategoriaCargo, Persona } from '@/api/types';
 import { useCargos, useDirectorio } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
-import { Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, Input, ListaSkeleton, PersonaPicker, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, Input, ListaSkeleton, PersonaPicker, Select, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { titularEn } from '@/lib/cargos';
 import { fFecha, hoyISO, sumarDias } from '@/lib/fechas';
 import { msgError } from './comunes';
 
 const I = { size: 18, strokeWidth: TRAZO };
-type EditCargo = { original: string | null; clave: string; nombre: string; orden: string };
+type EditCargo = { original: string | null; clave: string; nombre: string; orden: string; categoria: CategoriaCargo };
+const CATEGORIAS: Array<{ id: CategoriaCargo; titulo: string; singular: string }> = [
+  { id: 'operativo', titulo: 'Operativos', singular: 'Operativo' },
+  { id: 'administrativo', titulo: 'Administrativos', singular: 'Administrativo' },
+];
 type EditAsig = { id: number | null; cargo: Cargo; persona: Persona | null; desde: string; hasta: string };
 
 /** Claves radiales de los cargos (Capitán 42, Teniente 4° 204…) y quién los tiene en cada período. Solo Administrador de sistema. */
@@ -34,7 +38,7 @@ export default function CargosPage() {
     const clave = cargo.clave.trim(), nombre = cargo.nombre.trim();
     if (!clave || !nombre) { toast.error(!clave ? 'Escribe la clave radial.' : 'Escribe el nombre del cargo.'); return; }
     setOcupado(true);
-    try { await api.pdAdminCargoGuardar(cargo.original, clave, nombre, Number(cargo.orden) || 0); toast.ok('Cargo guardado.'); await refrescar(); setCargo(null); }
+    try { await api.pdAdminCargoGuardar(cargo.original, clave, nombre, Number(cargo.orden) || 0, cargo.categoria); toast.ok('Cargo guardado.'); await refrescar(); setCargo(null); }
     catch (e) { toast.error(msgError(e)); } finally { setOcupado(false); }
   };
   const eliminarCargo = async (c: Cargo) => {
@@ -61,13 +65,18 @@ export default function CargosPage() {
   return (
     <>
       <Titulo detalle="Cada cargo tiene su clave radial. Asigna quién lo tiene y desde cuándo: en estadísticas y PDF, lo registrado con la clave del cargo (mando, conductor) se suma a la clave de voluntario de quien lo tenía en esa fecha."
-        accion={<Button tam="sm" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => setCargo({ original: null, clave: '', nombre: '', orden: String((q.datos.cargos.at(-1)?.orden ?? 0) + 1) })}>Nuevo cargo</Button>}>Claves radiales</Titulo>
+        accion={<Button tam="sm" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => setCargo({ original: null, clave: '', nombre: '', orden: String((q.datos.cargos.at(-1)?.orden ?? 0) + 1), categoria: 'operativo' })}>Nuevo cargo</Button>}>Claves radiales</Titulo>
       {q.isPending ? <ListaSkeleton filas={4} />
         : q.isError ? <ErrorState titulo="No se pudieron cargar los cargos" error={q.error} onReintentar={() => void q.refetch()} />
         : !q.datos.cargos.length ? <EmptyState tipo="busqueda" titulo="Todavía no hay cargos" texto="Agrega los cargos de la oficialidad y el directorio con su clave radial (ej. 42 · Capitán, 204 · Teniente 4°)." />
-        : (
+        : CATEGORIAS.map((cat) => {
+          const cargos = q.datos.cargos.filter((c) => (c.categoria ?? 'operativo') === cat.id);
+          return (
+          <section key={cat.id} aria-label={cat.titulo} className="flex flex-col gap-2.5">
+          <h3 className="eyebrow">{cat.titulo}</h3>
+          {!cargos.length && <p className="text-[13px] text-tinta2">No hay cargos en esta categoría.</p>}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {q.datos.cargos.map((c) => {
+            {cargos.map((c) => {
               const lista = q.datos.asignaciones.filter((a) => a.cargo === c.clave).sort((a, b) => b.desde.localeCompare(a.desde));
               const titular = titularEn(q.tramos, c.clave, hoy);
               return (
@@ -75,10 +84,10 @@ export default function CargosPage() {
                   <div className="flex items-start gap-2">
                     <span className="titulo grid h-10 min-w-[52px] place-items-center rounded-[9px] bg-pri px-2 text-[18px] text-white">{c.clave}</span>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-[17px] font-semibold">{c.nombre}</h3>
+                      <h4 className="text-[17px] font-semibold">{c.nombre}</h4>
                       <span className="text-[12.5px] text-tinta2">{titular ? `Hoy: ${nombreDe(titular)} (${titular})` : 'Sin titular vigente'}</span>
                     </div>
-                    <IconButton etiqueta={`Editar el cargo ${c.nombre}`} onClick={() => setCargo({ original: c.clave, clave: c.clave, nombre: c.nombre, orden: String(c.orden) })}><Pencil {...I} /></IconButton>
+                    <IconButton etiqueta={`Editar el cargo ${c.nombre}`} onClick={() => setCargo({ original: c.clave, clave: c.clave, nombre: c.nombre, orden: String(c.orden), categoria: c.categoria ?? 'operativo' })}><Pencil {...I} /></IconButton>
                     <IconButton etiqueta={`Eliminar el cargo ${c.nombre}`} className="text-peligro" onClick={() => void eliminarCargo(c)}><Trash2 {...I} /></IconButton>
                   </div>
                   <div className="overflow-hidden rounded-[14px] border border-linea">
@@ -100,7 +109,9 @@ export default function CargosPage() {
               );
             })}
           </div>
-        )}
+          </section>
+          );
+        })}
 
       <Sheet abierto={!!cargo} onCerrar={() => { if (!ocupado) setCargo(null); }} titulo={cargo?.original ? 'Editar cargo' : 'Nuevo cargo'} descripcion="La clave radial no puede ser la clave de voluntario de alguien."
         pie={<><Button variante="secundario" disabled={ocupado} onClick={() => setCargo(null)}>Cancelar</Button><Button cargando={ocupado} onClick={() => void guardarCargo()}>Guardar</Button></>}>
@@ -110,6 +121,9 @@ export default function CargosPage() {
               <Input id="cg-clave" value={cargo.clave} autoComplete="off" onChange={(e) => setCargo({ ...cargo, clave: e.target.value })} />
             </Field>
             <Field etiqueta="Nombre del cargo" htmlFor="cg-nombre"><Input id="cg-nombre" value={cargo.nombre} placeholder="Ej.: Capitán" onChange={(e) => setCargo({ ...cargo, nombre: e.target.value })} /></Field>
+            <Field etiqueta="Categoría" htmlFor="cg-categoria">
+              <Select id="cg-categoria" value={cargo.categoria} onChange={(e) => setCargo({ ...cargo, categoria: e.target.value as CategoriaCargo })}>{CATEGORIAS.map((x) => <option key={x.id} value={x.id}>{x.singular}</option>)}</Select>
+            </Field>
             <Field etiqueta="Orden" htmlFor="cg-orden" opcional ayuda="Para ordenar la lista (y las sugerencias al elegir mando o conductor)."><Input id="cg-orden" inputMode="numeric" value={cargo.orden} onChange={(e) => setCargo({ ...cargo, orden: e.target.value.replace(/\D/g, '') })} /></Field>
           </div>
         )}
