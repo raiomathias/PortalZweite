@@ -9,7 +9,8 @@ function directorio() {
   const per = c => D.PERSONAS.filter(p => p[2] === c).map(p => ({ clave: p[0], nombre: p[1] }));
   return {
     honorarios: per('honorarios'), activos: per('activos'), confederados: per('confederados'), aspirantes: per('aspirantes'),
-    conductores: D.PERSONAS.filter(p => p[4]).map(p => ({ clave: p[0], nombre: p[1] })),
+    conductores: D.PERSONAS.filter(p => p[4]).map(p => ({ clave: p[0], nombre: p[1] })).concat(D.RENTADO.rentado === false ? [] : [{ clave: D.RENTADO.clave, nombre: D.RENTADO.nombre }]),
+    rentados: D.RENTADO.rentado === false ? [] : [{ clave: D.RENTADO.clave, nombre: D.RENTADO.nombre }],
     jefes: D.PERSONAS.filter(p => p[3] === 'Oficial' || p[0] === ADMIN).map(p => ({ clave: p[0], nombre: p[1] })),
     todos: D.PERSONAS.map(p => ({ clave: p[0], nombre: p[1] }))
   };
@@ -17,8 +18,8 @@ function directorio() {
 function usuarios() {
   return D.PERSONAS.map(p => ({
     usuario: p[0], nombre: p[1], nombre_persona: p[1], permisos: p[3],
-    contrasena: 'Germania' + p[0].replace(/\D/g, '') + '!', es_encargado: p[5], es_conductor: p[4], lista: p[0] !== '251', categoria: p[2], foto_url: null
-  })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    contrasena: 'Germania' + p[0].replace(/\D/g, '') + '!', es_encargado: p[5], es_conductor: p[4], lista: p[0] !== '251', categoria: p[2], foto_url: null, conductor_rentado: false
+  })).concat([{ usuario: D.RENTADO.clave, nombre: D.RENTADO.nombre, nombre_persona: D.RENTADO.nombre, permisos: 'Voluntario', contrasena: 'Germania262!', es_encargado: false, es_conductor: true, lista: false, categoria: 'activos', foto_url: null, conductor_rentado: D.RENTADO.rentado !== false }]).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 function rango(desde, hasta) {
   if (!desde) { const h = D.HOY; return { desde: h.slice(0, 8) + '01', hasta: h.slice(0, 8) + '30' }; }
@@ -147,9 +148,9 @@ function payloadPdf(id) {
 }
 function statsDatos() {
   return {
-    partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), r: p.reportado_por, a: D.asistencia.filter(s => s.parte_id === p.id).map(s => [s.clave, s.categoria, !!s.cuartel]) })),
+    partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), r: p.reportado_por, a: D.asistencia.filter(s => s.parte_id === p.id).map(s => [s.clave, s.categoria, !!s.cuartel]), u: D.unidades.filter(u => u.parte_id === p.id).sort((a, b) => a.id - b.id).map(u => [u.unidad, u.conductor || null]) })),
     guardias: D.guardias.map(g => ({ id: g.id, f: g.fecha, t: g.tipo, x: g.creado_por === 'Importación Excel', cp: g.creado_por, i: g.integrantes.map(i => [i.clave, i.de_turno, i.observacion, i.es_jefe, i.es_conductor]) })),
-    personas: D.PERSONAS.map(p => [p[0], p[1], p[2], p[0] !== '251', p[3]]).sort((a, b) => a[1].localeCompare(b[1], 'es'))
+    personas: D.PERSONAS.map(p => [p[0], p[1], p[2], p[0] !== '251', p[3], false]).concat([[D.RENTADO.clave, D.RENTADO.nombre, 'activos', false, 'Voluntario', D.RENTADO.rentado !== false]]).sort((a, b) => a[1].localeCompare(b[1], 'es'))
   };
 }
 
@@ -267,6 +268,10 @@ function handle(name, a) {
       return base;
     }
     case 'listar_usuarios': return usuarios();
+    case 'pd_set_conductor_rentado': {
+      if (a.p_usuario !== D.RENTADO.clave) return { __error: { message: 'En el mock solo se puede marcar a ' + D.RENTADO.nombre } };
+      D.RENTADO.rentado = !!a.p_rentado; return { ok: true, usuario: a.p_usuario, conductor_rentado: !!a.p_rentado };
+    }
     case 'obtener_auditoria_sistema': return D.auditoriaSistema;
     case 'pd_admin_emergencias': {
       const t = (a.p_texto || '').toLowerCase(); const pr = a.p_pruebas || 'reales';

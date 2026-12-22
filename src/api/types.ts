@@ -26,6 +26,8 @@ export interface Persona { clave: string; nombre: string; foto_url?: string | nu
 export interface Directorio {
   honorarios: Persona[]; activos: Persona[]; confederados: Persona[]; aspirantes: Persona[];
   conductores: Persona[]; jefes: Persona[]; todos: Persona[];
+  /** Conductores rentados (no voluntarios, sin lista): solo se eligen como conductor. Incluidos también en `conductores`. */
+  rentados?: Persona[];
 }
 export type MenuAdmin = 'emergencias' | 'guardias' | 'estadisticas' | 'auditoria' | 'personal' | 'preselecciones' | 'roles';
 /** Permisos que se dan a un rol (Ayudante, Oficial…). Los menús del panel salen de aquí. */
@@ -63,6 +65,8 @@ export interface DatosMaterial {
 export interface Usuario {
   usuario: string; nombre: string; nombre_persona?: string; permisos: string; contrasena?: string | null;
   es_encargado: boolean; es_conductor: boolean; lista: boolean; categoria: Categoria | string; foto_url: string | null;
+  /** Conductor contratado, no voluntario (`conductor_rentado.sql`). */
+  conductor_rentado?: boolean;
 }
 export interface AuditoriaSistema {
   id: number; accion: string; tabla_afectada: string; registro_afectado: string; usuario_responsable: string; created_at: string;
@@ -141,10 +145,12 @@ export interface AuditoriaPd {
 /** Datos compactos de estadísticas (`pd_admin_stats_datos`). */
 export interface StatsDatos {
   partes: Array<{ id: number; c: string; f: string; hi: string; ht: string; t: string; d: string; m: string[]; p: boolean; x: boolean;
-    /** Clave de quien reportó el parte (desde `ficha_persona.sql`). */ r?: string | null; a: Array<[string, string] | [string, string, boolean]> }>;
+    /** Clave de quien reportó el parte (desde `ficha_persona.sql`). */ r?: string | null; a: Array<[string, string] | [string, string, boolean]>;
+    /** Máquinas que salieron y su conductor: [unidad, clave del conductor] (desde `conductor_rentado.sql`). */ u?: Array<[string, string | null]> }>;
   guardias: Array<{ id: number; f: string; t: string; x: boolean;
     /** Nombre de quien creó la guardia (desde `ficha_persona.sql`). */ cp?: string | null; i: Array<[string, boolean, string | null, boolean, boolean]> }>;
-  personas: Array<[string, string, string, boolean, string]>;
+  /** [clave, nombre, categoría, lista, permisos, conductor rentado (desde `conductor_rentado.sql`)]. */
+  personas: Array<[string, string, string, boolean, string] | [string, string, string, boolean, string, boolean]>;
 }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
 export type PayloadPdf = Record<string, unknown> & { idParte: string };

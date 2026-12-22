@@ -13,8 +13,8 @@ export const ROLES = ['Aspirante', 'Voluntario', 'Encargado de material menor', 
 export const MENUS_DELEGABLES: Array<[MenuAdmin, string]> = [['estadisticas', 'Estadísticas'], ['emergencias', 'Emergencias'], ['guardias', 'Guardias'], ['auditoria', 'Auditoría']];
 export const ETIQUETA_MENU: Record<string, string> = Object.fromEntries(MENUS_DELEGABLES);
 
-interface Form { usuario: string; nombre: string; contrasena: string; permisos: string; esEncargado: boolean; esConductor: boolean; lista: boolean; categoria: string; menus: MenuAdmin[] }
-const VACIO: Form = { usuario: '', nombre: '', contrasena: '', permisos: 'Aspirante', esEncargado: false, esConductor: false, lista: true, categoria: 'activos', menus: [] };
+interface Form { usuario: string; nombre: string; contrasena: string; permisos: string; esEncargado: boolean; esConductor: boolean; lista: boolean; rentado: boolean; categoria: string; menus: MenuAdmin[] }
+const VACIO: Form = { usuario: '', nombre: '', contrasena: '', permisos: 'Aspirante', esEncargado: false, esConductor: false, lista: true, rentado: false, categoria: 'activos', menus: [] };
 export type ObjetivoPersona = { modo: 'nuevo' } | { modo: 'editar'; persona: Usuario };
 
 /** Crear o editar una persona (mismos datos que la app anterior) y delegar menús del panel. */
@@ -33,7 +33,7 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
     setErr({}); setVer(false);
     if (objetivo.modo === 'nuevo') { setF(VACIO); return; }
     const p = objetivo.persona;
-    setF({ usuario: p.usuario, nombre: p.nombre_persona || p.nombre || '', contrasena: '', permisos: p.permisos, esEncargado: p.es_encargado === true, esConductor: p.es_conductor === true, lista: p.lista !== false, categoria: p.categoria || 'activos', menus: menusActuales.filter((m) => m !== 'personal') });
+    setF({ usuario: p.usuario, nombre: p.nombre_persona || p.nombre || '', contrasena: '', permisos: p.permisos, esEncargado: p.es_encargado === true, esConductor: p.es_conductor === true, lista: p.lista !== false, rentado: p.conductor_rentado === true, categoria: p.categoria || 'activos', menus: menusActuales.filter((m) => m !== 'personal') });
   }, [objetivo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (c: Partial<Form>) => { setF((x) => ({ ...x, ...c })); setErr((e) => { const n = { ...e }; Object.keys(c).forEach((k) => delete n[k as keyof typeof n]); return n; }); };
@@ -53,6 +53,11 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
     try {
       const d: api.DatosUsuario = { usuario, nombre, contrasena: f.contrasena ? f.contrasena : editando ? null : '', permisos: f.permisos, esEncargado: f.esEncargado, esConductor: f.esConductor, lista: f.lista, categoria: f.categoria };
       if (editando) await api.editarUsuario(d); else await api.agregarUsuario(d);
+      // Conductor rentado (solo si cambió).
+      if (f.rentado !== (editando?.conductor_rentado === true)) {
+        try { await api.pdSetConductorRentado(usuario, f.rentado); }
+        catch (ex) { toast.error('Los datos se guardaron, pero no se pudo guardar «Conductor rentado»: ' + msgError(ex)); await refrescar(); return; }
+      }
       // Acceso por menú al panel administrador (solo si cambió).
       const nuevos = f.menus.slice().sort(), previos = (editando ? menusActuales : []).slice().sort();
       if (nuevos.join(',') !== previos.join(',')) {
@@ -102,13 +107,14 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
           </div>
         </Field>
         <div className="flex flex-col rounded-[14px] border border-linea px-3.5">
-          {([['esEncargado', 'Es encargado', 'Puede figurar como encargado de material.'], ['esConductor', 'Es conductor', 'Aparece en la lista de conductores de las máquinas.'], ['lista', 'Aparece en las listas', 'Se puede elegir en asistencia y guardias.']] as const).map(([k, t, d]) => (
+          {([['esEncargado', 'Es encargado', 'Puede figurar como encargado de material.'], ['esConductor', 'Es conductor', 'Aparece en la lista de conductores de las máquinas.'], ['lista', 'Aparece en las listas', 'Se puede elegir en asistencia y guardias.'], ['rentado', 'Conductor rentado', 'No es voluntario: solo se elige como conductor en partes y guardias. En estadísticas se puede mostrar u ocultar.']] as const).map(([k, t, d]) => (
             <div key={k} className="flex min-h-[52px] items-center gap-3 border-b border-linea py-2 last:border-b-0">
               <div className="min-w-0 flex-1"><b className="block font-medium">{t}</b><span className="text-[12.5px] text-tinta2">{d}</span></div>
               <Switch activo={f[k]} onCambio={(v) => set({ [k]: v })} etiqueta={t} />
             </div>
           ))}
         </div>
+        {f.rentado && f.lista && <Aviso tono="info">Un conductor rentado normalmente va sin lista: así no aparece en asistencia, guardias como integrante ni rankings.</Aviso>}
         <fieldset className="flex flex-col gap-2 rounded-[14px] border border-linea p-3.5">
           <legend className="px-1 text-[13px] font-semibold text-tinta2">Acceso al Panel admin (solo lectura)</legend>
           <div className="grid grid-cols-2 gap-2">

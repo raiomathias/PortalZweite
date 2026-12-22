@@ -100,12 +100,13 @@ export function useSesion(): Ctx {
   return c;
 }
 
-const DIR_VACIO: Directorio = { honorarios: [], activos: [], confederados: [], aspirantes: [], conductores: [], jefes: [], todos: [] };
+const DIR_VACIO: Directorio = { honorarios: [], activos: [], confederados: [], aspirantes: [], conductores: [], jefes: [], todos: [], rentados: [] };
 /** Directorio de personas (pd_directorio), en caché durante la sesión. */
 export function useDirectorio() {
   const q = useQuery({ queryKey: ['directorio'], queryFn: api.pdDirectorio, staleTime: 10 * 60_000 });
   const dir = q.data ?? DIR_VACIO;
-  const porClave = useMemo(() => new Map(dir.todos.map((p) => [p.clave, p])), [dir]);
+  // Incluye a los conductores rentados (no están en `todos`) para mostrar su nombre donde figuren como conductor.
+  const porClave = useMemo(() => new Map([...(dir.rentados ?? []), ...dir.conductores, ...dir.todos].map((p) => [p.clave, p])), [dir]);
   const nombreDe = useCallback((clave?: string | null) => (clave ? porClave.get(clave)?.nombre ?? clave : '—'), [porClave]);
   const fotoDe = useCallback((clave?: string | null) => (clave ? porClave.get(clave)?.foto_url ?? null : null), [porClave]);
   return { ...q, dir, porClave, nombreDe, fotoDe };

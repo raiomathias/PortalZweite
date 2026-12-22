@@ -118,7 +118,7 @@ const RENOMBRES: Record<string, string> = {
 };
 // Asistencia «cubrió cuartel»: KPIs y columnas de desglose (llamado / cuartel).
 const KPIS_NUEVOS = new Set(['Apoyos', 'Atrasos', 'Al llamado', 'Cubriendo cuartel']);
-const TARJETAS_NUEVAS = new Set(['Más minutos de atraso (top 10)', 'Más atrasos (top 10)', 'Más apoyos (top 10)']);
+const TARJETAS_NUEVAS = new Set(['Más minutos de atraso (top 10)', 'Más atrasos (top 10)', 'Más apoyos (top 10)', 'Salidas por conductor']);
 const CAMPOS_NUEVOS = ['atr', 'atrMin', 'll', 'cu'];
 const ESTADO_ANTES: Record<string, string> = { 'Inasistencia justificada': 'Justificado', 'Inasistencia injustificada': 'Falla', Apoyo: 'No de turno' };
 const ren = (x: string) => RENOMBRES[x] ?? x.replace(/^Inasistencias: (.*) justificadas · (.*) injustificadas$/, '$1 justificadas · $2 fallas');
@@ -232,7 +232,7 @@ describe.each(Object.entries(FILTROS))('filtros: %s', (_nombre, f) => {
     expect([norm({ tipo: 'kpis', items: E.totales(F, f) })]).toEqual(t);
   });
   it('Resumen', () => { expect(E.sResumen(F, ctx).map(norm)).toEqual(seccionLegacy('resumen', f)); });
-  it('Movimientos de máquinas', () => { expect(E.sMaquinas(F, ctx).map(norm)).toEqual(seccionLegacy('maquinas', f)); });
+  it('Movimientos de máquinas', () => { expect(nuevo(E.sMaquinas(F, ctx))).toEqual(seccionLegacy('maquinas', f)); });
   it('Actos de servicio (código y familia)', () => {
     expect(E.sActos(F, ctx, 'detalle').map(norm)).toEqual(seccionLegacy('actos', f, { actoNivel: 'detalle' }));
     expect(E.sActos(F, ctx, 'familia').map(norm)).toEqual(seccionLegacy('actos', f, { actoNivel: 'familia' }));
@@ -256,6 +256,40 @@ describe.each(Object.entries(FILTROS))('filtros: %s', (_nombre, f) => {
     for (const c of ['', '225', '226', '215', 'Asp-3', datos.personas[5][0], 'no-existe']) {
       expect(nuevo(E.sPersona(F, ctx, c))).toEqual(seccionLegacy('persona', f, { persona: c }));
     }
+  });
+});
+
+describe('conductor rentado', () => {
+  const R = '262';
+  const salidas = (F: E.Filtrado) => F.partes.reduce((s, p) => s + p.u.length, 0);
+  it('el mock tiene un rentado con salidas', () => {
+    expect(datos.rentados.has(R)).toBe(true);
+    expect(datos.partes.some((p) => p.u.some((u) => u[1] === R))).toBe(true);
+  });
+  it('oculto por defecto en «Salidas por conductor»; sus salidas se informan aparte', () => {
+    const F = E.filtrar(datos, base);
+    const sin = E.salidasPorConductor(F.partes, datos, false), con = E.salidasPorConductor(F.partes, datos, true);
+    expect(sin.filas.some((r) => r.c === R)).toBe(false);
+    const fr = con.filas.find((r) => r.c === R)!;
+    expect(fr.n).toMatch(/\(rentado\)$/);
+    expect(fr.total).toBe(sin.ocultas);
+    expect(con.ocultas).toBe(0);
+    const tot = (l: E.Fila[]) => l.reduce((s, r) => s + Number(r.total), 0);
+    expect(tot(con.filas)).toBe(salidas(F));
+    expect(tot(sin.filas) + sin.ocultas).toBe(salidas(F));
+  });
+  it('la tabla aparece en Movimientos de máquinas con la nota de las ocultas', () => {
+    const tarjeta = (f: E.Filtros) => E.sMaquinas(E.filtrar(datos, f), ctxDe(f)).map(norm).find((n) => n.tipo === 'tarjeta' && n.titulo === 'Salidas por conductor')!;
+    expect(tarjeta(base).hijos.some((h: Nodo) => h.tipo === 'nota')).toBe(true);
+    expect(tarjeta({ ...base, rentado: true }).hijos.some((h: Nodo) => h.tipo === 'nota')).toBe(false);
+  });
+  it('en guardias no cuenta mientras está oculto', () => {
+    const d = E.prep({ partes: [], personas: [['1', 'Uno', 'activos', true, 'Voluntario', false], [R, 'Rentado', 'activos', false, 'Voluntario', true]],
+      guardias: [{ id: 1, f: '2026-05-04', t: 'Diurna', x: false, i: [['1', true, null, true, false], [R, true, null, false, true]] }] });
+    const oculto = E.filtrar(d, { ...base, rapido: '' }), visible = E.filtrar(d, { ...base, rapido: '', rentado: true });
+    expect(oculto.guardias[0].i.map((r) => r[0])).toEqual(['1']);
+    expect(visible.guardias[0].i.map((r) => r[0])).toEqual(['1', R]);
+    expect(E.filtrosActivos({ ...base, rentado: true })).toBe(1);
   });
 });
 

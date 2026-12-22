@@ -38,6 +38,8 @@ const pUsuario = (d: DatosUsuario, completo: boolean) => ({
 export const agregarUsuario = (d: DatosUsuario, completo = true) => rpc<unknown>('agregar_usuario', pUsuario(d, completo));
 export const editarUsuario = (d: DatosUsuario) => rpc<unknown>('editar_usuario', pUsuario(d, true));
 export const eliminarUsuario = (usuario: string) => rpc<unknown>('eliminar_usuario', { p_usuario: usuario });
+/** Marca o desmarca a una persona como conductor rentado (no voluntario). */
+export const pdSetConductorRentado = (usuario: string, rentado: boolean) => rpc<unknown>('pd_set_conductor_rentado', { p_usuario: usuario, p_rentado: rentado });
 
 // ── Portal: directorio, emergencias, guardias, perfil ──
 export const pdDirectorio = () => rpc<T.Directorio>('pd_directorio');

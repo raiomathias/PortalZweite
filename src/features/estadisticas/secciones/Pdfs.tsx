@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { BedDouble, ClipboardList, Download, FileArchive, FileStack, FileText, IdCard, Package, PackageX, Plus, Truck, Users, X } from 'lucide-react';
 import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
-import { Aviso, Badge, Barra, Button, Card, Field, IconButton, Input, Select, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { Aviso, Badge, Barra, Button, Card, Field, IconButton, Input, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { fNum, plural } from '@/lib/formato';
 import { opcionesPersona, nombre as nombreDe } from '@/lib/estadisticas';
@@ -91,12 +91,13 @@ function DialogoPdf({ def, periodo, onCerrar }: { def: Def | null; periodo: { de
   const [fechaTexto, setFechaTexto] = useState('');
   const [titulo, setTitulo] = useState('');
   const [firmas, setFirmas] = useState<string[]>([]);
+  const [conRentado, setConRentado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generando, setGenerando] = useState(false);
   const ultimo = useRef<Id | null>(null);
   if (def && ultimo.current !== def.id) {
     ultimo.current = def.id;
-    setPersona(op.persona || ''); setMaquina('todas'); setFechaTexto(fechaHoyTexto()); setTitulo(''); setFirmas(def.firmas); setError(null);
+    setPersona(op.persona || ''); setMaquina('todas'); setFechaTexto(fechaHoyTexto()); setTitulo(''); setFirmas(def.firmas); setConRentado(!!f.rentado); setError(null);
   }
   if (!def && ultimo.current) ultimo.current = null;
 
@@ -133,7 +134,7 @@ function DialogoPdf({ def, periodo, onCerrar }: { def: Def | null; periodo: { de
         case 'maquinas': {
           const pa = await partesAdmin();
           if (!pa.length) throw new Error('No hay partes con el período y los filtros actuales.');
-          doc = R.pdfMovimientoMaquinas(libs, datos, pa, o); base = 'Movimiento de Maquinas'; break;
+          doc = R.pdfMovimientoMaquinas(libs, datos, pa, { ...o, conRentado }); base = 'Movimiento de Maquinas'; break;
         }
         case 'inventario': doc = R.pdfInventarioCarro(libs, inv, maqs, { ...o, hoy }); base = 'Inventario ' + (maqs.length === 1 ? maqs[0] : 'Material Menor'); conPeriodo = false; break;
         default: doc = R.pdfMaterialNoOperativo(libs, inv, { ...o, hoy }); base = 'Material No Operativo'; conPeriodo = false;
@@ -166,6 +167,12 @@ function DialogoPdf({ def, periodo, onCerrar }: { def: Def | null; periodo: { de
             {maquinas.map((m) => <option key={m} value={m}>{m}</option>)}
           </Select>
         </Field>
+      )}
+      {def?.id === 'maquinas' && datos.rentados.size > 0 && (
+        <div className="flex min-h-[52px] items-center gap-3 rounded-[14px] border border-linea px-3.5 py-2">
+          <div className="min-w-0 flex-1"><b className="block font-medium">Incluir conductor rentado</b><span className="text-[12.5px] text-tinta2">En la tabla «Salidas por conductor». El resumen y el detalle por máquina siempre cuentan todas las salidas.</span></div>
+          <Switch activo={conRentado} onCambio={setConRentado} etiqueta="Incluir conductor rentado" />
+        </div>
       )}
       <Field etiqueta="Fecha que aparece en el informe" htmlFor="pdf-fecha"><Input id="pdf-fecha" value={fechaTexto} onChange={(e) => setFechaTexto(e.target.value)} /></Field>
       <Field etiqueta="Título" htmlFor="pdf-titulo" opcional ayuda="Déjalo vacío para usar el automático."><Input id="pdf-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} /></Field>

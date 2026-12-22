@@ -26,12 +26,16 @@ export interface ParteStats extends ParteCrudo {
   mq: string[]; nm: number; as: Array<[string, string]>; na: number;
   /** Claves de `as` que solo cubrieron cuartel (no fueron al lugar). */
   cu: string[];
+  /** Máquinas que salieron y su conductor: [unidad, clave o null]. */
+  u: Array<[string, string | null]>;
 }
 export interface GuardiaStats extends GuardiaCruda { dow: number }
 export interface PersonaInfo { n: string; cat: string; lista: boolean; perm: string }
 export interface DatosStats {
   partes: ParteStats[]; guardias: GuardiaStats[]; personas: StatsDatos['personas'];
   P: Record<string, PersonaInfo>; actos: Array<[string, number]>; anios: string[];
+  /** Claves de conductores rentados (no voluntarios). */
+  rentados: Set<string>;
 }
 export type Granularidad = 'auto' | 'dia' | 'semana' | 'mes';
 /** Qué asistencia a partes se cuenta: todas, solo quienes fueron al llamado o solo quienes cubrieron cuartel. */
@@ -39,8 +43,10 @@ export type ModoAsistencia = 'todas' | 'llamado' | 'cuartel';
 export interface Filtros {
   rapido: string; desde: string; hasta: string; pruebas: 'reales' | 'pruebas' | 'todas'; origen: 'todos' | 'excel' | 'app';
   acto: string; maq: string; gt: string; gran: Granularidad; asis: ModoAsistencia;
+  /** Mostrar al conductor rentado en las estadísticas de conductores y guardias (por defecto, oculto). */
+  rentado?: boolean;
 }
-export const FILTROS_INICIALES: Filtros = { rapido: 'todo', desde: '', hasta: '', pruebas: 'reales', origen: 'todos', acto: '', maq: '', gt: '', gran: 'auto', asis: 'todas' };
+export const FILTROS_INICIALES: Filtros = { rapido: 'todo', desde: '', hasta: '', pruebas: 'reales', origen: 'todos', acto: '', maq: '', gt: '', gran: 'auto', asis: 'todas', rentado: false };
 export interface Filtrado { partes: ParteStats[]; guardias: GuardiaStats[] }
 /** Contexto de cálculo: datos preparados, filtros activos y «hoy» (aaaa-mm-dd). */
 export interface Ctx { datos: DatosStats; f: Filtros; hoy: string }
@@ -118,7 +124,7 @@ export function prep(d: StatsDatos): DatosStats {
     const cu = as.filter((a) => !llamado.has(a[0])).map((a) => a[0]);
     return {
       ...p, acto, fam: famActo(acto), dow: p.f ? dowDe(p.f) : null, h: p.hi ? parseInt(p.hi.slice(0, 2), 10) : null,
-      dur: durMin(p.hi, p.ht), mq, nm: mq.length, as, na: as.length, cu,
+      dur: durMin(p.hi, p.ht), mq, nm: mq.length, as, na: as.length, cu, u: (p.u || []).map((x): [string, string | null] => [x[0], x[1] || null]),
     };
   });
   const guardias: GuardiaStats[] = d.guardias.map((g) => ({ ...g, dow: dowDe(g.f) }));
@@ -126,7 +132,8 @@ export function prep(d: StatsDatos): DatosStats {
   partes.forEach((p) => { cuenta[p.acto] = (cuenta[p.acto] || 0) + 1; });
   const actos = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]).map((a): [string, number] => [a, cuenta[a]]);
   const anios = Array.from(new Set([...partes, ...guardias].map((x) => (x.f ? x.f.slice(0, 4) : null)).filter(Boolean) as string[])).sort();
-  return { partes, guardias, personas: d.personas, P, actos, anios };
+  const rentados = new Set(d.personas.filter((r) => r[5] === true).map((r) => r[0]));
+  return { partes, guardias, personas: d.personas, P, actos, anios, rentados };
 }
 
 // ───────── Filtros ─────────
@@ -137,7 +144,10 @@ export function filtrar(d: DatosStats, f: Filtros): Filtrado {
     (f.origen === 'todos' || (f.origen === 'excel') === !!p.x) &&
     (!f.acto || p.acto === f.acto) && (!f.maq || p.mq.indexOf(f.maq) >= 0))
     .map((p) => soloAsistencia(p, f.asis));
-  const guardias = d.guardias.filter((g) => ok(g.f) && (!f.gt || g.t === f.gt) && (f.origen === 'todos' || (f.origen === 'excel') === !!g.x));
+  const sinRentado = !f.rentado && d.rentados && d.rentados.size > 0;
+  const guardias = d.guardias.filter((g) => ok(g.f) && (!f.gt || g.t === f.gt) && (f.origen === 'todos' || (f.origen === 'excel') === !!g.x))
+    // El conductor rentado no es voluntario: oculto (por defecto) no suma guardias ni turnos de conductor.
+    .map((g) => (sinRentado && g.i.some((r) => d.rentados.has(r[0])) ? { ...g, i: g.i.filter((r) => !d.rentados.has(r[0])) } : g));
   return { partes, guardias };
 }
 /** Deja en `as` solo la asistencia del modo pedido (el parte se mantiene aunque quede sin asistentes). */
@@ -166,7 +176,7 @@ export function resumenFiltro(F: Filtrado): string {
 export function filtrosActivos(f: Filtros): number {
   let n = 0;
   if (f.desde || f.hasta) n++;
-  (['pruebas', 'origen', 'acto', 'maq', 'gt', 'gran', 'asis'] as const).forEach((k) => { if ((f[k] ?? FILTROS_INICIALES[k]) !== FILTROS_INICIALES[k]) n++; });
+  (['pruebas', 'origen', 'acto', 'maq', 'gt', 'gran', 'asis', 'rentado'] as const).forEach((k) => { if ((f[k] ?? FILTROS_INICIALES[k]) !== FILTROS_INICIALES[k]) n++; });
   return n;
 }
 
@@ -366,6 +376,7 @@ export function sMaquinas(F: Filtrado, ctx: Ctx): Bloque[] {
   const MD = MAQS.map((q) => SEMANA.map((d) => P.filter((p) => p.dow === d && p.mq.indexOf(q) >= 0).length));
   const MH = MAQS.map((q) => FRANJAS.map((fr) => P.filter((p) => p.h != null && p.h >= fr[1] && p.h < fr[2] && p.mq.indexOf(q) >= 0).length));
   const porMaq: Record<string, number[]> = {}; MAQS.forEach((q) => { porMaq[q] = vec(bk, P.filter((p) => p.mq.indexOf(q) >= 0)); });
+  const cond = salidasPorConductor(P, ctx.datos, !!ctx.f.rentado);
   const filas = bk.keys.map((_, i) => { const o: Record<string, string | number> = { periodo: bk.labels[i] }; MAQS.forEach((q) => { o[q] = porMaq[q][i]; }); o.total = MAQS.reduce((s, q) => s + (o[q] as number), 0); return o; });
   return [
     { tipo: 'kpis', items: info.map((i) => kn(i.q + ' · salidas', i.n, nf(pct(i.n, P.length)) + '% de los partes')).concat([kn('Total de salidas', tot, nf(P.length ? tot / P.length : 0) + ' de promedio por parte')]) },
@@ -382,6 +393,9 @@ export function sMaquinas(F: Filtrado, ctx: Ctx): Bloque[] {
       card('Máquina × franja horaria', heat(MAQS, FRANJAS_H, MH)),
       card('Máquina × tipo de acto (12 más frecuentes)', heat(actosTop.map(lblActo), MAQS, MA)),
     ),
+    card('Salidas por conductor', ([tabla('cond', [{ k: 'n', t: 'Conductor' }, { k: 'c', t: 'Clave' }, { k: 'B-2', t: 'B-2', num: true }, { k: 'HX-2', t: 'HX-2', num: true }, { k: 'H-2', t: 'H-2', num: true }, { k: 'total', t: 'Total', num: true }, { k: 'pct', t: '% salidas', num: true }], cond.filas, { sort: 'total', lim: 15, csv: 'salidas_conductor' })] as Bloque[])
+      .concat(cond.ocultas ? [{ tipo: 'nota', texto: nf(cond.ocultas) + ' salida(s) del conductor rentado no se muestran. Para verlas, en Filtros elige «Conductor rentado: mostrar».' }] : []),
+      { s: 'Cuántas veces condujo cada persona cada máquina (según los partes registrados en la app).', w: true }),
     card('Detalle de salidas por período', tabla('maq', [{ k: 'periodo', t: 'Período' }, { k: 'B-2', t: 'B-2', num: true }, { k: 'HX-2', t: 'HX-2', num: true }, { k: 'H-2', t: 'H-2', num: true }, { k: 'total', t: 'Total', num: true }], filas, { lim: 24, csv: 'maquinas' }), { w: true }),
   ];
 }
@@ -501,6 +515,20 @@ export function sTop(F: Filtrado, ctx: Ctx, met: MetricaTop, topCat: string): Bl
     card('Top 10 · ' + lbl, cuerpo, { s: 'El porcentaje se calcula sobre ' + nf(totBase) + (met === 'partes' ? ' partes' : met === 'guardias' ? ' guardias' : ' partes y guardias') + ' del período.', w: true }),
     card('Ranking completo', tabla('top', [{ k: 'n', t: 'Nombre' }, { k: 'c', t: 'Clave' }, { k: 'cat', t: 'Categoría', fmt: 'cat' }, { k: 'partes', t: 'Partes', num: true }, { k: 'pct', t: '% partes', num: true }, { k: 'gd', t: 'G. diurnas', num: true }, { k: 'gn', t: 'G. nocturnas', num: true }, { k: 'comb', t: 'Combinado', num: true }, { k: 'ult', t: 'Última asistencia', fmt: 'fecha' }], tp.filter((r) => r.comb > 0), { sort: key, lim: 20, csv: 'ranking' }), { w: true }),
   ];
+}
+
+/** Salidas por conductor (máquina y total). Sin `conRentado`, quita al conductor rentado y cuenta sus salidas en `ocultas`. */
+export function salidasPorConductor(P: ParteStats[], d: DatosStats, conRentado: boolean): { filas: Fila[]; ocultas: number } {
+  const m = new Map<string, Record<string, number>>(); let ocultas = 0, total = 0;
+  P.forEach((p) => p.u.forEach(([unidad, c]) => {
+    if (c && !conRentado && d.rentados.has(c)) { ocultas++; return; }
+    const k = c || ''; const o = m.get(k) || {}; o[unidad] = (o[unidad] || 0) + 1; m.set(k, o); total++;
+  }));
+  const filas = Array.from(m.entries()).map(([c, o]) => {
+    const t = Object.keys(o).reduce((s, q) => s + o[q], 0);
+    return { n: c ? nombre(d, c) + (d.rentados.has(c) ? ' (rentado)' : '') : '(sin conductor registrado)', c, 'B-2': o['B-2'] || 0, 'HX-2': o['HX-2'] || 0, 'H-2': o['H-2'] || 0, total: t, pct: Math.round(pct(t, total) * 10) / 10 };
+  });
+  return { filas, ocultas };
 }
 
 export function sAsistencia(F: Filtrado, ctx: Ctx, genCat: string): Bloque[] {
