@@ -185,21 +185,72 @@ test('Estadísticas · PDFs: informe con hoja oficial y partes en masa', async (
   expect(errores).toEqual([]);
 });
 
-test('Estadísticas: seis pestañas agrupadas sin desbordar y recuerdan la vista elegida', async ({ page }) => {
+test('Estadísticas: navegación por grupos sin desbordar y recuerda la vista elegida', async ({ page }, info) => {
   const errores = vigilarConsola(page);
+  const celular = info.project.name === 'celular';
   await ingresar(page);
   await ir(page, 'admin/estadisticas/resumen');
   const nav = page.getByRole('navigation', { name: 'Secciones de estadísticas' });
-  await expect(nav.getByRole('link')).toHaveCount(6);
+  // Celular: cinco grupos. Escritorio: índice con las 14 vistas. En ambos, todo a la vista sin deslizar.
+  await expect(nav.getByRole('link')).toHaveCount(celular ? 5 : 14);
   for (const l of await nav.getByRole('link').all()) await expect(l).toBeInViewport();
-  await nav.getByRole('link', { name: 'Asistencia' }).click();
-  await page.getByRole('navigation', { name: 'Vistas de Asistencia' }).getByRole('link', { name: 'Canjes' }).click();
+  if (celular) {
+    await nav.getByRole('link', { name: 'Personas' }).click();
+    await page.getByRole('navigation', { name: 'Vistas de Personas' }).getByRole('link', { name: 'Canjes' }).click();
+  } else await nav.getByRole('link', { name: 'Canjes' }).click();
   await expect(page).toHaveURL(/\/admin\/estadisticas\/canjes$/);
-  await nav.getByRole('link', { name: 'PDFs' }).click();
+  await expect(page.getByRole('heading', { name: 'Canjes', level: 2 })).toBeVisible();
+  // Los PDF están en «Exportar» desde cualquier vista.
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  await page.getByText('Todos los informes en PDF').click();
   await expect(page.getByRole('heading', { name: 'Informes en PDF' })).toBeVisible();
-  await nav.getByRole('link', { name: 'Asistencia' }).click();
+  // El calendario usa todo el ancho: ahí la navegación es por grupos en cualquier pantalla y recuerda Canjes.
+  await ir(page, 'admin/estadisticas/calendario');
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await nav.getByRole('link', { name: 'Personas' }).click();
   await expect(page).toHaveURL(/\/admin\/estadisticas\/canjes$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  expect(errores).toEqual([]);
+});
+
+test('Estadísticas · Horas hombre: total, llamado y cuartel separados, ranking y horas por mes de una persona', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/horas');
+  await expect(page.getByText('4.020 h', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('img', { name: /Al llamado [\d.]+ h, \d+.*Cubriendo cuartel [\d.]+ h/ }).first()).toBeVisible();
+  // El gráfico tiene su alternativa en tabla.
+  await page.getByRole('button', { name: 'Ver tabla' }).click();
+  await expect(page.getByRole('columnheader', { name: /Cubriendo cuartel/ })).toBeVisible();
+  // Ranking por persona con número de posición a la izquierda.
+  const tabla = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: /Nombre/ }) });
+  const primera = tabla.locator('tbody tr').first();
+  await expect(primera.locator('td').first()).toHaveText('1');
+  const enlace = primera.getByRole('link');
+  const nombre = (await enlace.innerText()).trim();
+  await enlace.click();
+  await expect(page).toHaveURL(/\/admin\/estadisticas\/persona\/.+/);
+  await expect(page.getByRole('heading', { name: nombre })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Horas por mes' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  expect(errores).toEqual([]);
+});
+
+test('Estadísticas · Horas hombre: los partes sin duración no suman y se puede ver cuáles son', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await page.route('**/rpc/pd_admin_stats_datos', async (r) => {
+    const resp = await r.fetch(); const d = await resp.json();
+    d.partes.filter((p: { p: unknown }) => !p.p).slice(0, 3).forEach((p: { ht: string | null }) => { p.ht = null; });
+    await r.fulfill({ response: resp, json: d });
+  });
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/horas');
+  await page.getByRole('button', { name: '3 partes sin duración' }).click();
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByText(/Sin hora de término/)).toHaveCount(3);
+  await expect(hoja.getByText('Corregir')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('4.020 h', { exact: true })).toHaveCount(0);
   expect(errores).toEqual([]);
 });
 

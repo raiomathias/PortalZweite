@@ -46,9 +46,8 @@ export default function Pdfs() {
     return { desde: f.desde || fs[0] || hoy, hasta: f.hasta || hoy };
   }, [F, f, hoy]);
   return (
-    <Seccion conTotales={false}>
+    <Seccion>
       <Card className="flex flex-col gap-1.5">
-        <h3 className="titulo text-[18px]">Informes en PDF</h3>
         <p className="text-[13px] text-tinta2">Con el formato oficial de la Compañía (membrete, pie y firmas). Los de personal, guardias y partes usan el período y los filtros activos; los de inventario muestran la situación de hoy.</p>
         <Badge tono="pri" className="mt-1 self-start">Período: {fFecha(periodo.desde)} al {fFecha(periodo.hasta)}</Badge>
       </Card>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileText, Lock, RotateCcw, Users } from 'lucide-react';
 import { useDirectorio } from '@/auth/sesion';
-import { Avatar, Badge, Buscador, Button, Card, Chip, EmptyState, FechaInput, Field, IconButton, MarcaCuartel, Sheet, Textarea, TRAZO, useToast } from '@/components/ui';
+import { Avatar, Badge, Buscador, Button, Card, Chip, EmptyState, FechaInput, Field, IconButton, MarcaCuartel, Select, Sheet, Textarea, TRAZO, useToast } from '@/components/ui';
 import { fFecha, sumarDias } from '@/lib/fechas';
 import { descargarCSV, fNum, nombreCorto, plural } from '@/lib/formato';
 import { useRetardo } from '@/lib/hooks';
@@ -73,7 +73,7 @@ function TarjetaParte({ p, abiertoInicial, onCopiar, onFicha, onPdf }: { p: Part
 
 /** Asistencia por llamado, de solo lectura: se elige la fecha y se ve quiénes asistieron a cada parte. */
 export default function Llamados() {
-  const { datos, f, hoy, op, setOp } = useEstadisticas();
+  const { datos, f, hoy, op, setOp, setF } = useEstadisticas();
   const toast = useToast();
   const L = op.llamado;
   const q = useRetardo(L.q, 200);
@@ -91,16 +91,15 @@ export default function Llamados() {
   };
 
   return (
-    <Seccion conTotales={false}>
+    <Seccion>
       <Card className="flex flex-col gap-3">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h3 className="titulo text-[19px] leading-tight">Asistencia por llamado</h3>
-            <p className="mt-0.5 text-[12.5px] text-tinta2">Elige la fecha que informa la Central para ver quiénes asistieron. Esta sección no usa los filtros de arriba, salvo «Partes» (reales o de prueba).</p>
+            <p className="text-[13px] text-tinta2">Elige la fecha que informa la Central para ver quiénes asistieron.</p>
           </div>
           <Badge className="shrink-0"><Lock size={13} strokeWidth={TRAZO} />Solo lectura</Badge>
         </div>
-        <div className="no-imprimir grid gap-3 lg:grid-cols-[auto_1fr_auto] lg:items-end">
+        <div className="no-imprimir grid gap-3 lg:grid-cols-[auto_170px_1fr] lg:items-end">
           <Field etiqueta="Fecha del llamado" htmlFor="ll-fecha">
             <div className="flex items-center gap-1">
               <IconButton etiqueta="Día anterior" onClick={() => mover(-1)}><ChevronLeft size={20} strokeWidth={TRAZO} /></IconButton>
@@ -109,8 +108,11 @@ export default function Llamados() {
               <Button variante="secundario" tam="sm" className="h-11 shrink-0" onClick={() => set({ fecha: hoy })}>Hoy</Button>
             </div>
           </Field>
-          <Field etiqueta="Buscar" htmlFor="ll-q">
+          <Field etiqueta="Buscar" htmlFor="ll-q" className="lg:order-last lg:col-span-full">
             <Buscador id="ll-q" value={L.q} onChange={(v) => set({ q: v })} placeholder="Código, acto, hora, dirección, clave o nombre" etiqueta="Buscar partes" />
+          </Field>
+          <Field etiqueta="Partes" htmlFor="ll-partes">
+            <Select id="ll-partes" value={f.pruebas} onChange={(e) => setF?.({ ...f, pruebas: e.target.value as typeof f.pruebas })}><option value="reales">Solo reales</option><option value="pruebas">De prueba</option><option value="todas">Todos</option></Select>
           </Field>
           <Button variante="fantasma" className="justify-self-start" disabled={!L.fecha && !L.q} onClick={() => set({ fecha: '', q: '' })} icono={<RotateCcw size={17} strokeWidth={TRAZO} />}>Limpiar</Button>
         </div>

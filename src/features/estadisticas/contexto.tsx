@@ -3,10 +3,10 @@ import { FILTROS_INICIALES, type Ctx, type DatosStats, type Filtrado, type Filtr
 
 /** Opciones propias de cada sección (se conservan al cambiar de subpestaña). */
 export interface OpcionesSeccion {
-  actoNivel: NivelActo; topMetrica: MetricaTop; topCat: string; genCat: string; persona: string;
+  actoNivel: NivelActo; topMetrica: MetricaTop; topCat: string; genCat: string; horasCat: string; /** Última persona consultada (preselecciona la ficha en PDF). */ persona: string;
   llamado: { fecha: string; q: string };
 }
-export const OPCIONES_INICIALES: OpcionesSeccion = { actoNivel: 'detalle', topMetrica: 'partes', topCat: 'todas', genCat: 'todas', persona: '', llamado: { fecha: '', q: '' } };
+export const OPCIONES_INICIALES: OpcionesSeccion = { actoNivel: 'detalle', topMetrica: 'partes', topCat: 'todas', genCat: 'todas', horasCat: 'todas', persona: '', llamado: { fecha: '', q: '' } };
 
 /** Filtros y opciones se recuerdan mientras dure la sesión, aunque se salga de Estadísticas (como en la versión anterior). */
 export const memoria: { f: Filtros; op: OpcionesSeccion } = { f: FILTROS_INICIALES, op: OPCIONES_INICIALES };
@@ -14,6 +14,8 @@ export const memoria: { f: Filtros; op: OpcionesSeccion } = { f: FILTROS_INICIAL
 export interface ValorEstadisticas {
   datos: DatosStats; f: Filtros; F: Filtrado; ctx: Ctx; hoy: string;
   op: OpcionesSeccion; setOp: (cambio: Partial<OpcionesSeccion>) => void;
+  /** Cambia los filtros generales (la ficha de Personal tiene su propio período y no lo entrega). */
+  setF?: (f: Filtros) => void;
 }
 const Contexto = createContext<ValorEstadisticas | null>(null);
 export const ProveedorEstadisticas = Contexto.Provider;

@@ -257,7 +257,7 @@ export function Calor({ filas, cols, M, aria }: { filas: string[]; cols: string[
           const t = v / mx;
           return (
             <span key={r + j} className={cn('grid h-[30px] place-items-center rounded-[4px] font-semibold tabular-nums transition-opacity duration-500', !visto && 'es-espera')}
-              style={{ background: v ? `color-mix(in srgb, var(--pz-c1) ${Math.round(12 + t * 88)}%, var(--pz-surf2))` : 'var(--pz-surf2)', color: t > 0.5 ? 'var(--pz-heat-ink)' : 'var(--pz-tinta)', transitionDelay: `${i * 40 + j * 25}ms` }}
+              style={{ background: v ? `color-mix(in srgb, var(--pz-c1) ${Math.round(12 + t * 88)}%, var(--pz-surf2))` : 'var(--pz-surf2)', color: t > 0.7 ? 'var(--pz-heat-ink)' : 'var(--pz-tinta)', transitionDelay: `${i * 40 + j * 25}ms` }}
               {...sobre(<span><b>{r}</b> · {cols[j]}: <b className="tabular-nums">{nf(v)}</b></span>)}>{v ? nf(v) : ''}</span>
           );
         }),

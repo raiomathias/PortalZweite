@@ -4,7 +4,7 @@ import { ChartColumn, ChevronDown, Table2 } from 'lucide-react';
 import { Badge, Button, Card, DataTable, EmptyState, KPI, Kpis, TRAZO, type Columna } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { cn, colorMaquina } from '@/lib/formato';
-import { CATS, nf, pct, totales, type Bloque, type ColTabla, type Fila, type Kpi } from '@/lib/estadisticas';
+import { CATS, nf, pct, type Bloque, type ColTabla, type Fila, type Kpi } from '@/lib/estadisticas';
 import { BarrasH, Calor, Columnas, Dona, Lineas, TablaSimple } from './graficos';
 import { useEstadisticas } from './contexto';
 
@@ -142,13 +142,7 @@ export function Bloques({ bloques, ranuras }: { bloques: Bloque[]; ranuras?: Rec
   );
 }
 
-/** Envoltura de una sección: totales del período arriba (salvo Resumen y Asistencia por llamado) y su contenido. */
-export function Seccion({ conTotales = true, children }: { conTotales?: boolean; children: ReactNode }) {
-  const { F, f } = useEstadisticas();
-  return (
-    <div className="flex flex-col gap-3">
-      {conTotales && <TarjetasKpi items={totales(F, f)} />}
-      {children}
-    </div>
-  );
+/** Envoltura de una sección que todavía se dibuja con bloques. El período y los totales van en la barra superior. */
+export function Seccion({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 flex-col gap-3">{children}</div>;
 }

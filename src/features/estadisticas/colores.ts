@@ -10,6 +10,7 @@ const GUARDIA: Record<string, string> = { Nocturna: 'var(--pz-c1)', Diurna: 'var
 export function colorDe(c?: ColorSerie): string {
   if (!c || c === 'c1') return 'var(--pz-c1)';
   if (c === 'otros') return 'var(--pz-plata)';
+  if (c === 'cuartel') return 'var(--pz-c1b)';
   const [tipo, v] = c.split(':');
   if (tipo === 'cat') return COLOR_CATEGORIA[v as Categoria] ?? 'var(--pz-c1)';
   if (tipo === 'maq') return colorMaquina(v);

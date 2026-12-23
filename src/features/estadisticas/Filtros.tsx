@@ -1,10 +1,13 @@
-import { useId, useMemo, useState } from 'react';
-import { ChevronDown, FileText, Printer, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { Badge, Button, Card, Chip, FechaInput, Field, Select, Sheet, TRAZO } from '@/components/ui';
+import { useId, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { DropdownMenu } from 'radix-ui';
+import { CalendarDays, Check, ChevronDown, Download, FileStack, FileText, Printer, SlidersHorizontal, X } from 'lucide-react';
+import { Button, FechaInput, Field, Select, Sheet, TRAZO } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
-import { cn } from '@/lib/formato';
-import { useEsEscritorio } from '@/lib/hooks';
-import { aplicarRapido, FILTROS_INICIALES, filtrosActivos, lblActo, MAQS, opcionesRapido, resumenFiltro, type DatosStats, type Filtrado, type Filtros } from '@/lib/estadisticas';
+import { cn, plural } from '@/lib/formato';
+import { aplicarRapido, FILTROS_INICIALES, lblActo, MAQS, opcionesRapido, type DatosStats, type Filtrado, type Filtros } from '@/lib/estadisticas';
+import { rangoVisible } from '@/lib/estadisticasVistas';
+import { BASE_ESTADISTICAS } from './Navegacion';
 
 const PARTES: Array<[Filtros['pruebas'], string]> = [['reales', 'Solo reales'], ['pruebas', 'Solo de prueba'], ['todas', 'Todos']];
 const ORIGEN: Array<[Filtros['origen'], string]> = [['todos', 'Todos'], ['excel', 'Histórico (Excel)'], ['app', 'Registrados en la app']];
@@ -13,105 +16,133 @@ const ASIS: Array<[Filtros['asis'], string]> = [['todas', 'Llamado y cuartel'], 
 const RENTADO: Array<[string, string]> = [['no', 'Ocultar'], ['si', 'Mostrar']];
 const AGRUPAR: Array<[Filtros['gran'], string]> = [['auto', 'Automático'], ['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']];
 const de = <T extends string>(ops: Array<[T, string]>, v: string) => ops.find((o) => o[0] === v)?.[1] ?? v;
+type Clave = Exclude<keyof Filtros, 'rapido' | 'desde' | 'hasta'>;
 
-/** Etiquetas cortas de los filtros en uso (para ver de un vistazo qué se está mirando, también al imprimir). */
-function etiquetas(f: Filtros, d: DatosStats): string[] {
-  const periodo = f.rapido ? de(opcionesRapido(d), f.rapido) : f.desde || f.hasta ? `${f.desde ? fFecha(f.desde) : 'Inicio'} → ${f.hasta ? fFecha(f.hasta) : 'hoy'}` : 'Todo';
-  const r = [periodo, f.pruebas === 'todas' ? 'Partes reales y de prueba' : de(PARTES, f.pruebas)];
-  if (f.origen !== 'todos') r.push(de(ORIGEN, f.origen));
-  if (f.acto) r.push('Acto ' + f.acto);
-  if (f.maq) r.push(f.maq);
-  if (f.gt) r.push('Guardia ' + f.gt.toLowerCase());
-  if (f.asis && f.asis !== 'todas') r.push('Asistencia: ' + de(ASIS, f.asis).toLowerCase());
-  if (f.rentado) r.push('Con conductor rentado');
-  if (f.gran !== 'auto') r.push('Por ' + de(AGRUPAR, f.gran).toLowerCase());
+/** Filtros distintos del período que están en uso, con su texto. */
+function enUso(f: Filtros): Array<[Clave, string]> {
+  const r: Array<[Clave, string]> = [];
+  if (f.pruebas !== 'reales') r.push(['pruebas', f.pruebas === 'todas' ? 'Partes reales y de prueba' : 'Solo partes de prueba']);
+  if (f.origen !== 'todos') r.push(['origen', de(ORIGEN, f.origen)]);
+  if (f.acto) r.push(['acto', 'Acto ' + f.acto]);
+  if (f.maq) r.push(['maq', 'Máquina ' + f.maq]);
+  if (f.gt) r.push(['gt', 'Guardia ' + f.gt.toLowerCase()]);
+  if (f.asis !== 'todas') r.push(['asis', 'Asistencia: ' + de(ASIS, f.asis).toLowerCase()]);
+  if (f.rentado) r.push(['rentado', 'Con conductor rentado']);
+  if (f.gran !== 'auto') r.push(['gran', 'Por ' + de(AGRUPAR, f.gran).toLowerCase()]);
   return r;
 }
 
-function Formulario({ f, setF, datos, hoy }: { f: Filtros; setF: (f: Filtros) => void; datos: DatosStats; hoy: string }) {
+interface Props { f: Filtros; setF: (f: Filtros) => void; datos: DatosStats; F: Filtrado; hoy: string }
+
+function FormularioFiltros({ f, setF, datos }: Pick<Props, 'f' | 'setF' | 'datos'>) {
   const id = useId();
-  const rapidos = useMemo(() => opcionesRapido(datos), [datos]);
-  const set = <K extends keyof Filtros>(k: K, v: Filtros[K]) => setF({ ...f, [k]: v, ...(k === 'desde' || k === 'hasta' ? { rapido: '' } : {}) });
-  const sel = <T extends string>(k: Exclude<keyof Filtros, 'rentado'>, etiqueta: string, ops: Array<[T, string]>) => (
-    <Field etiqueta={etiqueta} htmlFor={id + k}>
-      <Select id={id + k} value={f[k]} onChange={(e) => set(k, e.target.value as never)}>{ops.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
+  const sel = <T extends string>(k: Exclude<Clave, 'rentado'>, etiqueta: string, ops: Array<[T, string]>, ayuda?: string) => (
+    <Field etiqueta={etiqueta} htmlFor={id + k} ayuda={ayuda}>
+      <Select id={id + k} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })}>{ops.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
     </Field>
   );
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-semibold text-tinta2">Período</span>
-        <div role="group" aria-label="Período rápido" className="flex flex-wrap gap-1.5">
-          {rapidos.map(([k, t]) => <Chip key={k} activo={f.rapido === k} contorno className="h-11 lg:h-9" onClick={() => setF(aplicarRapido(f, k, hoy))}>{t}</Chip>)}
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Field etiqueta="Desde" htmlFor={id + 'desde'}><FechaInput id={id + 'desde'} value={f.desde} onChange={(v) => { if (v !== f.desde) set('desde', v); }} /></Field>
-        <Field etiqueta="Hasta" htmlFor={id + 'hasta'}><FechaInput id={id + 'hasta'} value={f.hasta} onChange={(v) => { if (v !== f.hasta) set('hasta', v); }} /></Field>
-        {sel('pruebas', 'Partes', PARTES)}
-        {sel('origen', 'Origen de datos', ORIGEN)}
-        {sel('acto', 'Tipo de acto', [['', 'Todos'] as [string, string]].concat(datos.actos.map((a): [string, string] => [a[0], `${lblActo(a[0])} (${a[1]})`])))}
-        {sel('maq', 'Máquina', [['', 'Todas'] as [string, string]].concat(MAQS.map((q): [string, string] => [q, q])))}
-        {sel('gt', 'Guardia', GUARDIA)}
-        {sel('asis', 'Asistencia a partes', ASIS)}
-        {datos.rentados.size > 0 && (
-          <Field etiqueta="Conductor rentado" htmlFor={id + 'rentado'} ayuda="En guardias y salidas por conductor.">
-            <Select id={id + 'rentado'} value={f.rentado ? 'si' : 'no'} onChange={(e) => set('rentado', e.target.value === 'si')}>{RENTADO.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
-          </Field>
-        )}
-        {sel('gran', 'Agrupar por', AGRUPAR)}
-      </div>
+    <div className="grid gap-3.5 sm:grid-cols-2">
+      {sel('acto', 'Tipo de acto', [['', 'Todos'] as [string, string]].concat(datos.actos.map((a): [string, string] => [a[0], `${lblActo(a[0])} (${a[1]})`])), 'Filtra solo los partes.')}
+      {sel('maq', 'Máquina', [['', 'Todas'] as [string, string]].concat(MAQS.map((q): [string, string] => [q, q])), 'Filtra solo los partes.')}
+      {sel('gt', 'Guardia', GUARDIA, 'Filtra solo las guardias.')}
+      {sel('asis', 'Asistencia a partes', ASIS)}
+      {sel('pruebas', 'Partes', PARTES)}
+      {sel('origen', 'Origen de datos', ORIGEN)}
+      {datos.rentados.size > 0 && (
+        <Field etiqueta="Conductor rentado" htmlFor={id + 'rentado'} ayuda="En guardias y salidas por conductor.">
+          <Select id={id + 'rentado'} value={f.rentado ? 'si' : 'no'} onChange={(e) => setF({ ...f, rentado: e.target.value === 'si' })}>{RENTADO.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
+        </Field>
+      )}
+      {sel('gran', 'Agrupar gráficos por', AGRUPAR)}
     </div>
   );
 }
 
-/** Filtros de Estadísticas: panel plegable en escritorio y hoja «Filtros (n)» en celular. Compartidos por todas las secciones. */
-export function PanelFiltros({ f, setF, datos, F, hoy, onInforme }: { f: Filtros; setF: (f: Filtros) => void; datos: DatosStats; F: Filtrado; hoy: string; onInforme: () => void }) {
-  const esc = useEsEscritorio();
-  const [plegado, setPlegado] = useState(false);
-  const [hoja, setHoja] = useState(false);
-  const n = filtrosActivos(f);
-  const chips = etiquetas(f, datos);
-  const limpiar = () => setF(FILTROS_INICIALES);
-  const acciones = (
-    <div className="no-imprimir flex flex-wrap gap-1.5">
-      {n > 0 && <Button variante="fantasma" tam="sm" onClick={limpiar} icono={<RotateCcw size={16} strokeWidth={TRAZO} />}>Limpiar filtros</Button>}
-      <Button variante="secundario" tam="sm" onClick={onInforme} icono={<FileText size={16} strokeWidth={TRAZO} />}>Informe PDF</Button>
-      <Button variante="secundario" tam="sm" onClick={() => window.print()} icono={<Printer size={16} strokeWidth={TRAZO} />}>Imprimir pantalla</Button>
-    </div>
-  );
-  const resumen = <p className="min-w-0 text-[12.5px] text-tinta2 lg:flex-1 lg:basis-[260px]" role="status">{resumenFiltro(F)}</p>;
-  const cinta = <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">{chips.map((c) => <Chip key={c} como="span" className="h-7 text-[12px]">{c}</Chip>)}</div>;
+const TEXTO_CORTO: Record<string, string> = { todo: 'Todo', '30': '30 días', '90': '90 días' };
+
+/**
+ * Barra del período: qué fechas se están mirando y cómo cambiarlas, siempre en el mismo lugar bajo el título.
+ * En pantallas anchas los períodos usuales están a un clic; en celular se eligen en una hoja. Lo demás va en «Filtros».
+ */
+export function BarraPeriodo({ f, setF, datos, F, hoy }: Props) {
+  const id = useId();
+  const [hoja, setHoja] = useState<'periodo' | 'filtros' | null>(null);
+  const rapidos = opcionesRapido(datos), uso = enUso(f), rango = rangoVisible(F, f, hoy);
+  // Con muchos años de historia, en la barra quedan los dos últimos; el resto, en «Otras fechas».
+  const anios = rapidos.filter(([k]) => k[0] === 'y').slice(-2).map(([k]) => k);
+  const barra = rapidos.filter(([k]) => k[0] !== 'y' || anios.includes(k));
+  const libre = !f.rapido && !!(f.desde || f.hasta), fuera = libre || !barra.some(([k]) => k === f.rapido);
+  const nombre = libre ? 'Otras fechas' : de(rapidos, f.rapido || 'todo');
+  const elegir = (k: string) => setF(aplicarRapido(f, k, hoy));
+  const fecha = (k: 'desde' | 'hasta', v: string) => { if (v !== f[k]) setF({ ...f, [k]: v, rapido: '' }); };
+  const quitar = (k: Clave) => setF({ ...f, [k]: FILTROS_INICIALES[k] });
+  const quitarTodos = () => setF({ ...FILTROS_INICIALES, rapido: f.rapido, desde: f.desde, hasta: f.hasta });
+  const conteo = `${plural(F.partes.length, 'parte', 'partes')} y ${plural(F.guardias.length, 'guardia', 'guardias')}`;
+  const fechas = rango ? `Del ${fFecha(rango.desde)} al ${fFecha(rango.hasta)}` : 'Sin fechas';
+  const opcion = 'flex h-9 items-center rounded-[8px] px-3 text-[13px] whitespace-nowrap';
+
   return (
-    <>
-      <p className="hidden text-[12px] print:block">Filtros: {chips.join(' · ')}. {resumenFiltro(F)}</p>
-      {esc ? (
-        <Card className="no-imprimir flex flex-col gap-3">
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal size={18} strokeWidth={TRAZO} className="shrink-0 text-tinta2" />
-            <h3 className="titulo text-[17px]">Filtros</h3>
-            {n > 0 && <Badge tono="pri" className="tabular-nums">{n}</Badge>}
-            {plegado ? cinta : <span className="flex-1" />}
-            <Button variante="fantasma" tam="sm" aria-expanded={!plegado} onClick={() => setPlegado((p) => !p)} icono={<ChevronDown size={16} strokeWidth={TRAZO} className={cn('transition-transform', !plegado && 'rotate-180')} />}>{plegado ? 'Mostrar filtros' : 'Ocultar filtros'}</Button>
-          </div>
-          {!plegado && <Formulario f={f} setF={setF} datos={datos} hoy={hoy} />}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-linea pt-3">{resumen}{acciones}</div>
-        </Card>
-      ) : (
-        <div className="no-imprimir flex flex-col gap-2.5">
-          <div className="flex items-center gap-2">
-            <Button variante="secundario" className="shrink-0" onClick={() => setHoja(true)} icono={<SlidersHorizontal size={18} strokeWidth={TRAZO} />}>Filtros ({n})</Button>
-            {cinta}
-          </div>
-          {resumen}
-          {acciones}
-          <Sheet abierto={hoja} onCerrar={() => setHoja(false)} titulo={`Filtros (${n})`} descripcion="Se aplican a todas las secciones."
-            pie={<><Button variante="secundario" onClick={limpiar} disabled={!n}>Limpiar</Button><Button onClick={() => setHoja(false)}>Ver resultados</Button></>}>
-            <Formulario f={f} setF={setF} datos={datos} hoy={hoy} />
-            <p className="text-[12.5px] text-tinta2" role="status">{resumenFiltro(F)}</p>
-          </Sheet>
+    <div className="@container flex flex-col gap-2">
+      <div className="no-imprimir flex items-center gap-2">
+        <div role="group" aria-label="Período" className="hidden items-center rounded-[11px] border border-linea bg-surf p-[3px] @[700px]:flex">
+          {barra.map(([k, t]) => <button key={k} type="button" aria-pressed={f.rapido === k} aria-label={t} onClick={() => elegir(k)} className={cn(opcion, f.rapido === k ? 'bg-boton font-semibold text-white' : 'text-tinta2 hover:bg-surf2 hover:text-tinta')}>{TEXTO_CORTO[k] ?? t.replace('Año ', '')}</button>)}
+          <button type="button" aria-pressed={fuera} onClick={() => setHoja('periodo')} className={cn(opcion, 'gap-1', fuera ? 'bg-boton font-semibold text-white' : 'text-tinta2 hover:bg-surf2 hover:text-tinta')}>{fuera && !libre ? nombre : 'Otras fechas'}<ChevronDown size={14} strokeWidth={TRAZO} aria-hidden /></button>
+        </div>
+        <button type="button" onClick={() => setHoja('periodo')} className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-linea bg-surf px-3 text-left @[700px]:hidden">
+          <CalendarDays size={18} strokeWidth={TRAZO} aria-hidden className="shrink-0 text-pri" />
+          <span className="min-w-0 flex-1 truncate text-[14px]"><span className="text-tinta2">Período: </span><b className="font-semibold">{nombre}</b></span>
+          <ChevronDown size={16} strokeWidth={TRAZO} aria-hidden className="shrink-0 text-tinta2" />
+        </button>
+        <Button variante="secundario" tam="sm" className="h-11 shrink-0 @[700px]:h-[44px] @[700px]:rounded-[11px]" onClick={() => setHoja('filtros')} icono={<SlidersHorizontal size={16} strokeWidth={TRAZO} />}>Filtros{uso.length > 0 && ` (${uso.length})`}</Button>
+      </div>
+      <p role="status" className="text-[13px] text-tinta2">{fechas} · {conteo}</p>
+      {uso.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {uso.map(([k, t]) => (
+            <button key={k} type="button" onClick={() => quitar(k)} aria-label={`Quitar filtro: ${t}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-[8px] bg-pri-soft px-2.5 text-[13px] font-medium text-pri-ink hover:brightness-95 max-lg:min-h-11">{t}<X size={14} strokeWidth={TRAZO} aria-hidden className="no-imprimir" /></button>
+          ))}
+          {uso.length > 1 && <Button variante="fantasma" tam="sm" className="no-imprimir max-lg:h-11" onClick={quitarTodos}>Quitar todos</Button>}
         </div>
       )}
-    </>
+
+      <Sheet abierto={hoja === 'periodo'} onCerrar={() => setHoja(null)} titulo="Período" descripcion={`${fechas} · ${conteo}`} pie={<Button onClick={() => setHoja(null)}>Ver resultados</Button>}>
+        <ul aria-label="Períodos">
+          {rapidos.map(([k, t]) => (
+            <li key={k} className="border-b border-linea/70 last:border-b-0">
+              <button type="button" aria-pressed={f.rapido === k} onClick={() => { elegir(k); setHoja(null); }} className={cn('flex min-h-11 w-full items-center justify-between gap-3 px-1 text-left text-[14px] hover:bg-surf2', f.rapido === k && 'font-semibold text-pri')}>{t === 'Todo' ? 'Todo el historial' : t}{f.rapido === k && <Check size={17} strokeWidth={2.25} aria-hidden />}</button>
+            </li>
+          ))}
+        </ul>
+        <div className="grid grid-cols-2 gap-3">
+          <Field etiqueta="Desde" htmlFor={id + 'desde'}><FechaInput id={id + 'desde'} value={f.desde} onChange={(v) => fecha('desde', v)} /></Field>
+          <Field etiqueta="Hasta" htmlFor={id + 'hasta'}><FechaInput id={id + 'hasta'} value={f.hasta} onChange={(v) => fecha('hasta', v)} /></Field>
+        </div>
+      </Sheet>
+      <Sheet abierto={hoja === 'filtros'} onCerrar={() => setHoja(null)} titulo="Filtros" descripcion="Se aplican a todas las vistas de Estadísticas."
+        pie={<><Button variante="secundario" onClick={quitarTodos} disabled={!uso.length}>Limpiar</Button><Button onClick={() => setHoja(null)}>Ver resultados</Button></>}>
+        <FormularioFiltros f={f} setF={setF} datos={datos} />
+        <p className="text-[13px] text-tinta2">{conteo} con estos filtros.</p>
+      </Sheet>
+    </div>
+  );
+}
+
+/** Todo lo que saca información de la pantalla: informe de Ayudantía, los demás PDF e imprimir. */
+export function MenuExportar({ onInforme }: { onInforme: () => void }) {
+  const nav = useNavigate();
+  const op = 'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] font-medium outline-none data-[highlighted]:bg-surf2';
+  const I = { size: 18, strokeWidth: TRAZO, 'aria-hidden': true, className: 'text-tinta2' };
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild><Button variante="secundario" tam="sm" className="h-11 xl:h-9" icono={<Download size={16} strokeWidth={TRAZO} />}>Exportar</Button></DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-[240px] rounded-[14px] border border-linea bg-surf p-2 sombra">
+          <DropdownMenu.Item className={op} onSelect={() => setTimeout(onInforme)}><FileText {...I} />Informe de Ayudantía</DropdownMenu.Item>
+          <DropdownMenu.Item className={op} onSelect={() => nav(`${BASE_ESTADISTICAS}/pdfs`)}><FileStack {...I} />Todos los informes en PDF</DropdownMenu.Item>
+          <DropdownMenu.Item className={op} onSelect={() => setTimeout(() => window.print(), 50)}><Printer {...I} />Imprimir esta pantalla</DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }

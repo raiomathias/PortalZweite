@@ -74,9 +74,11 @@ export function puestos<F>(filas: F[], valor: (f: F) => unknown): Map<F, number>
   return m;
 }
 
-export interface Columna<F> { k: string; t: string; num?: boolean; render?: (f: F) => ReactNode; valor?: (f: F) => string | number | null | undefined; sinOrden?: boolean; ancho?: string }
+export interface Columna<F> { k: string; t: string; num?: boolean; render?: (f: F) => ReactNode; valor?: (f: F) => string | number | null | undefined; sinOrden?: boolean; ancho?: string; /** No se dibuja, pero cuenta para buscar y sale en el CSV (p. ej. columnas que no caben en celular). */ oculta?: boolean }
 /** Tabla con orden por columna, búsqueda, «ver más» y descarga CSV. */
-export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, puesto, className }: {
+export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, puesto, plana, className }: {
+  /** Sin marco ni fondo propios, para usarla dentro de una hoja. */
+  plana?: boolean;
   /** `puesto`: agrega una primera columna con la posición de cada fila (ver `puestos`). `k` es el dato inicial del ranking; `cuenta` excluye filas. */
   puesto?: { k: string; cuenta?: (f: F) => boolean };
   columnas: Columna<F>[]; filas: F[]; orden?: string; dir?: 1 | -1; limite?: number; csv?: string; buscar?: boolean; vacio?: string; onFila?: (f: F) => void; className?: string;
@@ -100,6 +102,7 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
     return puestos(puesto.cuenta ? filas.filter(puesto.cuenta) : filas, (f) => (c ? val(f, c) : f[kPuesto]));
   }, [filas, columnas, puesto?.k, puesto?.cuenta, kPuesto]); // eslint-disable-line
   const ordenar = (c: Columna<F>) => { if (c.num) setKPuesto(c.k); setOrd((o) => ({ k: c.k, d: o.k === c.k ? (o.d === 1 ? -1 : 1) : c.num ? -1 : 1 })); };
+  const cols = columnas.filter((c) => !c.oculta);
   const vis = todo ? lista : lista.slice(0, limite);
   return (
     <div className={cn('flex flex-col gap-2.5', className)}>
@@ -109,11 +112,11 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
           {csv && <Button variante="secundario" tam="sm" icono={<Download size={16} strokeWidth={TRAZO} />} onClick={() => descargarCSV(csv, [[...(lugar ? ['N°'] : []), ...columnas.map((c) => c.t)], ...lista.map((f) => [...(lugar ? [lugar.get(f)] : []), ...columnas.map((c) => val(f, c))])])}>CSV</Button>}
         </div>
       )}
-      <div className="overflow-x-auto rounded-[14px] border border-linea bg-surf">
+      <div className={cn('overflow-x-auto', plana ? 'border-t border-linea' : 'rounded-[14px] border border-linea bg-surf')}>
         <table className="w-full border-collapse text-[13.5px]">
           <thead><tr>
             {lugar && <th scope="col" className="w-10 border-b border-linea py-2.5 pr-1 pl-3 text-right text-xs font-semibold text-tinta3"><abbr title="Posición en el ranking" className="no-underline">N°</abbr></th>}
-            {columnas.map((c) => (
+            {cols.map((c) => (
             <th key={c.k} scope="col" aria-sort={ord.k === c.k ? (ord.d === 1 ? 'ascending' : 'descending') : undefined} style={{ width: c.ancho }} className={cn('border-b border-linea px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-tinta3', c.num ? 'text-right' : 'text-left')}>
               {c.sinOrden ? c.t : <button type="button" className="inline-flex items-center gap-1 font-semibold hover:text-pri" onClick={() => ordenar(c)}>{c.t}{ord.k === c.k && (ord.d === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}</button>}
             </th>))}</tr></thead>
@@ -121,9 +124,9 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
             {vis.map((f, i) => (
               <tr key={i} onClick={onFila ? () => onFila(f) : undefined} className={cn('border-b border-linea last:border-b-0', onFila && 'cursor-pointer hover:bg-surf2')}>
                 {lugar && <td className="py-2.5 pr-1 pl-3 text-right font-semibold text-tinta2 tabular-nums">{lugar.get(f) ?? '—'}</td>}
-                {columnas.map((c) => <td key={c.k} className={cn('px-3 py-2.5 align-middle', c.num && 'text-right tabular-nums')}>{c.render ? c.render(f) : (typeof val(f, c) === 'number' ? fNum(val(f, c) as number) : (val(f, c) ?? '—'))}</td>)}
+                {cols.map((c) => <td key={c.k} className={cn('px-3 py-2.5 align-middle', c.num && 'text-right tabular-nums')}>{c.render ? c.render(f) : (typeof val(f, c) === 'number' ? fNum(val(f, c) as number) : (val(f, c) ?? '—'))}</td>)}
               </tr>))}
-            {!vis.length && <tr><td colSpan={columnas.length + (lugar ? 1 : 0)} className="px-3 py-6 text-center text-tinta2">{vacio}</td></tr>}
+            {!vis.length && <tr><td colSpan={cols.length + (lugar ? 1 : 0)} className="px-3 py-6 text-center text-tinta2">{vacio}</td></tr>}
           </tbody>
         </table>
       </div>

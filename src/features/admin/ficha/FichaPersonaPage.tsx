@@ -8,6 +8,8 @@ import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Aviso, Avatar, Badge, Button, Card, Chip, EmptyState, ErrorState, FechaInput, Field, KpisSkeleton, Segmented, Skeleton, TRAZO, type Columna } from '@/components/ui';
 import { Bloques } from '@/features/estadisticas/Bloques';
 import { OPCIONES_INICIALES, ProveedorEstadisticas, type ValorEstadisticas } from '@/features/estadisticas/contexto';
+import { HorasPersona } from '@/features/estadisticas/HorasPersona';
+import { Hoja } from '@/features/estadisticas/piezas';
 import { VisorParte } from '@/features/estadisticas/VisorParte';
 import { CATS, nf, prep, type Ctx } from '@/lib/estadisticas';
 import { fFecha, hoyISO } from '@/lib/fechas';
@@ -136,7 +138,7 @@ export default function FichaPersonaPage() {
             { valor: 'registros', texto: 'Registros', icono: <FilePen {...I} className="max-sm:hidden" /> },
           ]} />
 
-        {vista === 'resumen' && <Bloques bloques={calc.bloques} />}
+        {vista === 'resumen' && <><Hoja><HorasPersona F={calc.F} datos={datos} clave={clave} /></Hoja><Bloques bloques={calc.bloques} /></>}
         {vista === 'partes' && (
           <Card className="flex flex-col gap-2.5">
             <div><h3 className="titulo text-[17px]">Partes asistidos</h3><p className="text-[12.5px] text-tinta2">Busca por código, fecha, acto o dirección. Toca un parte para ver su PDF.</p></div>
