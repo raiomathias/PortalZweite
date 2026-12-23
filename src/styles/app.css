@@ -70,6 +70,8 @@
   --pz-plata: #c3ccd8; --pz-bronce: #c58b5a;
   /* Gráficos: B-2 / Activos = c1, HX-2 / Canjes = c2, H-2 / Aspirantes = c3, Honorarios = c4 (validado para daltonismo). */
   --pz-c1: #1a64b4; --pz-c2: #d9730d; --pz-c3: #0e8f82; --pz-c4: #8a4fbf; --pz-heat-ink: #ffffff;
+  /* Segundo paso del azul: la parte «en cuartel» dentro de las horas hombre (siempre junto a c1, con leyenda). */
+  --pz-c1b: #5f9ae0;
   --pz-sombra: 0 1px 2px rgba(11, 42, 82, 0.06), 0 6px 20px rgba(11, 42, 82, 0.08);
   /* Calendario de guardias: diurna (ámbar claro) y nocturna (azul noche); difieren en luminosidad, no solo en tono. */
   --pz-dia: #fcd58a; --pz-dia-ink: #3d2303; --pz-dia-sub: #5c3505; --pz-dia-icono: #9a4504; --pz-dia-borde: #e0b45c;
@@ -85,7 +87,7 @@
   --pz-exito: #62d08d; --pz-exito-soft: #113828; --pz-aviso: #f4b45c; --pz-aviso-soft: #3d2c12;
   --pz-peligro: #ff9a9a; --pz-peligro-soft: #47202a; --pz-lateral: #051226;
   --pz-plata: #8793a3; --pz-bronce: #a8703f;
-  --pz-c1: #4c97e8; --pz-c2: #d9822f; --pz-c3: #2db5a5; --pz-c4: #a97be0; --pz-heat-ink: #071a33;
+  --pz-c1: #4c97e8; --pz-c2: #d9822f; --pz-c3: #2db5a5; --pz-c4: #a97be0; --pz-heat-ink: #071a33; --pz-c1b: #2f66a8;
   --pz-sombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
   --pz-dia: #f2c46b; --pz-dia-ink: #2b1802; --pz-dia-sub: #4a2b05; --pz-dia-icono: #7a3a03; --pz-dia-borde: #f2c46b;

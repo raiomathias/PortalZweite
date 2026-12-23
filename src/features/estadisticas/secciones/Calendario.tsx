@@ -4,7 +4,7 @@ import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, ImageDown, Moon, P
 import * as api from '@/api';
 import type { Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
 import {
-  Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar, useToast,
+  Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, KpisSkeleton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar, useToast,
 } from '@/components/ui';
 import { DetalleGuardia } from '@/features/admin/DetalleGuardia';
 import { desdeGuardia, FormularioGuardia, type Tipo } from '@/features/guardia/FormularioGuardia';
@@ -13,7 +13,7 @@ import {
   type FiltrosCal, type TipoGuardia, type VistaCal,
 } from '@/lib/calendarioGuardias';
 import { fFecha, fFechaLarga } from '@/lib/fechas';
-import { cn, plural } from '@/lib/formato';
+import { cn, fNum, plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
 import { useEstadisticas } from '../contexto';
 import { BandaTurno, PanelTurnos, type HojaTurnos } from './TurnosSemanales';
@@ -238,13 +238,15 @@ export default function Calendario() {
         : q.isError ? <Card><ErrorState titulo="No se pudieron cargar las guardias" error={q.error} onReintentar={() => void q.refetch()} /></Card>
         : (
           <>
-            <Kpis>
-              <KPI etiqueta="Guardias en el período" valor={enPeriodo.length} />
-              <KPI etiqueta="Diurnas" valor={enPeriodo.filter((g) => g.tipo === 'Diurna').length} />
-              <KPI etiqueta="Nocturnas" valor={enPeriodo.filter((g) => g.tipo === 'Nocturna').length} />
-              <KPI etiqueta="Coinciden con filtros" valor={filtrando ? coinciden.length : '—'} />
-              <KPI etiqueta="Noches sin registro" valor={sinNoche} />
-            </Kpis>
+            <dl className="flex flex-wrap gap-x-8 gap-y-2.5 px-1">
+              {([
+                ['Guardias en el período', enPeriodo.length],
+                ['Diurnas', enPeriodo.filter((g) => g.tipo === 'Diurna').length],
+                ['Nocturnas', enPeriodo.filter((g) => g.tipo === 'Nocturna').length],
+                ['Coinciden con filtros', filtrando ? coinciden.length : '—'],
+                ['Noches sin registro', sinNoche],
+              ] as Array<[string, number | string]>).map(([t, v]) => <div key={t} className="flex flex-col-reverse"><dt className="text-[13px] text-tinta2">{t}</dt><dd className="titulo text-[24px] leading-tight tabular-nums">{typeof v === 'number' ? fNum(v) : v}</dd></div>)}
+            </dl>
 
             <div ref={lienzo} className={cn('flex min-w-0 flex-col gap-3.5', capturando && 'w-max min-w-full bg-fondo p-4 [&_.flex-wrap]:flex-nowrap [&_.overflow-x-auto]:overflow-visible')}>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">

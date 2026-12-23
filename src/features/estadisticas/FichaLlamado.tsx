@@ -1,7 +1,7 @@
 import { claveDePersona } from '@/lib/cargos';
 import { type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, FileText, Lock } from 'lucide-react';
+import { FileText, Lock } from 'lucide-react';
 import * as api from '@/api';
 import type { FichaParte } from '@/api/types';
 import { Badge, Button, ErrorState, Kv, ListaSkeleton, Sheet, TRAZO } from '@/components/ui';

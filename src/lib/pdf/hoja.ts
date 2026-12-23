@@ -133,6 +133,8 @@ export function crearHoja(libs: Libs, enc: Encabezado) {
     y = (doc as any).lastAutoTable.finalY + 16;
   }
   const espacio = (n: number) => { y += n; };
+  /** Pasa a la página siguiente si no quedan `n` puntos, para no separar un título de su contenido. */
+  const reservar = (n: number) => hay(Math.min(n, BODY_BOTTOM - BODY_TOP));
 
   // ── Fecha y título ──
   doc.setFont('times', 'normal'); doc.setFontSize(11);
@@ -177,6 +179,6 @@ export function crearHoja(libs: Libs, enc: Encabezado) {
     return doc;
   }
 
-  return { doc, parrafo, titulo, subtitulo, datos, tabla, espacio, cerrar };
+  return { doc, parrafo, titulo, subtitulo, datos, tabla, espacio, reservar, cerrar };
 }
 export type Hoja = ReturnType<typeof crearHoja>;

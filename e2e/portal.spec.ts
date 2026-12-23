@@ -1,5 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { ingresar, ir, vigilarConsola } from './ayuda';
+
+/** Estadísticas: pasa del año en curso a todo el historial. */
+async function verTodo(page: Page) {
+  const todo = page.getByRole('button', { name: 'Todo', exact: true }), hoja = page.getByRole('button', { name: /^Período:/ });
+  await expect(todo.or(hoja).first()).toBeVisible();
+  if (await todo.isVisible()) await todo.click();
+  else { await hoja.click(); await page.getByRole('button', { name: 'Todo el historial' }).click(); }
+  await expect(page.getByText(/· 252 partes/).first()).toBeVisible();
+}
 
 test.describe('Sesión y navegación', () => {
   test('contraseña incorrecta muestra el error en línea', async ({ page }) => {
@@ -160,6 +169,9 @@ test('Estadísticas: mismos totales que la versión anterior y asistencia por ll
   const errores = vigilarConsola(page);
   await ingresar(page);
   await ir(page, 'admin/estadisticas/resumen');
+  // Se abre en el año en curso; el historial completo está a un clic (en celular, dentro de la hoja «Período»).
+  await expect(page.getByText(/^Del 01-01-2026 al 27-11-2026 · 231 partes/)).toBeVisible();
+  await verTodo(page);
   for (const t of ['252', '2.143', '417', '1 h 49 min']) await expect(page.getByText(t, { exact: true }).first()).toBeVisible();
   await ir(page, 'admin/estadisticas/llamados');
   await expect(page.getByText(/Solo lectura/i).first()).toBeVisible();
@@ -185,22 +197,157 @@ test('Estadísticas · PDFs: informe con hoja oficial y partes en masa', async (
   expect(errores).toEqual([]);
 });
 
-test('Estadísticas: seis pestañas agrupadas sin desbordar y recuerdan la vista elegida', async ({ page }) => {
+test('Estadísticas: navegación por grupos sin desbordar y recuerda la vista elegida', async ({ page }, info) => {
   const errores = vigilarConsola(page);
+  const celular = info.project.name === 'celular';
   await ingresar(page);
   await ir(page, 'admin/estadisticas/resumen');
   const nav = page.getByRole('navigation', { name: 'Secciones de estadísticas' });
-  await expect(nav.getByRole('link')).toHaveCount(6);
+  // Celular: cinco grupos. Escritorio: índice con las 14 vistas. En ambos, todo a la vista sin deslizar.
+  await expect(nav.getByRole('link')).toHaveCount(celular ? 5 : 14);
   for (const l of await nav.getByRole('link').all()) await expect(l).toBeInViewport();
-  await nav.getByRole('link', { name: 'Asistencia' }).click();
-  await page.getByRole('navigation', { name: 'Vistas de Asistencia' }).getByRole('link', { name: 'Canjes' }).click();
+  if (celular) {
+    await nav.getByRole('link', { name: 'Personas' }).click();
+    await page.getByRole('navigation', { name: 'Vistas de Personas' }).getByRole('link', { name: 'Canjes' }).click();
+  } else await nav.getByRole('link', { name: 'Canjes' }).click();
   await expect(page).toHaveURL(/\/admin\/estadisticas\/canjes$/);
-  await nav.getByRole('link', { name: 'PDFs' }).click();
+  await expect(page.getByRole('heading', { name: 'Canjes', level: 2 })).toBeVisible();
+  // Los PDF están en «Exportar» desde cualquier vista.
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  await page.getByText('Todos los informes en PDF').click();
   await expect(page.getByRole('heading', { name: 'Informes en PDF' })).toBeVisible();
-  await nav.getByRole('link', { name: 'Asistencia' }).click();
+  // El calendario usa todo el ancho: ahí la navegación es por grupos en cualquier pantalla y recuerda Canjes.
+  await ir(page, 'admin/estadisticas/calendario');
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await nav.getByRole('link', { name: 'Personas' }).click();
   await expect(page).toHaveURL(/\/admin\/estadisticas\/canjes$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   expect(errores).toEqual([]);
+});
+
+test('Estadísticas · Horas hombre: total, llamado y cuartel separados, ranking y horas por mes de una persona', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/horas');
+  await verTodo(page);
+  await expect(page.getByText('4.020 h', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('img', { name: /Al llamado [\d.]+ h, \d+.*Cubriendo cuartel [\d.]+ h/ }).first()).toBeVisible();
+  // El gráfico tiene su alternativa en tabla.
+  await page.getByRole('button', { name: 'Ver tabla' }).click();
+  await expect(page.getByRole('columnheader', { name: /Cubriendo cuartel/ })).toBeVisible();
+  // Ranking por persona con número de posición a la izquierda.
+  const tabla = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: /Nombre/ }) });
+  const primera = tabla.locator('tbody tr').first();
+  await expect(primera.locator('td').first()).toHaveText('1');
+  const enlace = primera.getByRole('link');
+  const nombre = (await enlace.innerText()).trim();
+  await enlace.click();
+  await expect(page).toHaveURL(/\/admin\/estadisticas\/persona\/.+/);
+  await expect(page.getByRole('heading', { name: nombre })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Horas por mes' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  expect(errores).toEqual([]);
+});
+
+test('Estadísticas · Horas hombre: los partes sin duración no suman y se puede ver cuáles son', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await page.route('**/rpc/pd_admin_stats_datos', async (r) => {
+    const resp = await r.fetch(); const d = await resp.json();
+    d.partes.filter((p: { p: unknown }) => !p.p).slice(0, 3).forEach((p: { ht: string | null }) => { p.ht = null; });
+    await r.fulfill({ response: resp, json: d });
+  });
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/horas');
+  await verTodo(page);
+  await page.getByRole('button', { name: '3 partes sin duración' }).click();
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByText(/Sin hora de término/)).toHaveCount(3);
+  await expect(hoja.getByText('Corregir')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('4.020 h', { exact: true })).toHaveCount(0);
+  expect(errores).toEqual([]);
+});
+
+test('Estadísticas: el 1 de enero el año nuevo está vacío y se ofrece ver el anterior o todo', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await page.addInitScript(() => localStorage.setItem('pz-reloj-mock', '2027-01-01T12:00:00-03:00'));
+  await ingresar(page);
+  for (const v of ['resumen', 'horas', 'actos', 'maquinas', 'horarios', 'top', 'asistencia', 'canjes', 'aspirantes']) {
+    await ir(page, `admin/estadisticas/${v}`);
+    await expect(page.getByRole('heading', { name: /^Aún no hay (partes|registros) en 2027$/ })).toBeVisible();
+  }
+  await ir(page, 'admin/estadisticas/guardias');
+  await expect(page.getByRole('heading', { name: 'Aún no hay guardias en 2027' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Año 2027' }).or(page.getByRole('button', { name: /Período: Año 2027/ })).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Ver 2026' }).click();
+  await expect(page.getByText(/^Del 01-01-2026 al .*239 guardias$/)).toBeVisible();
+  await expect(page.getByText('Guardias registradas', { exact: true })).toBeVisible();
+  await verTodo(page);
+  expect(errores).toEqual([]);
+});
+
+test('Estadísticas: un filtro que deja sin partes se puede quitar sin perder el período', async ({ page }) => {
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/actos');
+  await page.getByRole('button', { name: 'Filtros' }).click();
+  await page.getByLabel('Partes', { exact: true }).selectOption('pruebas');
+  await page.getByLabel('Máquina', { exact: true }).selectOption('H-2');
+  await page.getByLabel('Origen de datos').selectOption('excel');
+  await page.getByRole('button', { name: 'Ver resultados' }).click();
+  await expect(page.getByRole('button', { name: 'Filtros (3)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Quitar filtros' }).click();
+  await expect(page.getByRole('button', { name: 'Filtros', exact: true })).toBeVisible();
+  await expect(page.getByText(/^Del 01-01-2026 al 27-11-2026 · 231 partes/)).toBeVisible();
+});
+
+test('Ficha de una persona: es la misma en Estadísticas y en Personal, cada una con su retorno', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  const total = page.getByText(/^\d+ h$/).first(), panel = page.getByRole('navigation', { name: 'Secciones del panel' });
+  await ir(page, 'admin/estadisticas/persona/226');
+  await expect(page.getByRole('heading', { name: 'Felipe Andrade Gallardo' })).toBeVisible();
+  const horas = await total.innerText();
+  await expect(panel.getByRole('link', { name: 'Estadísticas' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Ficha en Personal' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Registros' }).click();
+  await expect(page.getByRole('heading', { name: 'Partes que reportó' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Guardias que creó' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cambiar persona' }).click();
+  await expect(page).toHaveURL(/\/admin\/estadisticas\/persona$/);
+
+  await ir(page, 'admin/personal/226');
+  await expect(page.getByRole('heading', { name: 'Felipe Andrade Gallardo' })).toBeVisible();
+  await expect(total).toHaveText(horas);
+  await expect(panel.getByRole('link', { name: 'Personal' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Cambiar persona' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Editar', exact: true })).toBeEnabled();
+  // El PDF ofrece las horas hombre y se genera con el período elegido.
+  await page.getByRole('button', { name: 'Descargar PDF' }).click();
+  await expect(page.getByRole('checkbox', { name: /^Horas hombre/ })).toBeChecked();
+  const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Generar y descargar' }).click()]);
+  expect(pdf.suggestedFilename()).toMatch(/^Ficha_.*_2026-01-01_a_2026-11-27\.pdf$/);
+  await page.getByRole('link', { name: 'Personal', exact: true }).last().click();
+  await expect(page).toHaveURL(/\/admin\/personal$/);
+  expect(errores).toEqual([]);
+});
+
+test('Ficha de una persona: sin ser Administrador de sistema no aparece «Editar», y si el servidor no autoriza se explica', async ({ page }) => {
+  let listados = 0;
+  await page.route('**/rpc/obtener_datos_iniciales', async (r) => { const x = await r.fetch(), d = await x.json(); d.sesion.permisos = 'Voluntario'; await r.fulfill({ response: x, json: d }); });
+  await page.route('**/rpc/pd_admin_menus_de', (r) => r.fulfill({ json: { admin: false, menus: ['estadisticas'], permisos: [] } }));
+  page.on('request', (q) => { if (/listar_usuarios|pd_admin_menus_usuarios/.test(q.url())) listados++; });
+  await ingresar(page);
+  await ir(page, 'admin/estadisticas/persona/226');
+  await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Personal', exact: true })).toHaveCount(await page.getByRole('navigation', { name: 'Secciones del panel' }).getByRole('link', { name: 'Personal' }).count());
+  expect(listados).toBe(0);
+  // Respuesta de hoy del servidor a quien no tiene el menú «Estadísticas».
+  await page.route('**/rpc/pd_admin_stats_datos', (r) => r.fulfill({ status: 400, json: { code: 'P0001', message: 'No autorizado', details: null, hint: null } }));
+  await page.reload();
+  await ir(page, 'admin/personal/226');
+  await expect(page.getByText('No se pudo cargar la ficha')).toBeVisible();
+  await expect(page.getByText(/No autorizado/)).toBeVisible();
 });
 
 test('Guardia: inasistencia justificada con motivo y atraso en minutos; se ven en Estadísticas', async ({ page }) => {
@@ -230,8 +377,12 @@ test('Guardia: inasistencia justificada con motivo y atraso en minutos; se ven e
   // Estadísticas: atrasos y nuevas etiquetas.
   await ir(page, 'admin/estadisticas/guardias');
   await expect(page.getByText('Inasistencias injustificadas').first()).toBeVisible();
-  await expect(page.getByText('Más minutos de atraso (top 10)')).toBeVisible();
-  await expect(page.getByText(/ min · \d+ atraso/).first()).toBeVisible();
+  // El ranking es uno solo y se elige por qué dato; todas las opciones se pueden dibujar.
+  const por = page.getByLabel('Por', { exact: true });
+  for (const o of ['g', 'jefe', 'cond', 'apoyo', 'just', 'falla', 'atr', 'atrMin']) await por.selectOption(o);
+  await expect(por.locator('option:checked')).toHaveText('Minutos de atraso');
+  const masAtraso = page.getByRole('region', { name: 'Los 10 primeros' }).getByRole('listitem').first();
+  await expect(masAtraso).toHaveText(/^1.*\d+ min\s*\d+ atraso/);
   expect(errores).toEqual([]);
 });
 

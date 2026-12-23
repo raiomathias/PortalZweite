@@ -9,8 +9,10 @@ import { diasHasta, estadoCarga, nivelDe } from '@/lib/inventario';
 import { leerIntegrante } from '@/lib/guardiaEstado';
 import { claveDePersona } from '@/lib/cargos';
 import { comparar, guardiasPersona, guardiasRegistradas, partesAsistidos, partesRegistrados, type FilaParte, type SeccionesFicha } from '@/lib/fichaPersona';
+import { horasDePersona, etiquetaMes } from '@/lib/estadisticasVistas';
+import { txtHoras } from '@/lib/horasHombre';
 import { ACTOS_NOMBRE, periodoTexto, palabras } from './informe';
-import { CW, crearHoja, fechaCorta, fechaLarga, pct1, type Libs } from './hoja';
+import { CW, crearHoja, fechaCorta, fechaLarga, pct1, type Hoja, type Libs } from './hoja';
 
 export interface OpcionesReporte {
   desde: string; hasta: string;
@@ -32,6 +34,22 @@ const cat = (d: DatosStats, c: string) => (d.P[c] && d.P[c].cat) || '';
 const persona = (d: DatosStats, c: string, f: string) => (d.cargos?.length ? claveDePersona(d.cargos, c, f) : c);
 /** «Nombre (clave)»; con clave de cargo, el nombre de quien lo tenía en esa fecha. */
 const nombreYClave = (d: DatosStats, c: string, f: string) => { const n = nombre(d, persona(d, c, f)); return n === c ? c : n + ' (' + c + ')'; };
+
+/** Horas hombre de una persona: totales del período y detalle por mes (minutos → horas solo al escribir). */
+function seccionHoras(h: Hoja, d: DatosStats, F: Filtrado, clave: string, o: OpcionesReporte, titulo: () => void) {
+  const x = horasDePersona(F, d, clave), asis = F.partes.filter((p) => p.as.some((a) => a[0] === clave)).length, sin = asis - x.partes;
+  // Hasta dos años de meses, la sección completa queda en una sola página.
+  h.reservar(!x.partes ? 90 : x.meses.length <= 24 ? 120 + 15 * (x.meses.length + 2) : 200);
+  titulo();
+  const falta = sin ? ' ' + (sin === 1 ? 'Un parte al que asistió no suma' : sin + ' partes a los que asistió no suman') + ' porque no tiene' + (sin === 1 ? '' : 'n') + ' una duración válida registrada.' : '';
+  if (!x.partes) { h.parrafo('No registra horas hombre ' + rango(o) + '.' + falta); return; }
+  h.parrafo('Suma ' + txtHoras(x.total).replace(' h', ' horas') + ' hombre en ' + x.partes + (x.partes === 1 ? ' parte ' : ' partes ') + rango(o) + ', contadas desde la hora de inicio hasta la hora de término de cada parte.' + falta, { primera: 28, despues: 10 });
+  const fila = (t: string, m: { llamado: number; cuartel: number; total: number; partes: number }) => [t, m.partes, txtHoras(m.llamado), txtHoras(m.cuartel), txtHoras(m.total)];
+  const c = { halign: 'center' };
+  h.tabla({ ancho: 400, head: ['Mes', 'Partes', 'Al llamado', 'Cubriendo cuartel', 'Total'], borde: 'negro',
+    body: [...x.meses.map((m) => fila(etiquetaMes(m.mes, false).larga, m)), fila('TOTAL', x)], negritas: [x.meses.length],
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 110 }, 1: { ...c, cellWidth: 55 }, 2: { ...c, cellWidth: 75 }, 3: { ...c, cellWidth: 90 }, 4: { ...c, cellWidth: 70 } } });
+}
 
 // ───────── 1. Ficha individual del voluntario ─────────
 export function pdfFichaVoluntario(libs: Libs, d: DatosStats, F: Filtrado, clave: string, o: OpcionesReporte) {
@@ -62,8 +80,9 @@ export function pdfFichaVoluntario(libs: Libs, d: DatosStats, F: Filtrado, clave
   const asig = g.gd + g.gn + g.just + g.falla;
   h.tabla({ head: ['Diurnas', 'Nocturnas', 'Total', 'Jefe', 'Conductor', 'Apoyos', 'Inas. justif.', 'Inas. injustif.', 'Atrasos', 'Min. atraso', 'Cumplim.'], borde: 'negro', tam: 7.5,
     body: [[g.gd, g.gn, g.gd + g.gn, g.jefe, g.cond, g.apoyo, g.just, g.falla, g.atr, g.atrMin, asig ? pct1(g.gd + g.gn, asig) : '—']], columnStyles: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [i, { halign: 'center' }])) });
+  seccionHoras(h, d, F, clave, o, () => h.titulo('3.  HORAS HOMBRE:'));
   if (asis) {
-    h.titulo('3.  DETALLE DE ACTOS ASISTIDOS:');
+    h.titulo('4.  DETALLE DE ACTOS ASISTIDOS:');
     const ps = F.partes.filter((p) => p.as.some((a) => a[0] === clave)).sort(porFecha);
     h.tabla({ head: ['N°', 'Parte', 'Fecha', 'Hora', 'Acto', 'Dirección'], tam: 8,
       body: ps.map((p, i) => [i + 1, p.c, fechaCorta(p.f), p.hi || '', p.acto, p.d || '']),
@@ -265,7 +284,7 @@ export function nombreArchivo(base: string, desde?: string, hasta?: string): str
   return b + (desde && hasta ? '_' + desde + '_a_' + hasta : desde ? '_' + desde : '') + '.pdf';
 }
 
-// ───────── Ficha individual (Panel admin → Personal) ─────────
+// ───────── Ficha individual (Estadísticas y Personal) ─────────
 /**
  * Ficha individual con secciones a elegir. `F` ya viene filtrado por período (solo partes reales).
  */
@@ -299,6 +318,7 @@ export function pdfFichaPersona(libs: Libs, d: DatosStats, F: Filtrado, clave: s
     h.tabla({ head: ['Diurnas', 'Nocturnas', 'Total', 'Jefe', 'Conductor', 'Apoyos', 'Inas. justif.', 'Inas. injustif.', 'Atrasos', 'Min. atraso', 'Cumplim.'], borde: 'negro', tam: 7.5,
       body: [[g.gd, g.gn, g.gd + g.gn, g.jefe, g.cond, g.apoyo, g.just, g.falla, g.atr, g.atrMin, asig ? pct1(g.gd + g.gn, asig) : '—']], columnStyles: centro(11) });
   }
+  if (s.horas) seccionHoras(h, d, F, clave, o, () => T('HORAS HOMBRE:'));
   if (s.comparacion) {
     const k = comparar(F, d, clave), ct = (CATS[k.cat] || k.cat).toLowerCase(), r1 = (v: number) => v.toFixed(1).replace('.', ',');
     T('COMPARACIÓN CON LA COMPAÑÍA:');

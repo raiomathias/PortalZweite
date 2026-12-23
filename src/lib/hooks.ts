@@ -9,6 +9,8 @@ function useMedia(q: string): boolean {
 }
 /** Escritorio: 1024 px o más (sidebar, modales centrados, tablas). */
 export const useEsEscritorio = () => useMedia('(min-width: 64rem)');
+/** Mientras se imprime la pantalla. */
+export const useImprimiendo = () => useMedia('print');
 export const useMovimientoReducido = () => useMedia('(prefers-reduced-motion: reduce)');
 export function useEnLinea(): boolean {
   return useSyncExternalStore(

@@ -1,38 +1,39 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BedDouble, ClipboardList, Download, FileArchive, FileStack, FileText, IdCard, Package, PackageX, Plus, Truck, Users, X } from 'lucide-react';
+import { Download, FileArchive, FileText, Plus, X } from 'lucide-react';
 import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
-import { Aviso, Badge, Barra, Button, Card, Field, IconButton, Input, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { Aviso, Badge, Barra, Button, Field, IconButton, Input, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { fNum, plural } from '@/lib/formato';
 import { opcionesPersona, nombre as nombreDe } from '@/lib/estadisticas';
+import { rangoEfectivo } from '@/lib/fichaPersona';
 import { fechaHoyTexto } from '@/lib/pdf/informe';
 import type { ModoMasivo, ProgresoMasivo } from '@/lib/pdf/partesMasivo';
-import { Seccion } from '../Bloques';
 import { useEstadisticas } from '../contexto';
 import { descargarBlob } from '../Informe';
+import { Hoja } from '../piezas';
 
 const I = { size: 20, strokeWidth: TRAZO };
 type Id = 'ficha' | 'nomina' | 'libro-guardias' | 'resumen-guardias' | 'libro-partes' | 'maquinas' | 'inventario' | 'no-operativo';
-interface Def { id: Id; titulo: string; texto: string; icono: ReactNode; firmas: string[]; usaPeriodo: boolean; requiere?: 'emergencias' }
+interface Def { id: Id; titulo: string; texto: string; firmas: string[]; usaPeriodo: boolean; requiere?: 'emergencias' }
 const FIRMAS = ['Ayudante', 'Capitán'], FIRMAS_INV = ['Teniente de Máquinas', 'Capitán'];
 const GRUPOS: Array<{ titulo: string; items: Def[] }> = [
   { titulo: 'Personal', items: [
-    { id: 'ficha', titulo: 'Ficha de voluntario', texto: 'Asistencias por acto y máquina, guardias, cumplimiento y detalle de los actos a los que asistió una persona.', icono: <IdCard {...I} />, firmas: FIRMAS, usaPeriodo: true },
-    { id: 'nomina', titulo: 'Nómina de asistencia', texto: 'Todo el personal por categoría con asistencias, porcentaje, guardias y fallas. Incluye a quienes no participaron. Útil para premios y calificaciones.', icono: <Users {...I} />, firmas: FIRMAS, usaPeriodo: true },
+    { id: 'ficha', titulo: 'Ficha de voluntario', texto: 'Asistencias por acto y máquina, guardias, cumplimiento, horas hombre por mes y detalle de los actos a los que asistió una persona.', firmas: FIRMAS, usaPeriodo: true },
+    { id: 'nomina', titulo: 'Nómina de asistencia', texto: 'Todo el personal por categoría con asistencias, porcentaje, guardias y fallas. Incluye a quienes no participaron. Útil para premios y calificaciones.', firmas: FIRMAS, usaPeriodo: true },
   ] },
   { titulo: 'Guardias', items: [
-    { id: 'libro-guardias', titulo: 'Libro de guardias', texto: 'Cada guardia del período con jefe, conductor, personal de turno y novedades (justificados, fallas y apoyos).', icono: <BedDouble {...I} />, firmas: FIRMAS, usaPeriodo: true },
-    { id: 'resumen-guardias', titulo: 'Resumen de guardias por voluntario', texto: 'Guardias diurnas y nocturnas, turnos como jefe o conductor, justificados, fallas y porcentaje de cumplimiento.', icono: <ClipboardList {...I} />, firmas: FIRMAS, usaPeriodo: true },
+    { id: 'libro-guardias', titulo: 'Libro de guardias', texto: 'Cada guardia del período con jefe, conductor, personal de turno y novedades (justificados, fallas y apoyos).', firmas: FIRMAS, usaPeriodo: true },
+    { id: 'resumen-guardias', titulo: 'Resumen de guardias por voluntario', texto: 'Guardias diurnas y nocturnas, turnos como jefe o conductor, justificados, fallas y porcentaje de cumplimiento.', firmas: FIRMAS, usaPeriodo: true },
   ] },
   { titulo: 'Partes y máquinas', items: [
-    { id: 'libro-partes', titulo: 'Libro de partes', texto: 'Todos los partes del período en orden cronológico: fecha, horario, acto, dirección, máquinas y asistentes. Con el menú «Emergencias», también el mando de compañía.', icono: <FileText {...I} />, firmas: FIRMAS, usaPeriodo: true },
-    { id: 'maquinas', titulo: 'Movimiento de máquinas y kilometraje', texto: 'Salidas, kilómetros recorridos y uso de bomba por máquina, salidas por conductor y detalle de cada salida.', icono: <Truck {...I} />, firmas: FIRMAS, usaPeriodo: true, requiere: 'emergencias' },
+    { id: 'libro-partes', titulo: 'Libro de partes', texto: 'Todos los partes del período en orden cronológico: fecha, horario, acto, dirección, máquinas y asistentes. Con el menú «Emergencias», también el mando de compañía.', firmas: FIRMAS, usaPeriodo: true },
+    { id: 'maquinas', titulo: 'Movimiento de máquinas y kilometraje', texto: 'Salidas, kilómetros recorridos y uso de bomba por máquina, salidas por conductor y detalle de cada salida.', firmas: FIRMAS, usaPeriodo: true, requiere: 'emergencias' },
   ] },
   { titulo: 'Inventario', items: [
-    { id: 'inventario', titulo: 'Inventario por carro', texto: 'Material menor por máquina y compartimento, con estado y condición, y una columna para marcar la revisión física.', icono: <Package {...I} />, firmas: FIRMAS_INV, usaPeriodo: false },
-    { id: 'no-operativo', titulo: 'Material no operativo y cargas', texto: 'Material fuera de servicio o en mantención, y equipos con intervención de carga vencida o por vencer.', icono: <PackageX {...I} />, firmas: FIRMAS_INV, usaPeriodo: false },
+    { id: 'inventario', titulo: 'Inventario por carro', texto: 'Material menor por máquina y compartimento, con estado y condición, y una columna para marcar la revisión física.', firmas: FIRMAS_INV, usaPeriodo: false },
+    { id: 'no-operativo', titulo: 'Material no operativo y cargas', texto: 'Material fuera de servicio o en mantención, y equipos con intervención de carga vencida o por vencer.', firmas: FIRMAS_INV, usaPeriodo: false },
   ] },
 ];
 
@@ -41,41 +42,29 @@ export default function Pdfs() {
   const { F, f, hoy } = useEstadisticas();
   const { puedeMenuAdmin } = useSesion();
   const [abierto, setAbierto] = useState<Def | null>(null);
-  const periodo = useMemo(() => {
-    const fs = [...F.partes, ...F.guardias].map((x) => x.f).filter(Boolean).sort();
-    return { desde: f.desde || fs[0] || hoy, hasta: f.hasta || hoy };
-  }, [F, f, hoy]);
+  const periodo = useMemo(() => rangoEfectivo(F, f, hoy), [F, f, hoy]);
   return (
-    <Seccion conTotales={false}>
-      <Card className="flex flex-col gap-1.5">
-        <h3 className="titulo text-[18px]">Informes en PDF</h3>
-        <p className="text-[13px] text-tinta2">Con el formato oficial de la Compañía (membrete, pie y firmas). Los de personal, guardias y partes usan el período y los filtros activos; los de inventario muestran la situación de hoy.</p>
-        <Badge tono="pri" className="mt-1 self-start">Período: {fFecha(periodo.desde)} al {fFecha(periodo.hasta)}</Badge>
-      </Card>
+    <Hoja>
+      <p className="max-w-[70ch] py-5 text-[13.5px] text-tinta2">Con el formato oficial de la Compañía (membrete, pie y firmas). Los de personal, guardias y partes usan el período y los filtros activos; los de inventario muestran la situación de hoy.</p>
       {GRUPOS.map((g) => (
-        <section key={g.titulo} className="flex flex-col gap-2" aria-label={g.titulo}>
-          <div className="eyebrow mx-0.5">{g.titulo}</div>
-          <div className="grid gap-3 md:grid-cols-2">
+        <section key={g.titulo} aria-label={g.titulo} className="border-t border-linea py-5 @[760px]:grid @[760px]:grid-cols-[170px_minmax(0,1fr)] @[760px]:gap-x-8">
+          <h3 className="titulo mb-1 text-[18px] leading-tight @[760px]:pt-2.5">{g.titulo}</h3>
+          <ul>
             {g.items.map((it) => {
               const bloqueado = it.requiere && !puedeMenuAdmin(it.requiere);
               return (
-                <Card key={it.id} className="flex flex-col gap-2.5">
-                  <div className="flex items-start gap-3">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pri-soft text-pri-ink">{it.icono}</span>
-                    <div className="min-w-0 flex-1"><h4 className="titulo text-[17px] font-semibold">{it.titulo}</h4><p className="text-[12.5px] text-tinta2">{it.texto}</p></div>
-                  </div>
-                  {bloqueado
-                    ? <p className="text-[12.5px] text-tinta3">Requiere acceso al menú «Emergencias» del panel, porque usa el kilometraje y los conductores de cada parte.</p>
-                    : <Button variante="secundario" className="self-start" icono={<Download size={18} strokeWidth={TRAZO} />} onClick={() => setAbierto(it)}>Generar PDF</Button>}
-                </Card>
+                <li key={it.id} className="border-t border-linea/70 py-3 first:border-t-0 @[560px]:flex @[560px]:items-center @[560px]:gap-6">
+                  <div className="min-w-0 flex-1"><h4 className="text-[15px] font-semibold">{it.titulo}</h4><p className="text-[13px] text-tinta2">{bloqueado ? 'Requiere acceso al menú «Emergencias» del panel, porque usa el kilometraje y los conductores de cada parte.' : it.texto}</p></div>
+                  {!bloqueado && <Button variante="secundario" tam="sm" className="mt-2 shrink-0 max-lg:h-11 @[560px]:mt-0" icono={<Download size={16} strokeWidth={TRAZO} />} onClick={() => setAbierto(it)}>Generar PDF</Button>}
+                </li>
               );
             })}
             {g.titulo === 'Partes y máquinas' && <PartesMasivo desde={periodo.desde} hasta={periodo.hasta} />}
-          </div>
+          </ul>
         </section>
       ))}
       <DialogoPdf def={abierto} periodo={periodo} onCerrar={() => setAbierto(null)} />
-    </Seccion>
+    </Hoja>
   );
 }
 
@@ -219,13 +208,10 @@ function PartesMasivo({ desde, hasta }: { desde: string; hasta: string }) {
   };
 
   return (
-    <Card className="flex flex-col gap-2.5 md:col-span-2">
-      <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-pri-soft text-pri-ink"><FileStack {...I} /></span>
-        <div className="min-w-0 flex-1">
-          <h4 className="titulo text-[17px] font-semibold">Partes de emergencia en masa</h4>
-          <p className="text-[12.5px] text-tinta2">El PDF oficial de cada parte del período y filtros activos ({plural(partes.length, 'parte', 'partes')}). Elige un ZIP con un archivo por parte o un solo PDF con todos, cómodo para imprimir.</p>
-        </div>
+    <li className="flex flex-col gap-2.5 border-t border-linea/70 py-3">
+      <div>
+        <h4 className="text-[15px] font-semibold">Partes de emergencia en masa</h4>
+        <p className="text-[13px] text-tinta2">El PDF oficial de cada parte del período y filtros activos ({plural(partes.length, 'parte', 'partes')}): un ZIP con un archivo por parte o un solo PDF con todos, cómodo para imprimir.</p>
       </div>
       {prog ? (
         <div className="flex flex-col gap-2" role="status" aria-live="polite">
@@ -236,10 +222,10 @@ function PartesMasivo({ desde, hasta }: { desde: string; hasta: string }) {
         </div>
       ) : partes.length ? (
         <div className="flex flex-wrap gap-2">
-          <Button variante="secundario" icono={<FileArchive size={18} strokeWidth={TRAZO} />} onClick={() => generar('zip')}>ZIP: un PDF por parte</Button>
-          <Button variante="secundario" icono={<FileText size={18} strokeWidth={TRAZO} />} onClick={() => generar('unico')}>Un solo PDF con todos</Button>
+          <Button variante="secundario" tam="sm" className="max-lg:h-11" icono={<FileArchive size={16} strokeWidth={TRAZO} />} onClick={() => generar('zip')}>ZIP: un PDF por parte</Button>
+          <Button variante="secundario" tam="sm" className="max-lg:h-11" icono={<FileText size={16} strokeWidth={TRAZO} />} onClick={() => generar('unico')}>Un solo PDF con todos</Button>
         </div>
-      ) : <p className="text-[12.5px] text-tinta3">No hay partes con el período y los filtros actuales.</p>}
-    </Card>
+      ) : <p className="text-[13px] text-tinta2">No hay partes con el período y los filtros actuales.</p>}
+    </li>
   );
 }
