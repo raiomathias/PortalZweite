@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { Card, EmptyState, Segmented, TRAZO } from '@/components/ui';
+import { Segmented, TRAZO } from '@/components/ui';
 import { DIAS, FRANJAS, lblActo, nf, sCalidad, type Bloque } from '@/lib/estadisticas';
 import { datosResumen, etiquetasDe, partesEnTiempo, TITULO_GRAN, txtPct } from '@/lib/estadisticasVistas';
 import { fFecha } from '@/lib/fechas';
@@ -8,6 +8,7 @@ import { COLOR_CATEGORIA, colorMaquina, fNum, plural, type Categoria } from '@/l
 import { useEsEscritorio } from '@/lib/hooks';
 import { horasEnTiempo, resumenHoras, txtHoras } from '@/lib/horasHombre';
 import { useEstadisticas } from '../contexto';
+import { Vacio } from '../Filtros';
 import { Calor } from '../graficos';
 import { GraficoConTabla } from '../GraficoTiempo';
 import { BASE_ESTADISTICAS as B } from '../Navegacion';
@@ -25,7 +26,7 @@ export default function Resumen() {
   const horas = useMemo(() => resumenHoras(F.partes), [F]);
   const t = useMemo(() => ({ ...partesEnTiempo(F, f.gran), h: horasEnTiempo(F, f.gran).v }), [F, f.gran]);
   const calidad = useMemo((): Calidad => { const b = sCalidad(F.partes); return b.tipo === 'tarjeta' && b.hijos[0].tipo === 'calidad' ? b.hijos[0].filas : []; }, [F]);
-  if (!F.partes.length && !F.guardias.length) return <Card><EmptyState tipo="partes" titulo="No hay datos en este período" texto="Prueba otro período o limpia los filtros." /></Card>;
+  if (!F.partes.length && !F.guardias.length) return <Vacio que="registros" />;
 
   const etiquetas = etiquetasDe(t.bk), por = TITULO_GRAN[t.bk.gran], alto = esc ? 250 : 200;
   const conProblemas = calidad.filter((c) => c.n > 0);

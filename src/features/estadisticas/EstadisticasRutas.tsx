@@ -1,16 +1,14 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
-import * as api from '@/api';
 import { Card, ErrorState, IconButton, Skeleton, Spinner, TRAZO, useToast } from '@/components/ui';
 import { cn } from '@/lib/formato';
-import { hoyISO } from '@/lib/fechas';
-import { filtrar, prep, SECCIONES, type Ctx, type Filtros } from '@/lib/estadisticas';
-import { memoria, ProveedorEstadisticas, type OpcionesSeccion, type ValorEstadisticas } from './contexto';
+import { SECCIONES } from '@/lib/estadisticas';
+import { ProveedorEstadisticas } from './contexto';
 import { BarraPeriodo, MenuExportar } from './Filtros';
 import { BASE_ESTADISTICAS as BASE, NavEstadisticas, useVista } from './Navegacion';
 import { DialogoInforme } from './Informe';
+import { useDatosEstadisticas } from './useDatosEstadisticas';
 import Actos from './secciones/Actos';
 import Asistencia from './secciones/Asistencia';
 import Calendario from './secciones/Calendario';
@@ -61,19 +59,8 @@ export default function EstadisticasRutas() {
   const toast = useToast();
   const { id, titulo } = useVista();
   const indice = id !== 'calendario';
-  const q = useQuery({ queryKey: ['stats-datos'], queryFn: api.pdAdminStatsDatos, staleTime: Infinity });
-  const datos = useMemo(() => (q.data ? prep(q.data) : null), [q.data]);
-  const [f, setFiltros] = useState<Filtros>(memoria.f);
-  const [op, setOpciones] = useState<OpcionesSeccion>(memoria.op);
+  const { q, valor } = useDatosEstadisticas(Infinity);
   const [informe, setInforme] = useState(false);
-  const hoy = hoyISO();
-  const setF = useCallback((n: Filtros) => { memoria.f = n; setFiltros(n); }, []);
-  const setOp = useCallback((c: Partial<OpcionesSeccion>) => setOpciones((o) => (memoria.op = { ...o, ...c })), []);
-  const valor = useMemo((): ValorEstadisticas | null => {
-    if (!datos) return null;
-    const ctx: Ctx = { datos, f, hoy };
-    return { datos, f, F: filtrar(datos, f), ctx, hoy, op, setOp, setF };
-  }, [datos, f, hoy, op, setOp, setF]);
   const actualizar = async () => {
     const r = await q.refetch();
     if (r.isError) toast.error('No se pudieron actualizar los datos. Intenta de nuevo.'); else toast.ok('Datos actualizados.');
@@ -93,7 +80,7 @@ export default function EstadisticasRutas() {
           : q.isError || !valor ? <Card><ErrorState titulo="No se pudieron cargar las estadísticas" error={q.error} onReintentar={() => void q.refetch()} /></Card>
           : (
             <ProveedorEstadisticas value={valor}>
-              {!SIN_PERIODO.includes(id) && <BarraPeriodo f={f} setF={setF} datos={valor.datos} F={valor.F} hoy={hoy} />}
+              {!SIN_PERIODO.includes(id) && <BarraPeriodo />}
               <Routes>
                 <Route index element={<Navigate to={`${BASE}/resumen`} replace />} />
                 <Route path="horas" element={<Horas />} />

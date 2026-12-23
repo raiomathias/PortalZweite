@@ -2,11 +2,12 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DropdownMenu } from 'radix-ui';
 import { CalendarDays, Check, ChevronDown, Download, FileStack, FileText, Printer, SlidersHorizontal, X } from 'lucide-react';
-import { Button, FechaInput, Field, Select, Sheet, TRAZO } from '@/components/ui';
+import { Button, EmptyState, FechaInput, Field, Select, Sheet, TRAZO } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
-import { aplicarRapido, FILTROS_INICIALES, lblActo, MAQS, opcionesRapido, type DatosStats, type Filtrado, type Filtros } from '@/lib/estadisticas';
-import { rangoVisible } from '@/lib/estadisticasVistas';
+import { aplicarRapido, FILTROS_INICIALES, lblActo, MAQS, type Filtros } from '@/lib/estadisticas';
+import { atajosPeriodo, rangoVisible } from '@/lib/estadisticasVistas';
+import { useEstadisticas } from './contexto';
 import { BASE_ESTADISTICAS } from './Navegacion';
 
 const PARTES: Array<[Filtros['pruebas'], string]> = [['reales', 'Solo reales'], ['pruebas', 'Solo de prueba'], ['todas', 'Todos']];
@@ -32,9 +33,11 @@ function enUso(f: Filtros): Array<[Clave, string]> {
   return r;
 }
 
-interface Props { f: Filtros; setF: (f: Filtros) => void; datos: DatosStats; F: Filtrado; hoy: string }
+/** Los demás filtros en su valor inicial, sin tocar el período. */
+const soloPeriodo = (f: Filtros): Filtros => ({ ...FILTROS_INICIALES, rapido: f.rapido, desde: f.desde, hasta: f.hasta });
 
-function FormularioFiltros({ f, setF, datos }: Pick<Props, 'f' | 'setF' | 'datos'>) {
+function FormularioFiltros() {
+  const { f, setF, datos } = useEstadisticas();
   const id = useId();
   const sel = <T extends string>(k: Exclude<Clave, 'rentado'>, etiqueta: string, ops: Array<[T, string]>, ayuda?: string) => (
     <Field etiqueta={etiqueta} htmlFor={id + k} ayuda={ayuda}>
@@ -65,21 +68,22 @@ const TEXTO_CORTO: Record<string, string> = { todo: 'Todo', '30': '30 días', '9
  * Barra del período: qué fechas se están mirando y cómo cambiarlas, siempre en el mismo lugar bajo el título.
  * En pantallas anchas los períodos usuales están a un clic; en celular se eligen en una hoja. Lo demás va en «Filtros».
  */
-export function BarraPeriodo({ f, setF, datos, F, hoy }: Props) {
+export function BarraPeriodo() {
+  const { f, setF, datos, F, hoy } = useEstadisticas();
   const id = useId();
   const [hoja, setHoja] = useState<'periodo' | 'filtros' | null>(null);
-  const rapidos = opcionesRapido(datos), uso = enUso(f), rango = rangoVisible(F, f, hoy);
-  // Con muchos años de historia, en la barra quedan los dos últimos; el resto, en «Otras fechas».
+  const rapidos = atajosPeriodo(datos, hoy), uso = enUso(f), rango = rangoVisible(F, f, hoy);
+  // En la barra quedan los dos últimos años; el resto y los últimos 12 meses, en «Otras fechas».
   const anios = rapidos.filter(([k]) => k[0] === 'y').slice(-2).map(([k]) => k);
-  const barra = rapidos.filter(([k]) => k[0] !== 'y' || anios.includes(k));
+  const barra = rapidos.filter(([k]) => (k[0] === 'y' ? anios.includes(k) : k !== '365'));
   const libre = !f.rapido && !!(f.desde || f.hasta), fuera = libre || !barra.some(([k]) => k === f.rapido);
   const nombre = libre ? 'Otras fechas' : de(rapidos, f.rapido || 'todo');
   const elegir = (k: string) => setF(aplicarRapido(f, k, hoy));
   const fecha = (k: 'desde' | 'hasta', v: string) => { if (v !== f[k]) setF({ ...f, [k]: v, rapido: '' }); };
   const quitar = (k: Clave) => setF({ ...f, [k]: FILTROS_INICIALES[k] });
-  const quitarTodos = () => setF({ ...FILTROS_INICIALES, rapido: f.rapido, desde: f.desde, hasta: f.hasta });
+  const quitarTodos = () => setF(soloPeriodo(f));
   const conteo = `${plural(F.partes.length, 'parte', 'partes')} y ${plural(F.guardias.length, 'guardia', 'guardias')}`;
-  const fechas = rango ? `Del ${fFecha(rango.desde)} al ${fFecha(rango.hasta)}` : 'Sin fechas';
+  const fechas = rango ? `Del ${fFecha(rango.desde)} al ${fFecha(rango.hasta)}` : f.desde && f.hasta ? `Del ${fFecha(f.desde)} al ${fFecha(f.hasta)}` : 'Sin fechas';
   const opcion = 'flex h-9 items-center rounded-[8px] px-3 text-[13px] whitespace-nowrap';
 
   return (
@@ -121,9 +125,29 @@ export function BarraPeriodo({ f, setF, datos, F, hoy }: Props) {
       </Sheet>
       <Sheet abierto={hoja === 'filtros'} onCerrar={() => setHoja(null)} titulo="Filtros" descripcion="Se aplican a todas las vistas de Estadísticas."
         pie={<><Button variante="secundario" onClick={quitarTodos} disabled={!uso.length}>Limpiar</Button><Button onClick={() => setHoja(null)}>Ver resultados</Button></>}>
-        <FormularioFiltros f={f} setF={setF} datos={datos} />
+        <FormularioFiltros />
         <p className="text-[13px] text-tinta2">{conteo} con estos filtros.</p>
       </Sheet>
+    </div>
+  );
+}
+
+/** Sin datos con lo elegido: dice qué falta y ofrece la salida que corresponde (año anterior, todo el historial o quitar filtros). */
+export function Vacio({ que, texto }: { que: 'partes' | 'guardias' | 'registros'; /** Reemplaza el título automático. */ texto?: string }) {
+  const { f, setF, datos, hoy } = useEstadisticas();
+  const anio = f.rapido[0] === 'y' ? f.rapido.slice(1) : '', previo = anio ? datos.anios.filter((a) => a < anio).pop() : undefined, conFiltros = enUso(f).length > 0;
+  return (
+    <div className="rounded-[14px] border border-linea bg-surf">
+      <EmptyState tipo={que === 'guardias' ? 'guardias' : 'partes'}
+        titulo={texto ?? (anio ? `${anio === hoy.slice(0, 4) ? 'Aún no hay' : 'No hay'} ${que} en ${anio}` : `No hay ${que} en este período`)}
+        texto={conFiltros ? 'Puede deberse a los filtros en uso.' : 'Prueba con otro período.'}
+        accion={(
+          <div className="flex flex-wrap justify-center gap-2">
+            {conFiltros && <Button onClick={() => setF(soloPeriodo(f))}>Quitar filtros</Button>}
+            {previo && <Button variante={conFiltros ? 'secundario' : 'primario'} onClick={() => setF(aplicarRapido(f, 'y' + previo, hoy))}>Ver {previo}</Button>}
+            {(f.desde || f.hasta) && <Button variante={conFiltros || previo ? 'secundario' : 'primario'} onClick={() => setF(aplicarRapido(f, 'todo', hoy))}>Ver todo el historial</Button>}
+          </div>
+        )} />
     </div>
   );
 }

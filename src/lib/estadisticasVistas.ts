@@ -1,10 +1,10 @@
 /**
- * Composición de las pantallas nuevas de Estadísticas (Resumen, Horas hombre y Persona). Funciones puras que ordenan
+ * Composición de las pantallas de Estadísticas. Funciones puras que ordenan
  * lo que ya calculan `estadisticas.ts` y `horasHombre.ts`; no repiten sus reglas.
  */
 import {
-  CAT_ORD, CATS, cubetas, DIAS, fmtDur, FRANJAS, inc, MAQS, nf, pct, topN,
-  type Cubetas, type DatosStats, type Filtrado, type Filtros, type ParteStats,
+  aplicarRapido, CAT_ORD, CATS, cubetas, DIAS, FILTROS_INICIALES, fmtDur, FRANJAS, inc, MAQS, nf, opcionesRapido, pct, topN,
+  type Bloque, type Cubetas, type DatosStats, type Filtrado, type Filtros, type ItemBarra, type Kpi, type ParteStats,
 } from './estadisticas';
 import { fFecha, nombreMes } from './fechas';
 import { horasPorMes, horasPorPersona, type HorasMes, type HorasParte } from './horasHombre';
@@ -20,6 +20,25 @@ export function etiquetasDe(bk: Cubetas): EtiquetaTiempo[] {
   return bk.keys.map((k, i) => (bk.gran === 'mes' ? etiquetaMes(k, i === 0) : { corta: bk.labels[i], larga: (bk.gran === 'semana' ? 'Semana del ' : '') + fFecha(k) }));
 }
 export const TITULO_GRAN: Record<Cubetas['gran'], string> = { mes: 'por mes', semana: 'por semana', dia: 'por día' };
+
+/** Etiquetas de un eje que no es de tiempo (horas del día, días de la semana, tramos). */
+export const etiquetasFijas = (l: string[], larga: (t: string, i: number) => string = (t) => t): EtiquetaTiempo[] => l.map((t, i) => ({ corta: t, larga: larga(t, i) }));
+
+// ───────── Período ─────────
+/** Estadísticas se abre en el año en curso. */
+export const filtrosIniciales = (hoy: string): Filtros => aplicarRapido(FILTROS_INICIALES, 'y' + hoy.slice(0, 4), hoy);
+/** Atajos de período: los años con datos y siempre el año en curso, aunque todavía no tenga registros. */
+export function atajosPeriodo(d: DatosStats, hoy: string): Array<[string, string]> {
+  const anio = hoy.slice(0, 4), anios = d.anios.includes(anio) ? d.anios : [...d.anios, anio].sort();
+  return [...opcionesRapido({ ...d, anios }), ['365', 'Últimos 12 meses']];
+}
+/** Los mismos filtros con «hasta» no más allá de hoy (o de la última fecha con datos), para promedios, noches faltantes y PDF. */
+export function hastaHoy(d: DatosStats, f: Filtros, hoy: string): Filtros {
+  if (!f.hasta) return f;
+  const ult = [...d.partes, ...d.guardias].reduce((m, x) => (x.f > m ? x.f : m), hoy);
+  const hasta = f.hasta < ult ? f.hasta : ult;
+  return { ...f, hasta: hasta < f.desde ? f.desde : hasta };
+}
 
 /** Período efectivo de lo que se está mirando (los límites abiertos toman la primera y la última fecha con datos). */
 export function rangoVisible(F: Filtrado, f: Filtros, hoy: string): { desde: string; hasta: string } | null {
@@ -96,3 +115,37 @@ export function horasDePersona(F: Filtrado, d: DatosStats, clave: string): Horas
 }
 /** «23 %» con un decimal como máximo. */
 export const txtPct = (a: number, b: number): string => nf(pct(a, b), pct(a, b) < 10 ? 1 : 0) + ' %';
+
+// ───────── Lectura de los bloques de `estadisticas.ts` ─────────
+type De<T extends Bloque['tipo']> = Extract<Bloque, { tipo: T }>;
+/** Porcentajes con espacio («28 %»), como en el resto de las pantallas. */
+const conEspacio = (t?: string) => t?.replace(/(\d)%/g, '$1 %');
+/**
+ * Busca por su título lo que calcula cada sección (`sActos`, `sGuardias`…) para componerlo de otra forma en pantalla.
+ * Los números salen siempre de ahí. Si un título no existe es un error de programación, no un dato vacío.
+ */
+export function leerBloques(bloques: Bloque[]) {
+  const kpis = new Map<string, Kpi>(), tarjetas = new Map<string, De<'tarjeta'>>();
+  const andar = (l: Bloque[]) => l.forEach((b) => {
+    if (b.tipo === 'kpis') b.items.forEach((k) => kpis.set(k.etiqueta, { ...k, texto: conEspacio(k.texto)!, detalle: conEspacio(k.detalle) }));
+    else if (b.tipo === 'fila') andar(b.hijos);
+    else if (b.tipo === 'tarjeta') tarjetas.set(b.titulo, b);
+  });
+  andar(bloques);
+  const tarjeta = (titulo: string) => { const t = tarjetas.get(titulo); if (!t) throw new Error(`No existe el bloque «${titulo}»`); return t; };
+  return {
+    vacio: bloques.find((b): b is De<'vacio'> => b.tipo === 'vacio') ?? null,
+    hay: (titulo: string) => tarjetas.has(titulo),
+    kpi: (etiqueta: string) => { const k = kpis.get(etiqueta); if (!k) throw new Error(`No existe el dato «${etiqueta}»`); return k; },
+    /** Todos los hijos de un tipo dentro de una tarjeta (vacío si no trae ninguno). */
+    de: <T extends Bloque['tipo']>(titulo: string, tipo: T) => tarjeta(titulo).hijos.filter((h): h is De<T> => h.tipo === tipo),
+  };
+}
+export type LecturaBloques = ReturnType<typeof leerBloques>;
+
+/** Un elemento de los rankings de `estadisticas.ts` («Nombre (clave)», «12 · 5%») separado para mostrarlo en columnas. */
+export interface FilaPuesto { nombre: string; clave: string | null; v: number; valor: string; extra: string; detalle: string }
+export function leerPuesto(i: ItemBarra): FilaPuesto {
+  const m = /^(.*) \(([^()]+)\)$/.exec(i.label), [valor, ...extra] = (conEspacio(i.txt) ?? nf(i.v)).split(' · ');
+  return { nombre: m ? m[1] : i.label, clave: m ? m[2] : null, v: i.v, valor, extra: extra.join(' · '), detalle: (i.tip ?? '').split(' · ').slice(1).join(' · ') };
+}

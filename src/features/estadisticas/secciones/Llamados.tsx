@@ -1,15 +1,13 @@
-import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileText, Lock, RotateCcw, Users } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileText, Lock, RotateCcw } from 'lucide-react';
 import { useDirectorio } from '@/auth/sesion';
-import { Avatar, Badge, Buscador, Button, Card, Chip, EmptyState, FechaInput, Field, IconButton, MarcaCuartel, Select, Sheet, Textarea, TRAZO, useToast } from '@/components/ui';
+import { Avatar, Badge, Buscador, Button, Chip, EmptyState, FechaInput, Field, IconButton, MarcaCuartel, Select, Sheet, Textarea, TRAZO, useToast } from '@/components/ui';
 import { fFecha, sumarDias } from '@/lib/fechas';
-import { descargarCSV, fNum, nombreCorto, plural } from '@/lib/formato';
+import { cn, descargarCSV, fNum, nombreCorto, plural } from '@/lib/formato';
 import { useRetardo } from '@/lib/hooks';
 import { CAT_ORD, CATS, llAsistentes, llCsv, llLimite, llPartes, llTextoLista, type AsistenteLlamado, type ParteStats } from '@/lib/estadisticas';
-import { Seccion } from '../Bloques';
 import { useEstadisticas } from '../contexto';
-import { FichaLlamado } from '../FichaLlamado';
-import { VisorParte } from '../VisorParte';
+import { Hoja, Tramo, useVerParte } from '../piezas';
 
 /** Copia al portapapeles; si el navegador no lo permite, usa el método antiguo. Devuelve si lo logró. */
 async function copiarTexto(txt: string): Promise<boolean> {
@@ -44,30 +42,40 @@ function Asistentes({ lista }: { lista: AsistenteLlamado[] }) {
   );
 }
 
-function TarjetaParte({ p, abiertoInicial, onCopiar, onFicha, onPdf }: { p: ParteStats; abiertoInicial: boolean; onCopiar: (p: ParteStats) => void; onFicha: (id: number) => void; onPdf: (id: number) => void }) {
+/** Un parte de la lista: la fila completa abre y cierra su asistencia; las acciones aparecen al abrirlo. */
+function FilaLlamado({ p, abiertoInicial, onCopiar, onFicha, onPdf }: { p: ParteStats; abiertoInicial: boolean; onCopiar: (p: ParteStats) => void; onFicha: (id: number) => void; onPdf: (id: number) => void }) {
   const { datos } = useEstadisticas();
   const lista = useMemo(() => llAsistentes(datos, p), [datos, p]);
   const [abierto, setAbierto] = useState(abiertoInicial);
+  const id = useId();
   const csv = () => { const c = llCsv(datos, p); descargarCSV(c.nombre, c.filas); };
+  const accion = 'h-11 lg:h-9', I = { size: 16, strokeWidth: TRAZO };
   return (
-    <Card className="es-tarjeta flex flex-col gap-3">
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5">
-        <div className="min-w-0 flex-1 basis-[220px]">
-          <h3 className="titulo text-[17px] leading-tight [overflow-wrap:anywhere]">{p.c || 'Parte #' + p.id} · {p.t || 'Sin tipo de acto'}</h3>
-          <p className="mt-0.5 text-[12.5px] text-tinta2"><span className="tabular-nums">{fFecha(p.f)}{p.hi ? ` · ${p.hi}` : ''}{p.ht ? `–${p.ht}` : ''}</span> · {p.d || 'Sin dirección'}</p>
-          <p className="text-[12.5px] text-tinta2">Máquinas: {p.mq.join(', ') || '—'}</p>
-        </div>
-        <div className="flex gap-1.5">{p.p && <Badge tono="aviso">PRUEBA</Badge>}<Badge tono="pri" className="tabular-nums">{plural(p.na, 'asistente', 'asistentes')}</Badge></div>
+    <li className="es-tarjeta border-t border-linea first:border-t-0">
+      <h3>
+        <button type="button" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto((a) => !a)} className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-[8px] px-2 py-3 text-left hover:bg-surf2">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">{p.c || 'Parte #' + p.id} · {p.t || 'Sin tipo de acto'}{p.p && <Badge tono="aviso" className="ml-2">PRUEBA</Badge>}</span>
+            <span className="mt-0.5 block text-[13px] font-normal text-tinta2"><span className="tabular-nums">{fFecha(p.f)}{p.hi ? ` · ${p.hi}` : ''}{p.ht ? `–${p.ht}` : ''}</span> · {p.d || 'Sin dirección'} · {p.mq.join(', ') || 'Sin máquinas'}</span>
+          </span>
+          <span className="shrink-0 text-right leading-tight"><b className="titulo block text-[20px] tabular-nums">{fNum(p.na)}</b><span className="text-[12px] font-normal text-tinta2">{p.na === 1 ? 'asistente' : 'asistentes'}</span></span>
+          <ChevronDown size={18} strokeWidth={TRAZO} aria-hidden className={cn('shrink-0 text-tinta2 transition-transform', abierto && 'rotate-180')} />
+        </button>
+      </h3>
+      <div id={id} hidden={!abierto} className="pb-5">
+        {abierto && (
+          <div className="flex flex-col gap-3">
+            <Asistentes lista={lista} />
+            <div className="no-imprimir mt-1 flex flex-wrap gap-1.5">
+              {lista.length > 0 && <Button variante="secundario" tam="sm" className={accion} onClick={() => onCopiar(p)} icono={<Copy {...I} />}>Copiar lista</Button>}
+              {lista.length > 0 && <Button variante="secundario" tam="sm" className={accion} onClick={csv} icono={<Download {...I} />}>CSV</Button>}
+              <Button variante="secundario" tam="sm" className={accion} onClick={() => onFicha(p.id)} icono={<ClipboardList {...I} />}>Ficha completa</Button>
+              <Button variante="secundario" tam="sm" className={accion} onClick={() => onPdf(p.id)} icono={<FileText {...I} />}>PDF</Button>
+            </div>
+          </div>
+        )}
       </div>
-      {abierto && <Asistentes lista={lista} />}
-      <div className="no-imprimir flex flex-wrap gap-1.5">
-        <Button variante={abierto ? 'secundario' : 'primario'} tam="sm" className="h-11 lg:h-9" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)} icono={<Users size={16} strokeWidth={TRAZO} />}>{abierto ? 'Ocultar asistencia' : 'Ver asistencia'}</Button>
-        {lista.length > 0 && <Button variante="secundario" tam="sm" className="h-11 lg:h-9" onClick={() => onCopiar(p)} icono={<Copy size={16} strokeWidth={TRAZO} />}>Copiar lista</Button>}
-        {lista.length > 0 && <Button variante="secundario" tam="sm" className="h-11 lg:h-9" onClick={csv} icono={<Download size={16} strokeWidth={TRAZO} />}>CSV</Button>}
-        <Button variante="secundario" tam="sm" className="h-11 lg:h-9" onClick={() => onFicha(p.id)} icono={<ClipboardList size={16} strokeWidth={TRAZO} />}>Ficha completa</Button>
-        <Button variante="secundario" tam="sm" className="h-11 lg:h-9" onClick={() => onPdf(p.id)} icono={<FileText size={16} strokeWidth={TRAZO} />}>PDF</Button>
-      </div>
-    </Card>
+    </li>
   );
 }
 
@@ -77,8 +85,7 @@ export default function Llamados() {
   const toast = useToast();
   const L = op.llamado;
   const q = useRetardo(L.q, 200);
-  const [ficha, setFicha] = useState<number | null>(null);
-  const [pdf, setPdf] = useState<number | null>(null);
+  const [verFicha, paneles, verPdf] = useVerParte();
   const [manual, setManual] = useState<string | null>(null);
   const busqueda = useMemo(() => ({ fecha: L.fecha, q }), [L.fecha, q]);
   const partes = useMemo(() => llPartes(datos, busqueda, f.pruebas), [datos, busqueda, f.pruebas]);
@@ -91,8 +98,9 @@ export default function Llamados() {
   };
 
   return (
-    <Seccion>
-      <Card className="flex flex-col gap-3">
+    <>
+      <Hoja>
+       <Tramo className="flex flex-col gap-3">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <p className="text-[13px] text-tinta2">Elige la fecha que informa la Central para ver quiénes asistieron.</p>
@@ -112,29 +120,29 @@ export default function Llamados() {
             <Buscador id="ll-q" value={L.q} onChange={(v) => set({ q: v })} placeholder="Código, acto, hora, dirección, clave o nombre" etiqueta="Buscar partes" />
           </Field>
           <Field etiqueta="Partes" htmlFor="ll-partes">
-            <Select id="ll-partes" value={f.pruebas} onChange={(e) => setF?.({ ...f, pruebas: e.target.value as typeof f.pruebas })}><option value="reales">Solo reales</option><option value="pruebas">De prueba</option><option value="todas">Todos</option></Select>
+            <Select id="ll-partes" value={f.pruebas} onChange={(e) => setF({ ...f, pruebas: e.target.value as typeof f.pruebas })}><option value="reales">Solo reales</option><option value="pruebas">De prueba</option><option value="todas">Todos</option></Select>
           </Field>
           <Button variante="fantasma" className="justify-self-start" disabled={!L.fecha && !L.q} onClick={() => set({ fecha: '', q: '' })} icono={<RotateCcw size={17} strokeWidth={TRAZO} />}>Limpiar</Button>
         </div>
-      </Card>
+       </Tramo>
 
       {!partes.length ? (
-        <Card><EmptyState tipo="partes" titulo={L.fecha && !q ? 'Sin llamados ese día' : 'No hay partes con esa fecha o búsqueda'}
-          texto={L.fecha && !q ? `No hay partes registrados el ${fFecha(L.fecha)}. Prueba con otra fecha.` : 'Prueba con otra fecha o cambia la búsqueda.'} /></Card>
+        <Tramo><EmptyState tipo="partes" titulo={L.fecha && !q ? 'Sin llamados ese día' : 'No hay partes con esa fecha o búsqueda'}
+          texto={L.fecha && !q ? `No hay partes registrados el ${fFecha(L.fecha)}. Prueba con otra fecha.` : 'Prueba con otra fecha o cambia la búsqueda.'} /></Tramo>
       ) : (
-        <>
-          <p className="text-[12.5px] text-tinta2" role="status">
+        <Tramo>
+          <p className="mb-1 text-[13px] text-tinta2" role="status">
             {plural(partes.length, 'parte', 'partes')}{L.fecha ? ` el ${fFecha(L.fecha)}` : ''}{partes.length > lim ? ` · se muestran los ${fNum(lim)} más recientes; elige una fecha para acotar` : ''}.
           </p>
-          {visibles.map((p) => <TarjetaParte key={p.id + (L.fecha ? 'a' : 'c')} p={p} abiertoInicial={!!L.fecha || partes.length <= 3} onCopiar={copiar} onFicha={setFicha} onPdf={setPdf} />)}
-        </>
+          <ul>{visibles.map((p) => <FilaLlamado key={p.id + (L.fecha ? 'a' : 'c')} p={p} abiertoInicial={!!L.fecha || partes.length <= 3} onCopiar={copiar} onFicha={verFicha} onPdf={verPdf} />)}</ul>
+        </Tramo>
       )}
+      </Hoja>
 
-      <FichaLlamado id={ficha} onCerrar={() => setFicha(null)} onPdf={(id) => { setFicha(null); setPdf(id); }} />
-      <VisorParte id={pdf} onCerrar={() => setPdf(null)} />
+      {paneles}
       <Sheet abierto={manual != null} onCerrar={() => setManual(null)} titulo="Copia la lista" descripcion="El navegador no permitió copiar automáticamente. Selecciona el texto y cópialo.">
         <Field etiqueta="Lista de asistentes" htmlFor="ll-manual"><Textarea id="ll-manual" readOnly rows={12} value={manual ?? ''} onFocus={(e) => e.currentTarget.select()} /></Field>
       </Sheet>
-    </Seccion>
+    </>
   );
 }

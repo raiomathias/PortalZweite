@@ -76,9 +76,11 @@ export function puestos<F>(filas: F[], valor: (f: F) => unknown): Map<F, number>
 
 export interface Columna<F> { k: string; t: string; num?: boolean; render?: (f: F) => ReactNode; valor?: (f: F) => string | number | null | undefined; sinOrden?: boolean; ancho?: string; /** No se dibuja, pero cuenta para buscar y sale en el CSV (p. ej. columnas que no caben en celular). */ oculta?: boolean }
 /** Tabla con orden por columna, búsqueda, «ver más» y descarga CSV. */
-export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, puesto, plana, className }: {
-  /** Sin marco ni fondo propios, para usarla dentro de una hoja. */
+export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, puesto, plana, densa, className }: {
+  /** Sin marco ni fondo propios, para usarla dentro de una hoja; más compacta, con encabezados en varias líneas si hace falta. */
   plana?: boolean;
+  /** Menos espacio entre columnas, para tablas con muchas. */
+  densa?: boolean;
   /** `puesto`: agrega una primera columna con la posición de cada fila (ver `puestos`). `k` es el dato inicial del ranking; `cuenta` excluye filas. */
   puesto?: { k: string; cuenta?: (f: F) => boolean };
   columnas: Columna<F>[]; filas: F[]; orden?: string; dir?: 1 | -1; limite?: number; csv?: string; buscar?: boolean; vacio?: string; onFila?: (f: F) => void; className?: string;
@@ -113,18 +115,18 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
         </div>
       )}
       <div className={cn('overflow-x-auto', plana ? 'border-t border-linea' : 'rounded-[14px] border border-linea bg-surf')}>
-        <table className="w-full border-collapse text-[13.5px]">
+        <table className={cn('w-full border-collapse text-[13.5px]', densa && 'print:text-[10.5px]')}>
           <thead><tr>
-            {lugar && <th scope="col" className="w-10 border-b border-linea py-2.5 pr-1 pl-3 text-right text-xs font-semibold text-tinta3"><abbr title="Posición en el ranking" className="no-underline">N°</abbr></th>}
+            {lugar && <th scope="col" className={cn('w-10 border-b border-linea py-2.5 pr-1 pl-3 text-right text-xs font-semibold text-tinta3', plana && 'align-bottom')}><abbr title="Posición en el ranking" className="no-underline">N°</abbr></th>}
             {cols.map((c) => (
-            <th key={c.k} scope="col" aria-sort={ord.k === c.k ? (ord.d === 1 ? 'ascending' : 'descending') : undefined} style={{ width: c.ancho }} className={cn('border-b border-linea px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-tinta3', c.num ? 'text-right' : 'text-left')}>
-              {c.sinOrden ? c.t : <button type="button" className="inline-flex items-center gap-1 font-semibold hover:text-pri" onClick={() => ordenar(c)}>{c.t}{ord.k === c.k && (ord.d === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}</button>}
+            <th key={c.k} scope="col" aria-sort={ord.k === c.k ? (ord.d === 1 ? 'ascending' : 'descending') : undefined} style={{ width: c.ancho }} className={cn('border-b border-linea py-2.5 font-semibold text-tinta3', densa ? 'text-[11px] print:text-[8.5px]' : 'text-xs', plana ? cn('align-bottom', densa ? 'px-1' : 'px-2') : 'px-3 whitespace-nowrap', c.num ? 'text-right' : 'text-left')}>
+              {c.sinOrden ? c.t : <button type="button" className={cn('inline-flex items-center gap-1 font-semibold hover:text-pri', c.num && 'text-right')} onClick={() => ordenar(c)}>{c.t}{ord.k === c.k && (ord.d === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}</button>}
             </th>))}</tr></thead>
           <tbody>
             {vis.map((f, i) => (
               <tr key={i} onClick={onFila ? () => onFila(f) : undefined} className={cn('border-b border-linea last:border-b-0', onFila && 'cursor-pointer hover:bg-surf2')}>
                 {lugar && <td className="py-2.5 pr-1 pl-3 text-right font-semibold text-tinta2 tabular-nums">{lugar.get(f) ?? '—'}</td>}
-                {cols.map((c) => <td key={c.k} className={cn('px-3 py-2.5 align-middle', c.num && 'text-right tabular-nums')}>{c.render ? c.render(f) : (typeof val(f, c) === 'number' ? fNum(val(f, c) as number) : (val(f, c) ?? '—'))}</td>)}
+                {cols.map((c) => <td key={c.k} className={cn('py-2.5 align-middle', plana ? (densa ? 'px-1' : 'px-2') : 'px-3', c.num && 'text-right whitespace-nowrap tabular-nums')}>{c.render ? c.render(f) : (typeof val(f, c) === 'number' ? fNum(val(f, c) as number) : (val(f, c) ?? '—'))}</td>)}
               </tr>))}
             {!vis.length && <tr><td colSpan={cols.length + (lugar ? 1 : 0)} className="px-3 py-6 text-center text-tinta2">{vacio}</td></tr>}
           </tbody>

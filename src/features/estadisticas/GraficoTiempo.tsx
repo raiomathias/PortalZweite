@@ -4,13 +4,13 @@
  * Se recorre con el cursor, el dedo o las flechas del teclado, y siempre tiene su tabla equivalente.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChartColumn, Table2 } from 'lucide-react';
+import { ChartColumn, Download, Table2 } from 'lucide-react';
 import { Button, TRAZO } from '@/components/ui';
 import { escala, nf } from '@/lib/estadisticas';
 import type { EtiquetaTiempo } from '@/lib/estadisticasVistas';
-import { cn } from '@/lib/formato';
+import { cn, descargarCSV, plural } from '@/lib/formato';
 import { colorDe } from './colores';
-import { Leyenda, TablaSimple, useVisto } from './graficos';
+import { Leyenda, TablaSimple, useGlobo, useVisto } from './graficos';
 
 export interface SerieTiempo { n: string; c?: string; v: number[] }
 interface Props {
@@ -116,23 +116,68 @@ export function GraficoTiempo({ etiquetas, series, aria, alto = 240, txt = nf, c
   );
 }
 
-/** Gráfico con su leyenda y el botón para verlo como tabla. */
-export function GraficoConTabla(props: Props & { /** Columnas adicionales de la tabla. */ extra?: Array<{ t: string; v: (i: number) => string | number }> }) {
-  const { extra = [], ...p } = props;
+type Celda = string | number;
+/** Un gráfico con su leyenda y el botón que lo cambia por la tabla con los mismos datos (con descarga CSV si se indica). */
+export function ConTabla({ control, leyenda, cols, filas, csv, children }: { control?: ReactNode; leyenda?: Array<{ n: string; c: string }>; cols: string[]; filas: Celda[][]; csv?: string; children: ReactNode }) {
   const [tabla, setTabla] = useState(false);
-  const txt = p.txt ?? nf, varias = p.series.length > 1;
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
-        {p.control}
-        <Leyenda series={p.series.map((s) => ({ n: s.n, c: s.c ?? 'c1' }))} />
-        <Button variante="fantasma" tam="sm" className="no-imprimir -mr-2.5 ml-auto max-lg:h-11" aria-pressed={tabla} onClick={() => setTabla((t) => !t)}
-          icono={tabla ? <ChartColumn size={16} strokeWidth={TRAZO} /> : <Table2 size={16} strokeWidth={TRAZO} />}>{tabla ? 'Ver gráfico' : 'Ver tabla'}</Button>
+      <div className={cn('flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1', !control && (leyenda?.length ?? 0) < 2 && '@[640px]:-mt-11')}>
+        {control}
+        {leyenda && <Leyenda series={leyenda} />}
+        <div className="no-imprimir -mr-2.5 ml-auto flex">
+          {tabla && csv && <Button variante="fantasma" tam="sm" className="max-lg:h-11" onClick={() => descargarCSV(csv, [cols, ...filas])} icono={<Download size={16} strokeWidth={TRAZO} />}>CSV</Button>}
+          <Button variante="fantasma" tam="sm" className="max-lg:h-11" aria-pressed={tabla} onClick={() => setTabla((t) => !t)}
+            icono={tabla ? <ChartColumn size={16} strokeWidth={TRAZO} /> : <Table2 size={16} strokeWidth={TRAZO} />}>{tabla ? 'Ver gráfico' : 'Ver tabla'}</Button>
+        </div>
       </div>
-      {tabla
-        ? <TablaSimple cols={['Período', ...(varias ? ['Total'] : []), ...p.series.map((s) => s.n), ...extra.map((x) => x.t)]}
-            filas={p.etiquetas.map((e, i) => [e.larga, ...(varias ? [txt(p.series.reduce((s, x) => s + x.v[i], 0))] : []), ...p.series.map((s) => txt(s.v[i])), ...extra.map((x) => x.v(i))])} />
-        : <GraficoTiempo {...p} />}
+      {tabla ? <TablaSimple cols={cols} filas={filas} /> : children}
     </div>
+  );
+}
+/** Gráfico de columnas con su leyenda y su tabla. */
+export function GraficoConTabla({ extra = [], csv, eje = 'Período', ...p }: Props & {
+  /** Columnas adicionales de la tabla. */ extra?: Array<{ t: string; v: (i: number) => Celda }>; csv?: string; /** Encabezado de la primera columna de la tabla. */ eje?: string;
+}) {
+  const txt = p.txt ?? nf, varias = p.series.length > 1;
+  return (
+    <ConTabla control={p.control} leyenda={p.series.map((s) => ({ n: s.n, c: s.c ?? 'c1' }))} csv={csv}
+      cols={[eje, ...(varias ? ['Total'] : []), ...p.series.map((s) => s.n), ...extra.map((x) => x.t)]}
+      filas={p.etiquetas.map((e, i) => [e.larga, ...(varias ? [txt(p.series.reduce((s, x) => s + x.v[i], 0))] : []), ...p.series.map((s) => txt(s.v[i])), ...extra.map((x) => x.v(i))])}>
+      <GraficoTiempo {...p} />
+    </ConTabla>
+  );
+}
+
+/**
+ * Varias series en el tiempo, una por recuadro y todas con la misma escala: se compara la forma de cada una sin apilar colores.
+ * Para series que no son partes de un todo o cuando son más de tres.
+ */
+export function Multiples({ etiquetas, series, aria, unidad }: { etiquetas: EtiquetaTiempo[]; series: SerieTiempo[]; aria: string; /** «parte», «partes». */ unidad: [string, string] }) {
+  const { sobre, globo } = useGlobo();
+  const mx = Math.max(1, ...series.flatMap((s) => s.v)), n = etiquetas.length;
+  const punta = (e: EtiquetaTiempo) => e.corta + (e.anio ? ' ' + e.anio : '');
+  return (
+    <ConTabla cols={['Período', ...series.map((s) => s.n)]} filas={etiquetas.map((e, i) => [e.larga, ...series.map((s) => s.v[i])])}>
+      <ul aria-label={aria} className="grid gap-x-10 gap-y-5 @[560px]:grid-cols-2 @[860px]:grid-cols-3">
+        {series.map((s) => {
+          const tot = s.v.reduce((a, b) => a + b, 0), top = Math.max(...s.v);
+          return (
+            <li key={s.n} className="min-w-0">
+              <div className="flex items-baseline gap-2 text-[13px]"><span className="min-w-0 flex-1 truncate font-medium">{s.n}</span><span className="text-[12px] text-tinta2">máx. {nf(top)}</span><b className="font-semibold tabular-nums">{nf(tot)}</b></div>
+              <div role="img" aria-label={`${s.n}: ${plural(tot, ...unidad)}; el máximo es ${nf(top)}`} className="mt-1.5 flex h-14 items-end border-b border-tinta3/60">
+                {s.v.map((v, i) => (
+                  <span key={i} className="flex h-full min-w-0 flex-1 items-end justify-center hover:bg-surf2" {...sobre(<span><b>{etiquetas[i].larga}</b>: {plural(v, ...unidad)}</span>)}>
+                    {v > 0 && <i className="block w-[70%] max-w-[22px] min-w-[1px] rounded-t-[2px]" style={{ height: `${(v / mx) * 100}%`, minHeight: 2, background: colorDe(s.c) }} />}
+                  </span>
+                ))}
+              </div>
+              <div aria-hidden className="mt-1 flex justify-between text-[11px] text-tinta3 tabular-nums"><span>{n > 0 && punta(etiquetas[0])}</span>{n > 1 && <span>{etiquetas[n - 1].corta}</span>}</div>
+            </li>
+          );
+        })}
+      </ul>
+      {globo}
+    </ConTabla>
   );
 }

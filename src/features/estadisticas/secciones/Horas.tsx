@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSesion } from '@/auth/sesion';
-import { Card, DataTable, EmptyState, Select, Sheet, type Columna } from '@/components/ui';
+import { DataTable, Select, Sheet, type Columna } from '@/components/ui';
 import { CATS, fmtDur, lblActo, nf } from '@/lib/estadisticas';
 import { concentracion, etiquetasDe, motivoSinHoras, TITULO_GRAN } from '@/lib/estadisticasVistas';
 import { fFecha } from '@/lib/fechas';
@@ -9,6 +9,7 @@ import { fNum, plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
 import { enHoras, horasEnTiempo, horasPorParte, horasPorPersona, resumenHoras, txtHoras, type HorasParte, type HorasPersona } from '@/lib/horasHombre';
 import { OPCIONES_CATEGORIA, useEstadisticas } from '../contexto';
+import { Vacio } from '../Filtros';
 import { GraficoConTabla } from '../GraficoTiempo';
 import { BASE_ESTADISTICAS } from '../Navegacion';
 import { BarraHoras, BotonParte, Cifra, CifraMayor, Hoja, RepartoHoras, Tramo, useVerParte } from '../piezas';
@@ -55,7 +56,7 @@ export default function Horas() {
     { k: 'total', t: 'Horas hombre', num: true, ancho: esc ? '28%' : '44%', valor: (p) => enHoras(p.total), render: (p) => <BarraHoras h={p} max={maxV} /> },
   ], [esc, maxV]);
 
-  if (!F.partes.length) return <Card><EmptyState tipo="partes" titulo="No hay partes en este período" texto="Prueba otro período o limpia los filtros." /></Card>;
+  if (!F.partes.length) return <Vacio que="partes" />;
   const etiquetas = etiquetasDe(tiempo.bk);
   return (
     <>

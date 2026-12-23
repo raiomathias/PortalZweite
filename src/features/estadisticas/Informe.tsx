@@ -14,7 +14,7 @@ export function descargarBlob(blob: Blob, archivo: string) {
 
 /** Informe de Ayudantía en PDF: solo partes reales del período elegido, con el formato oficial de la Compañía. */
 export function DialogoInforme({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
-  const { datos, f, hoy } = useEstadisticas();
+  const { datos, ctx, hoy } = useEstadisticas();
   const toast = useToast();
   const [desde, setDesde] = useState(''); const [hasta, setHasta] = useState('');
   const [fechaTexto, setFechaTexto] = useState(''); const [titulo, setTitulo] = useState('');
@@ -23,7 +23,7 @@ export function DialogoInforme({ abierto, onCerrar }: { abierto: boolean; onCerr
 
   useEffect(() => {
     if (!abierto) return;
-    const r = fechasInforme(datos.partes, f, hoy);
+    const r = fechasInforme(datos.partes, ctx.f, hoy);
     setDesde(r.desde); setHasta(r.hasta); setFechaTexto(fechaHoyTexto()); setTitulo(''); setError(null);
   }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
 

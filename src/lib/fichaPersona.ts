@@ -1,39 +1,25 @@
 /**
- * Ficha individual de una persona (Panel admin → Personal → Ver ficha). Funciones puras sobre los datos de
+ * Ficha individual de una persona (Estadísticas › Por persona y Panel admin › Personal). Funciones puras sobre los datos de
  * Estadísticas (`pd_admin_stats_datos`): partes asistidos, guardias, lo que la persona registró en el sistema
  * y su comparación con el resto de la Compañía dentro del período elegido. Solo partes reales (sin pruebas).
  */
 import { leerIntegrante, textoIntegrante } from './guardiaEstado';
 import {
-  barrasH, card, CATS, columnas, cubetas, DIAS, filtrar, FILTROS_INICIALES, grid, inc, kn, kp, lblActo, MAQS, maqColor, nf, nombre, pct,
-  personasGuardias, personasPartes, sumDias, topN, vec,
-  type Bloque, type DatosStats, type Filtrado, type Filtros, type GuardiaStats, type ParteStats, type PersonaGuardias,
+  cubetas, filtrar, FILTROS_INICIALES, inc, MAQS, nf, nombre, pct, personasGuardias, personasPartes, topN,
+  type DatosStats, type Filtrado, type Filtros, type GuardiaStats, type ParteStats, type PersonaGuardias,
 } from './estadisticas';
-import { fFecha } from './fechas';
 
 // ───────── Período ─────────
-export type AtajoPeriodo = 'anio' | 'anio-ant' | 'mes' | '12m' | 'todo' | 'libre';
-export interface Periodo { atajo: AtajoPeriodo; desde: string; hasta: string }
-export const ATAJOS: Array<[AtajoPeriodo, string]> = [['anio', 'Este año'], ['anio-ant', 'Año anterior'], ['mes', 'Este mes'], ['12m', 'Últimos 12 meses'], ['todo', 'Todo']];
-/** Rango de cada atajo («todo» = sin límites). `hoy` en aaaa-mm-dd. */
-export function rangoAtajo(a: AtajoPeriodo, hoy: string): { desde: string; hasta: string } {
-  const y = +hoy.slice(0, 4);
-  switch (a) {
-    case 'anio': return { desde: y + '-01-01', hasta: y + '-12-31' };
-    case 'anio-ant': return { desde: (y - 1) + '-01-01', hasta: (y - 1) + '-12-31' };
-    case 'mes': return { desde: hoy.slice(0, 8) + '01', hasta: hoy };
-    case '12m': return { desde: sumDias(hoy, -364), hasta: hoy };
-    default: return { desde: '', hasta: '' };
-  }
-}
-export const periodoInicial = (hoy: string): Periodo => ({ atajo: 'anio', ...rangoAtajo('anio', hoy) });
+export interface Periodo { desde: string; hasta: string }
 /** Filtros de Estadísticas para el período: solo partes reales, sin otros filtros. */
 export function filtrosFicha(p: Periodo): Filtros { return { ...FILTROS_INICIALES, rapido: '', desde: p.desde, hasta: p.hasta, pruebas: 'reales' }; }
 export const filtrarFicha = (d: DatosStats, p: Periodo): Filtrado => filtrar(d, filtrosFicha(p));
-/** Desde/hasta efectivos para textos y PDF (si el período está abierto, usa la primera/última fecha con datos). */
+/** Desde/hasta efectivos para textos y PDF: si el período está abierto usa la primera fecha con datos y no pasa de hoy. */
 export function rangoEfectivo(F: Filtrado, p: Periodo, hoy: string): { desde: string; hasta: string } {
   const fs = [...F.partes, ...F.guardias].map((x) => x.f).filter(Boolean).sort();
-  return { desde: p.desde || fs[0] || hoy, hasta: p.hasta || (fs.length && fs[fs.length - 1] > hoy ? fs[fs.length - 1] : hoy) };
+  const ult = fs.length && fs[fs.length - 1] > hoy ? fs[fs.length - 1] : hoy, desde = p.desde || fs[0] || hoy;
+  const hasta = p.hasta && p.hasta < ult ? p.hasta : ult;
+  return { desde, hasta: hasta < desde ? desde : hasta };
 }
 
 // ───────── Quién registró ─────────
@@ -88,7 +74,7 @@ export interface Comparacion {
   /** Puesto por partes asistidos (1 = el que más fue) y tamaño del grupo. */
   puesto: number; de: number; puestoCat: number; deCat: number;
   promCia: number; promCat: number; max: number; maxNombre: string;
-  guardias: number; promGuardias: number; cumpl: number | null; cumplCia: number | null;
+  guardias: number; promGuardias: number; promGuardiasCat: number; cumpl: number | null; cumplCia: number | null; cumplCat: number | null;
   cat: string;
 }
 /**
@@ -108,69 +94,55 @@ export function comparar(F: Filtrado, d: DatosStats, c: string): Comparacion {
   const enCat = filas.filter((x) => x.cat === cat);
   const prom = (l: typeof filas, fn: (x: typeof filas[number]) => number) => (l.length ? l.reduce((s, x) => s + fn(x), 0) / l.length : 0);
   const top = filas.slice().sort((a, b) => b.n - a.n || nombre(d, a.k).localeCompare(nombre(d, b.k), 'es'))[0];
-  const tg = filas.reduce((s, x) => s + x.g, 0), ta = filas.reduce((s, x) => s + x.asig, 0);
+  const cumplDe = (l: typeof filas) => { const a = l.reduce((s, x) => s + x.asig, 0); return a ? pct(l.reduce((s, x) => s + x.g, 0), a) : null; };
   return {
     total: F.partes.length, n: yo.n, pct: pct(yo.n, F.partes.length),
     puesto: 1 + filas.filter((x) => x.n > yo.n).length, de: filas.length,
     puestoCat: 1 + enCat.filter((x) => x.n > yo.n).length, deCat: enCat.length,
     promCia: prom(filas, (x) => x.n), promCat: prom(enCat, (x) => x.n),
     max: top?.n || 0, maxNombre: top && top.n ? nombre(d, top.k) : '—',
-    guardias: yo.g, promGuardias: prom(filas, (x) => x.g),
-    cumpl: yo.asig ? pct(yo.g, yo.asig) : null, cumplCia: ta ? pct(tg, ta) : null,
+    guardias: yo.g, promGuardias: prom(filas, (x) => x.g), promGuardiasCat: prom(enCat, (x) => x.g),
+    cumpl: yo.asig ? pct(yo.g, yo.asig) : null, cumplCia: cumplDe(filas), cumplCat: cumplDe(enCat),
     cat,
   };
 }
 
-// ───────── Bloques del resumen ─────────
-export function bloquesResumen(F: Filtrado, d: DatosStats, c: string, gran: Filtros['gran'] = 'auto'): Bloque[] {
-  const ps = F.partes.filter((p) => p.as.some((a) => a[0] === c)), gs = F.guardias.filter((g) => g.i.some((r) => r[0] === c));
-  const g = personasGuardias({ guardias: gs }).get(c) || { ...PG0, c };
-  const k = comparar(F, d, c), asig = g.gd + g.gn + g.just + g.falla;
+// ───────── Resumen de la persona ─────────
+export interface MesPersona { mes: string; llamado: number; cuartel: number; nocturnas: number; diurnas: number }
+export interface ResumenPersona {
+  partes: number; cuartel: number; primera: string; ultima: string;
+  guardias: PersonaGuardias; asignadas: number;
+  actos: Array<[string, number]>; maquinas: Array<[string, number]>; dias: number[];
+  /** Partes que reportó y guardias que creó. */
+  regPartes: number; regGuardias: number;
+  /** Partes asistidos y guardias cumplidas de cada mes del período con datos de la Compañía. */
+  meses: MesPersona[];
+}
+export function resumenPersona(F: Filtrado, d: DatosStats, c: string): ResumenPersona {
+  const ps = F.partes.filter((p) => p.as.some((a) => a[0] === c)), g = personasGuardias(F).get(c) || { ...PG0, c };
+  const actos = new Map<string, number>(), maq = new Map<string, number>(), dias = [0, 0, 0, 0, 0, 0, 0];
+  const bk = cubetas(F, 'mes'), meses = bk.keys.map((mes): MesPersona => ({ mes, llamado: 0, cuartel: 0, nocturnas: 0, diurnas: 0 }));
+  ps.forEach((p) => {
+    inc(actos, p.acto); p.mq.forEach((q) => inc(maq, q)); if (p.dow != null) dias[p.dow]++;
+    meses[bk.idx[p.f.slice(0, 7)]][p.cu.includes(c) ? 'cuartel' : 'llamado']++;
+  });
+  F.guardias.forEach((x) => {
+    const r = x.i.find((i) => i[0] === c);
+    if (r && leerIntegrante(!!r[1], r[2]).estado === 'presente') meses[bk.idx[x.f.slice(0, 7)]][x.t === 'Diurna' ? 'diurnas' : 'nocturnas']++;
+  });
   const fs = ps.map((p) => p.f).sort();
-  const cuartel = ps.filter((p) => p.cu.includes(c)).length;
-  const regP = F.partes.filter((p) => p.r === c).length, regG = F.guardias.filter((x) => guardiaCreadaPor(x, d, c)).length;
-  const catTxt = CATS[k.cat] || k.cat;
-  const bloques: Bloque[] = [{ tipo: 'kpis', items: [
-    kn('Partes asistidos', ps.length, nf(k.pct) + '% de ' + nf(k.total) + ' partes · ' + nf(ps.length - cuartel) + ' al llamado · ' + nf(cuartel) + ' en cuartel'),
-    kp('Puesto en la Compañía', k.n ? nf(k.puesto) + '° de ' + nf(k.de) : '—', 'Por partes asistidos · ' + nf(k.puestoCat) + '° de ' + nf(k.deCat) + ' en ' + catTxt),
-    kn('Guardias cumplidas', g.gd + g.gn, nf(g.gn) + ' noct. · ' + nf(g.gd) + ' diurnas · ' + nf(g.jefe) + ' como jefe · ' + nf(g.cond) + ' como conductor'),
-    kp('Cumplimiento de guardias', asig ? nf(pct(g.gd + g.gn, asig)) + '%' : '—', nf(g.just) + ' justif. · ' + nf(g.falla) + ' injustif. · ' + nf(g.atr) + ' atrasos (' + nf(g.atrMin) + ' min)'),
-    kp('Primera / última asistencia', fs.length ? fFecha(fs[0]) + ' → ' + fFecha(fs[fs.length - 1]) : '—'),
-    kp('Registró en el sistema', nf(regP) + ' partes · ' + nf(regG) + ' guardias', 'Partes que reportó y guardias que creó'),
-  ] }];
-  bloques.push(card('Comparación con la Compañía', [
-    barrasH([
-      { label: 'Esta persona', v: k.n, c: 'c1' },
-      { label: 'Promedio ' + catTxt.toLowerCase(), v: Math.round(k.promCat * 10) / 10, c: 'otros', txt: nf(k.promCat) },
-      { label: 'Promedio Compañía', v: Math.round(k.promCia * 10) / 10, c: 'otros', txt: nf(k.promCia) },
-      { label: 'Máximo (' + k.maxNombre + ')', v: k.max, c: 'otros' },
-    ]),
-    { tipo: 'nota', texto: 'Partes asistidos en el período. Promedios sobre el personal en las listas y quienes participaron (' + nf(k.de) + ' personas). Guardias: '
-      + nf(k.guardias) + ' cumplidas frente a ' + nf(k.promGuardias) + ' en promedio; cumplimiento ' + (k.cumpl == null ? '—' : nf(k.cumpl) + '%') + ' frente a ' + (k.cumplCia == null ? '—' : nf(k.cumplCia) + '%') + ' de la Compañía.' },
-  ], { w: true }));
-  if (!ps.length && !gs.length) {
-    bloques.push({ tipo: 'vacio', titulo: 'Sin actividad en este período', texto: 'No registra partes ni guardias. Prueba con otro período.' });
-    return bloques;
-  }
-  const bk = cubetas({ partes: ps, guardias: gs }, gran);
-  const actos = new Map<string, number>(), maq = new Map<string, number>(), dow = [0, 0, 0, 0, 0, 0, 0];
-  ps.forEach((p) => { inc(actos, p.acto); p.mq.forEach((q) => { inc(maq, q); }); if (p.dow != null) dow[p.dow]++; });
-  bloques.push(card('Actividad en el tiempo', columnas(bk.labels, [
-    { n: 'Partes', c: 'c1', v: vec(bk, ps) },
-    { n: 'Guardias cumplidas', c: 'gt:Diurna', v: vec(bk, gs, (x) => { const r = x.i.find((i) => i[0] === c)!; return leerIntegrante(!!r[1], r[2]).estado === 'presente' ? 1 : 0; }) },
-  ], { aria: 'Partes y guardias por período', h: 220, stacked: false }), { w: true }));
-  bloques.push(grid(
-    card('Actos más frecuentes', ps.length ? barrasH(topN(actos, 8).map((a) => ({ label: lblActo(a[0]), v: a[1] }))) : { tipo: 'nota', texto: 'Sin partes en el período.' }),
-    card('Día de la semana', columnas(DIAS, [{ n: 'Partes', c: 'c1', v: dow }], { h: 200, aria: 'Partes por día de la semana' })),
-  ));
-  bloques.push(card('Máquinas en las que participó', barrasH(MAQS.map((q) => ({ label: q, v: maq.get(q) || 0, c: maqColor(q) })))));
-  return bloques;
+  return {
+    partes: ps.length, cuartel: ps.filter((p) => p.cu.includes(c)).length, primera: fs[0] || '', ultima: fs[fs.length - 1] || '',
+    guardias: g, asignadas: g.gd + g.gn + g.just + g.falla, actos: topN(actos, 8), maquinas: MAQS.map((q) => [q, maq.get(q) || 0]), dias,
+    regPartes: F.partes.filter((p) => p.r === c).length, regGuardias: F.guardias.filter((x) => guardiaCreadaPor(x, d, c)).length, meses,
+  };
 }
 
 // ───────── PDF ─────────
-export interface SeccionesFicha { resumen: boolean; comparacion: boolean; partes: boolean; guardias: boolean; registros: boolean }
+export interface SeccionesFicha { resumen: boolean; horas: boolean; comparacion: boolean; partes: boolean; guardias: boolean; registros: boolean }
 export const SECCIONES_FICHA: Array<{ k: keyof SeccionesFicha; t: string; d: string }> = [
   { k: 'resumen', t: 'Resumen', d: 'Asistencia por acto y máquina, y totales de guardias.' },
+  { k: 'horas', t: 'Horas hombre', d: 'Total del período, al llamado y cubriendo cuartel, y horas de cada mes.' },
   { k: 'comparacion', t: 'Comparación con la Compañía', d: 'Puesto, promedios y cumplimiento frente al resto del personal.' },
   { k: 'partes', t: 'Detalle de partes asistidos', d: 'Cada parte del período con fecha, hora, acto y dirección.' },
   { k: 'guardias', t: 'Detalle de guardias', d: 'Cada guardia con su estado, rol y observación.' },

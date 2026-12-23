@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import type { StatsDatos } from '@/api/types';
-import { concentracion, datosResumen, horasDePersona, motivoSinHoras, rangoVisible } from './estadisticasVistas';
-import { FILTROS_INICIALES, filtrar, prep, sResumen, type ParteStats } from './estadisticas';
+import { atajosPeriodo, concentracion, datosResumen, filtrosIniciales, hastaHoy, horasDePersona, leerBloques, leerPuesto, motivoSinHoras, rangoVisible } from './estadisticasVistas';
+import { aplicarRapido, FILTROS_INICIALES, filtrar, prep, sGuardias, sResumen, type ParteStats } from './estadisticas';
 import { horasPorMes, horasPorParte, horasPorPersona, resumenHoras } from './horasHombre';
 
 const require = createRequire(import.meta.url);
@@ -52,5 +52,37 @@ describe('rangoVisible', () => {
     const r = rangoVisible(F, { ...FILTROS_INICIALES, desde: '2026-01-01', hasta: '2026-12-31' }, hoy);
     expect(r).toEqual({ desde: '2026-01-01', hasta: hoy });
     expect(rangoVisible({ partes: [], guardias: [] }, FILTROS_INICIALES, hoy)).toBeNull();
+  });
+});
+
+describe('período inicial', () => {
+  it('es el año en curso', () => {
+    expect(filtrosIniciales(hoy)).toEqual({ ...FILTROS_INICIALES, rapido: 'y2026', desde: '2026-01-01', hasta: '2026-12-31' });
+    expect(filtrosIniciales('2027-01-01')).toMatchObject({ rapido: 'y2027', desde: '2027-01-01' });
+  });
+  it('el 1 de enero el año nuevo ya se puede elegir aunque no tenga datos', () => {
+    const k = atajosPeriodo(d, '2027-01-01').map((x) => x[0]);
+    expect(k).toEqual(['todo', 'y2025', 'y2026', 'y2027', 'mes', '30', '90', '365']);
+    expect(atajosPeriodo(d, hoy).filter(([x]) => x === 'y2026')).toHaveLength(1);
+    expect(aplicarRapido(FILTROS_INICIALES, '365', '2026-12-18')).toMatchObject({ desde: '2025-12-19', hasta: '' });
+  });
+  it('no cuenta como faltantes las noches que todavía no llegan', () => {
+    const f = filtrosIniciales(hoy), noches = (g: typeof f) => leerBloques(sGuardias(filtrar(d, f), { datos: d, f: g, hoy })).kpi('Noches con guardia registrada').texto;
+    expect(noches(f)).toMatch(/ de 365$/);
+    expect(noches(hastaHoy(d, f, hoy))).toMatch(/ de 331$/);
+    expect(hastaHoy(d, FILTROS_INICIALES, hoy)).toBe(FILTROS_INICIALES);
+    expect(hastaHoy(d, filtrosIniciales('2027-01-01'), '2027-01-01').hasta).toBe('2027-01-01');
+  });
+});
+
+describe('leerBloques', () => {
+  it('encuentra datos y tarjetas por su título y avisa si no existen', () => {
+    const b = leerBloques(sResumen(F, { datos: d, f: FILTROS_INICIALES, hoy }));
+    expect(b.kpi('Partes de emergencia').num).toBe(F.partes.length);
+    expect(b.kpi('Tipo de acto más frecuente').detalle).toMatch(/\d %/);
+    expect(b.de('Actos más frecuentes', 'barras')).toHaveLength(1);
+    expect(leerPuesto({ label: 'Ana Pérez (7)', v: 12, txt: '12 · 5,2%', tip: 'Ana Pérez · Activos · Partes: 12' })).toEqual({ nombre: 'Ana Pérez', clave: '7', v: 12, valor: '12', extra: '5,2 %', detalle: 'Activos · Partes: 12' });
+    expect(leerPuesto({ label: 'Luis (8)', v: 3 })).toMatchObject({ clave: '8', valor: '3', extra: '' });
+    expect(() => b.de('Otra cosa', 'barras')).toThrow(/Otra cosa/);
   });
 });

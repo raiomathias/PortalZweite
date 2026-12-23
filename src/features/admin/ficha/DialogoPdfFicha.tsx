@@ -8,7 +8,7 @@ import { fechaHoyTexto } from '@/lib/pdf/informe';
 import { SECCIONES_FICHA, type SeccionesFicha } from '@/lib/fichaPersona';
 
 const FIRMAS = ['Ayudante', 'Capitán'];
-const TODAS: SeccionesFicha = { resumen: true, comparacion: true, partes: true, guardias: true, registros: true };
+const TODAS: SeccionesFicha = { resumen: true, horas: true, comparacion: true, partes: true, guardias: true, registros: true };
 
 /** PDF de la ficha individual con la hoja oficial: se eligen las secciones antes de generarlo. */
 export function DialogoPdfFicha({ abierto, onCerrar, datos, F, clave, rango, conRegistros }: {
@@ -42,7 +42,7 @@ export function DialogoPdfFicha({ abierto, onCerrar, datos, F, clave, rango, con
   };
 
   return (
-    <Sheet abierto={abierto} onCerrar={onCerrar} titulo="Ficha en PDF" descripcion={`${nombre(datos, clave)} · del ${fFecha(rango.desde)} al ${fFecha(rango.hasta)}. Solo partes reales.`}
+    <Sheet abierto={abierto} onCerrar={onCerrar} titulo="Ficha en PDF" descripcion={`${nombre(datos, clave)} · del ${fFecha(rango.desde)} al ${fFecha(rango.hasta)}. Usa el período elegido y solo partes reales, sin los demás filtros.`}
       pie={<><Button variante="secundario" onClick={onCerrar} disabled={generando}>Cancelar</Button><Button onClick={generar} cargando={generando} icono={<Download size={18} strokeWidth={TRAZO} />}>{generando ? 'Generando' : 'Generar y descargar'}</Button></>}>
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-1 text-[13px] font-semibold text-tinta2">Secciones a incluir</legend>
