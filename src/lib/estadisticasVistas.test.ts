@@ -88,5 +88,5 @@ describe('leerBloques', () => {
 });
 
 it('txtPct no redondea a 100 % cuando queda un resto', () => {
-  expect([txtPct(6458, 6475), txtPct(5, 5), txtPct(17, 6475), txtPct(1, 4)]).toEqual(['99,7 %', '100 %', '0,3 %', '25 %']);
+  expect([txtPct(6458, 6475), txtPct(5, 5), txtPct(17, 6475), txtPct(1, 4), txtPct(9968, 10000), txtPct(99999, 100000)]).toEqual(['99,7 %', '100 %', '0,3 %', '25 %', '99,7 %', '99,9 %']);
 });
