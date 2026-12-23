@@ -9,6 +9,12 @@ import { Vacio } from '../Filtros';
 import { GraficoConTabla } from '../GraficoTiempo';
 import { CifraMayor, Desplegable, Hoja, Pareja, Reparto, Selector, TablaDetalle, Tramo, useVerParte } from '../piezas';
 
+/** «51 de 53». Quien cambió de categoría puede dejar más asistentes que miembros actuales («11 de 4»): ahí va solo la cantidad. */
+function deTotal(t: string): string {
+  const [n, m] = t.replace(' personas', '').split(' de ');
+  return m && Number(n.replace(/\./g, '')) <= Number(m.replace(/\./g, '')) ? `${n} de ${m}` : n;
+}
+
 /** Asistencia general: cuánta hubo, de qué categorías, cómo se reparte entre los partes y cuánto asistió cada persona. */
 export default function Asistencia() {
   const { F, ctx, op, setOp } = useEstadisticas();
@@ -28,7 +34,7 @@ export default function Asistencia() {
             <Reparto aria="Asistencias según dónde estuvieron" partes={[{ t: 'Al llamado', v: ll.num ?? 0, txt: ll.texto, color: 'var(--pz-c1)' }, { t: `Cubriendo cuartel${/en ([\d.]+ partes)/.test(cu.detalle ?? '') ? `, en ${/en ([\d.]+ partes)/.exec(cu.detalle!)![1]}` : ''}`, v: cu.num ?? 0, txt: cu.texto, color: 'var(--pz-c1b)' }]} />
           </div>
         </Tramo>
-        <Tramo titulo="Por categoría" detalle="Personas: cuántas asistieron, del total de cada categoría.">
+        <Tramo titulo="Por categoría" detalle="Personas: cuántas asistieron, del total actual de cada categoría.">
           <table className="w-full text-[13.5px]">
             <thead><tr className="text-[12px] text-tinta2"><th scope="col" className="pb-1.5 text-left font-normal">Categoría</th><th scope="col" className="pb-1.5 pl-3 text-right font-normal">Personas</th><th scope="col" className="pb-1.5 pl-3 text-right font-normal">Asistencias</th><th scope="col" className="pb-1.5 pl-3 text-right font-normal">Del total</th></tr></thead>
             <tbody>
@@ -37,7 +43,7 @@ export default function Asistencia() {
                 return (
                   <tr key={c} className="border-t border-linea/70">
                     <th scope="row" className="py-2 text-left font-medium"><i aria-hidden className="mr-2 inline-block size-2.5 rounded-[3px]" style={{ background: COLOR_CATEGORIA[c as Categoria] }} />{CATS[c]}</th>
-                    <td className="py-2 text-right text-tinta2 tabular-nums">{personas.replace(' personas', '')}</td><td className="py-2 text-right font-semibold tabular-nums">{k.texto}</td><td className="py-2 pl-3 text-right whitespace-nowrap text-tinta2 tabular-nums">{parte}</td>
+                    <td className="py-2 text-right text-tinta2 tabular-nums">{deTotal(personas)}</td><td className="py-2 text-right font-semibold tabular-nums">{k.texto}</td><td className="py-2 pl-3 text-right whitespace-nowrap text-tinta2 tabular-nums">{parte}</td>
                   </tr>
                 );
               })}

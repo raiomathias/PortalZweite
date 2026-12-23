@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import type { StatsDatos } from '@/api/types';
-import { atajosPeriodo, concentracion, datosResumen, filtrosIniciales, hastaHoy, horasDePersona, leerBloques, leerPuesto, motivoSinHoras, rangoVisible } from './estadisticasVistas';
+import { atajosPeriodo, concentracion, datosResumen, filtrosIniciales, hastaHoy, horasDePersona, leerBloques, leerPuesto, motivoSinHoras, rangoVisible, txtPct } from './estadisticasVistas';
 import { aplicarRapido, FILTROS_INICIALES, filtrar, prep, sGuardias, sResumen, type ParteStats } from './estadisticas';
 import { horasPorMes, horasPorParte, horasPorPersona, resumenHoras } from './horasHombre';
 
@@ -85,4 +85,8 @@ describe('leerBloques', () => {
     expect(leerPuesto({ label: 'Luis (8)', v: 3 })).toMatchObject({ clave: '8', valor: '3', extra: '' });
     expect(() => b.de('Otra cosa', 'barras')).toThrow(/Otra cosa/);
   });
+});
+
+it('txtPct no redondea a 100 % cuando queda un resto', () => {
+  expect([txtPct(6458, 6475), txtPct(5, 5), txtPct(17, 6475), txtPct(1, 4)]).toEqual(['99,7 %', '100 %', '0,3 %', '25 %']);
 });

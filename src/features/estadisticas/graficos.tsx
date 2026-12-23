@@ -92,7 +92,7 @@ export function Lineas({ labels, series, alto = 200, aria }: { labels: string[];
   const sc = escala(Math.max(...series.map((s) => Math.max(...s.v.map((x) => x || 0)))));
   const X = (i: number) => (n === 1 ? 50 : (i / (n - 1)) * 100);
   const Y = (v: number) => (v / sc.mx) * 100;
-  const cada = Math.ceil(n / (esc ? 12 : 6));
+  const cada = Math.ceil(n / (esc ? 7 : 6));
   const ancho = 100 / Math.max(n - 1, 1);
   return (
     <div>

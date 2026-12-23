@@ -114,7 +114,12 @@ export function horasDePersona(F: Filtrado, d: DatosStats, clave: string): Horas
   };
 }
 /** «23 %» con un decimal como máximo. */
-export const txtPct = (a: number, b: number): string => nf(pct(a, b), pct(a, b) < 10 ? 1 : 0) + ' %';
+export function txtPct(a: number, b: number): string {
+  const p = pct(a, b);
+  // Con una parte mínima en el resto, 99,7 % no se redondea a 100 %.
+  if (p >= 99 && p < 100) return nf(Math.floor(p * 10) / 10) + ' %';
+  return nf(p, p < 10 ? 1 : 0) + ' %';
+}
 
 // ───────── Lectura de los bloques de `estadisticas.ts` ─────────
 type De<T extends Bloque['tipo']> = Extract<Bloque, { tipo: T }>;
