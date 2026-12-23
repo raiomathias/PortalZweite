@@ -37,6 +37,11 @@ function comoTabla(b: Bloque): { cols: string[]; filas: Array<Array<string | num
   }
 }
 
+/** Tablas que son un ranking de personas: llevan el número de posición a la izquierda del nombre. */
+const esRanking = (id: string) => id === 'top' || /^(gen|grp|guardias$|cond$)/.test(id);
+/** Las salidas sin conductor registrado no son de nadie: no ocupan puesto. */
+const conClave = (f: Fila) => !!f.c;
+
 function TablaBloque({ b }: { b: De<'tabla'> }) {
   const { hoy } = useEstadisticas();
   const columnas = useMemo(() => b.cols.map((c: ColTabla): Columna<Fila> => ({
@@ -53,7 +58,7 @@ function TablaBloque({ b }: { b: De<'tabla'> }) {
     const k = b.orden;
     return b.filas.slice().sort((x, y) => (typeof x[k] === 'number' && typeof y[k] === 'number' ? (y[k] as number) - (x[k] as number) : String(y[k] ?? '').localeCompare(String(x[k] ?? ''), 'es')));
   }, [b.filas, b.orden, enColumnas]);
-  return <DataTable key={b.id} columnas={columnas} filas={filas} orden={enColumnas ? b.orden : undefined} dir={-1} limite={b.limite} csv={`estadisticas_${b.csv}_${hoy}.csv`} vacio="Sin filas." />;
+  return <DataTable key={b.id} puesto={b.orden && esRanking(b.id) ? { k: b.orden, cuenta: conClave } : undefined} columnas={columnas} filas={filas} orden={enColumnas ? b.orden : undefined} dir={-1} limite={b.limite} csv={`estadisticas_${b.csv}_${hoy}.csv`} vacio="Sin filas." />;
 }
 
 function Desplegable({ resumen, children }: { resumen: string; children: ReactNode }) {

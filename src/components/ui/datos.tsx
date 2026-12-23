@@ -66,9 +66,19 @@ export function Barra({ pct, color = 'var(--pz-c1)', alto = 6, className }: { pc
   return <div className={cn('overflow-hidden rounded-full bg-surf2', className)} style={{ height: alto }}><div className="pz-crecer-x h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} /></div>;
 }
 
+/** Posición de cada fila de mayor a menor valor. Los empates comparten puesto (1, 2, 2, 4) y las filas sin dato no tienen. */
+export function puestos<F>(filas: F[], valor: (f: F) => unknown): Map<F, number> {
+  const con = filas.map((f) => [f, valor(f)] as const).filter((x): x is readonly [F, number] => typeof x[1] === 'number').sort((a, b) => b[1] - a[1]);
+  const m = new Map<F, number>(); let n = 0;
+  con.forEach(([f, v], i) => { if (!i || v !== con[i - 1][1]) n = i + 1; m.set(f, n); });
+  return m;
+}
+
 export interface Columna<F> { k: string; t: string; num?: boolean; render?: (f: F) => ReactNode; valor?: (f: F) => string | number | null | undefined; sinOrden?: boolean; ancho?: string }
 /** Tabla con orden por columna, búsqueda, «ver más» y descarga CSV. */
-export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, className }: {
+export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, puesto, className }: {
+  /** `puesto`: agrega una primera columna con la posición de cada fila (ver `puestos`). `k` es el dato inicial del ranking; `cuenta` excluye filas. */
+  puesto?: { k: string; cuenta?: (f: F) => boolean };
   columnas: Columna<F>[]; filas: F[]; orden?: string; dir?: 1 | -1; limite?: number; csv?: string; buscar?: boolean; vacio?: string; onFila?: (f: F) => void; className?: string;
 }) {
   const [q, setQ] = useState('');
@@ -82,27 +92,38 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
     if (c) r.sort((a, b) => { const x = val(a, c), y = val(b, c); if (x == null) return 1; if (y == null) return -1; return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true })) * ord.d; });
     return r;
   }, [filas, columnas, q, ord]); // eslint-disable-line
+  // El puesto sale del último dato numérico por el que se ordenó: al ordenar por nombre o buscar, cada fila conserva el suyo.
+  const [kPuesto, setKPuesto] = useState(puesto?.k);
+  const lugar = useMemo(() => {
+    if (!puesto || !kPuesto) return null;
+    const c = columnas.find((x) => x.k === kPuesto);
+    return puestos(puesto.cuenta ? filas.filter(puesto.cuenta) : filas, (f) => (c ? val(f, c) : f[kPuesto]));
+  }, [filas, columnas, puesto?.k, puesto?.cuenta, kPuesto]); // eslint-disable-line
+  const ordenar = (c: Columna<F>) => { if (c.num) setKPuesto(c.k); setOrd((o) => ({ k: c.k, d: o.k === c.k ? (o.d === 1 ? -1 : 1) : c.num ? -1 : 1 })); };
   const vis = todo ? lista : lista.slice(0, limite);
   return (
     <div className={cn('flex flex-col gap-2.5', className)}>
       {(buscar || csv) && (
         <div className="no-imprimir flex flex-wrap items-center gap-2">
           {buscar && <Buscador value={q} onChange={setQ} placeholder="Buscar en la tabla" className="min-w-[180px] flex-1" />}
-          {csv && <Button variante="secundario" tam="sm" icono={<Download size={16} strokeWidth={TRAZO} />} onClick={() => descargarCSV(csv, [columnas.map((c) => c.t), ...lista.map((f) => columnas.map((c) => val(f, c)))])}>CSV</Button>}
+          {csv && <Button variante="secundario" tam="sm" icono={<Download size={16} strokeWidth={TRAZO} />} onClick={() => descargarCSV(csv, [[...(lugar ? ['N°'] : []), ...columnas.map((c) => c.t)], ...lista.map((f) => [...(lugar ? [lugar.get(f)] : []), ...columnas.map((c) => val(f, c))])])}>CSV</Button>}
         </div>
       )}
       <div className="overflow-x-auto rounded-[14px] border border-linea bg-surf">
         <table className="w-full border-collapse text-[13.5px]">
-          <thead><tr>{columnas.map((c) => (
+          <thead><tr>
+            {lugar && <th scope="col" className="w-10 border-b border-linea py-2.5 pr-1 pl-3 text-right text-xs font-semibold text-tinta3"><abbr title="Posición en el ranking" className="no-underline">N°</abbr></th>}
+            {columnas.map((c) => (
             <th key={c.k} scope="col" aria-sort={ord.k === c.k ? (ord.d === 1 ? 'ascending' : 'descending') : undefined} style={{ width: c.ancho }} className={cn('border-b border-linea px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-tinta3', c.num ? 'text-right' : 'text-left')}>
-              {c.sinOrden ? c.t : <button type="button" className="inline-flex items-center gap-1 font-semibold hover:text-pri" onClick={() => setOrd((o) => ({ k: c.k, d: o.k === c.k ? (o.d === 1 ? -1 : 1) : c.num ? -1 : 1 }))}>{c.t}{ord.k === c.k && (ord.d === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}</button>}
+              {c.sinOrden ? c.t : <button type="button" className="inline-flex items-center gap-1 font-semibold hover:text-pri" onClick={() => ordenar(c)}>{c.t}{ord.k === c.k && (ord.d === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}</button>}
             </th>))}</tr></thead>
           <tbody>
             {vis.map((f, i) => (
               <tr key={i} onClick={onFila ? () => onFila(f) : undefined} className={cn('border-b border-linea last:border-b-0', onFila && 'cursor-pointer hover:bg-surf2')}>
+                {lugar && <td className="py-2.5 pr-1 pl-3 text-right font-semibold text-tinta2 tabular-nums">{lugar.get(f) ?? '—'}</td>}
                 {columnas.map((c) => <td key={c.k} className={cn('px-3 py-2.5 align-middle', c.num && 'text-right tabular-nums')}>{c.render ? c.render(f) : (typeof val(f, c) === 'number' ? fNum(val(f, c) as number) : (val(f, c) ?? '—'))}</td>)}
               </tr>))}
-            {!vis.length && <tr><td colSpan={columnas.length} className="px-3 py-6 text-center text-tinta2">{vacio}</td></tr>}
+            {!vis.length && <tr><td colSpan={columnas.length + (lugar ? 1 : 0)} className="px-3 py-6 text-center text-tinta2">{vacio}</td></tr>}
           </tbody>
         </table>
       </div>
