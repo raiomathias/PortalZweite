@@ -78,6 +78,10 @@ export const pdAdminGuardarTurnoDia = (datos: T.TurnoDiaPayload) => rpc<T.TurnoD
 export const pdAdminEliminarTurnoDia = (id: number) => rpc<{ ok: boolean }>('pd_admin_eliminar_turno_dia', { p_id: id });
 export const pdAdminAuditoria = (entidad: string | null, texto: string | null) => rpc<T.AuditoriaPd[]>('pd_admin_auditoria', { p_entidad: entidad, p_texto: texto });
 export const pdAdminStatsDatos = () => rpc<T.StatsDatos>('pd_admin_stats_datos');
+/** Plantillas compartidas del informe personalizado (menú «Estadísticas»). `sql/informe_plantillas.sql`. */
+export const pdInformePlantillas = () => rpc<T.PlantillaInforme[]>('pd_informe_plantillas');
+export const pdInformePlantillaGuardar = (id: number | null, nombre: string, config: Record<string, unknown>) => rpc<{ ok: boolean; id: number }>('pd_informe_plantilla_guardar', { p_id: id, p_nombre: nombre, p_config: config });
+export const pdInformePlantillaEliminar = (id: number) => rpc<{ ok: boolean }>('pd_informe_plantilla_eliminar', { p_id: id });
 // Roles (solo Administrador de sistema)
 export const pdAdminRoles = () => rpc<T.RolesAdmin>('pd_admin_roles');
 export const pdAdminGuardarRol = (rol: string, permisos: T.PermisoRol[], personas: string[]) => rpc<unknown>('pd_admin_guardar_rol', { p_rol: rol, p_permisos: permisos, p_personas: personas });

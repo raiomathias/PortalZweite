@@ -155,6 +155,8 @@ export interface StatsDatos {
   /** [clave, nombre, categoría, lista, permisos, conductor rentado (desde `conductor_rentado.sql`)]. */
   personas: Array<[string, string, string, boolean, string] | [string, string, string, boolean, string, boolean]>;
 }
+/** Plantilla del informe personalizado. `config` es la definición (se valida al abrirla); `editable`: es suya o es Administrador de sistema. */
+export interface PlantillaInforme { id: number; nombre: string; config: Record<string, unknown>; autor: string; autor_nombre: string; actualizado_en: string; editable: boolean }
 /** Cargo con clave radial propia (oficialidad y directorio). */
 export type CategoriaCargo = 'operativo' | 'administrativo';
 export interface Cargo { clave: string; nombre: string; orden: number; /** Desde `cargos_categorias.sql`. */ categoria?: CategoriaCargo }
