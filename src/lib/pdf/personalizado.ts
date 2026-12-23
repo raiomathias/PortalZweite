@@ -8,7 +8,7 @@ import { CW, crearHoja, W, type Hoja, type Libs } from './hoja';
 
 /** Las tipografías estándar del PDF solo tienen los caracteres del alfabeto latino: lo demás (emojis, flechas) se quita. */
 export function soloLatino(s: string): string {
-  return s.replace(/\t/g, ' ').replace(/→/g, '>').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/−/g, '-').normalize('NFC').replace(/[^\n\x20-\x7e\u00a0-\u00ff–—‘’“”•…€™ŒœŠšŽžŸ]/gu, '').replace(/ {2,}/g, ' ');
+  return s.replace(/\t/g, ' ').replace(/→/g, '>').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/−/g, '-').normalize('NFC').replace(/[^\n\x20-\x7e\u00a0-\u00ff–—‘’“”•…€™ŒœŠšŽžŸ]/gu, '').replace(/ {2,}/g, ' ').replace(/ +(?=[.,;:)])/g, '');
 }
 const T = soloLatino;
 

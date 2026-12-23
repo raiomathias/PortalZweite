@@ -132,7 +132,7 @@ describe('PDF', () => {
     const p = Object.values(r.paginas); expect(p).toEqual([...p].sort((a, b) => a - b));
     expect(() => pdfPersonalizado(libs, prepararInforme(todas(), vacios, HOY, FECHA))).not.toThrow();
   }, 30_000);
-  it('quita lo que la letra del PDF no puede escribir', () => expect(soloLatino('Ñandú “ok” 🚒 5')).not.toMatch(/🚒/u));
+  it('quita lo que la letra del PDF no puede escribir', () => expect(soloLatino('Ñandú “ok” 🚒.')).toBe('Ñandú “ok”.'));
 });
 
 describe('Excel', () => {

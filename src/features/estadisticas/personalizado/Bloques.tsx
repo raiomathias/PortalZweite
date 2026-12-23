@@ -24,7 +24,7 @@ function EditorDato({ b, i }: { b: BloqueDato; i: InformeEnCurso }) {
     <>
       {e.formas.length > 1 && <Segmented etiqueta="Mostrar como" valor={b.forma} onCambio={(forma) => cambia({ forma })} opciones={e.formas.map((x) => ({ valor: x, texto: FORMAS[x] }))} className="max-lg:[&>button]:h-11" />}
       {largas.filter((o) => o.tipo === 'personas' || o.tipo === 'partes').map(op)}
-      <div className="grid gap-3 @[300px]:grid-cols-2">
+      <div className="grid gap-3 max-lg:@[430px]:grid-cols-2 lg:@[300px]:grid-cols-2">
         {cortas.map(op)}
         <div className={cn(b.periodo?.k === 'fijo' && 'col-span-full')}><CampoPeriodo heredar valor={b.periodo ?? null} onCambio={(p) => cambia({ periodo: p ?? undefined })} /></div>
       </div>
