@@ -1,27 +1,8 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/formato';
+import { BASE_ESTADISTICAS, GRUPOS, INDICE, PDFS, TITULOS, type Grupo, type Vista } from '@/lib/seccionesEstadisticas';
 
-export const BASE_ESTADISTICAS = '/admin/estadisticas';
-interface Vista { id: string; /** Título de la pantalla y nombre en el índice. */ texto: string; /** Nombre en la segunda fila de pestañas del celular. */ corto?: string }
-interface Grupo { id: string; texto: string; corto?: string; vistas: Vista[] }
-/**
- * Índice de Estadísticas: cinco grupos, uno por pregunta (cuánto, cuántas horas, qué emergencias, quiénes, guardias).
- * Los informes en PDF no son una estadística: quedan aparte y también en «Exportar». Las rutas de cada vista no cambian.
- */
-export const GRUPOS: Grupo[] = [
-  { id: 'resumen', texto: 'Resumen', vistas: [{ id: 'resumen', texto: 'Resumen' }] },
-  { id: 'horas', texto: 'Horas hombre', corto: 'Horas', vistas: [{ id: 'horas', texto: 'Horas hombre' }] },
-  { id: 'emergencias', texto: 'Emergencias', vistas: [
-    { id: 'actos', texto: 'Actos de servicio', corto: 'Actos' }, { id: 'maquinas', texto: 'Máquinas' }, { id: 'horarios', texto: 'Horarios' }, { id: 'llamados', texto: 'Asistencia por llamado', corto: 'Por llamado' },
-  ] },
-  { id: 'personas', texto: 'Personas', vistas: [
-    { id: 'persona', texto: 'Por persona' }, { id: 'top', texto: 'Ranking' }, { id: 'asistencia', texto: 'Asistencia general', corto: 'Asistencia' }, { id: 'canjes', texto: 'Canjes' }, { id: 'aspirantes', texto: 'Aspirantes' },
-  ] },
-  { id: 'guardias', texto: 'Guardias', vistas: [{ id: 'guardias', texto: 'Indicadores' }, { id: 'calendario', texto: 'Calendario' }] },
-];
-export const PDFS: Vista = { id: 'pdfs', texto: 'Informes en PDF' };
-/** Títulos que necesitan más contexto que su nombre en el índice. */
-const TITULOS: Record<string, string> = { guardias: 'Indicadores de guardias', calendario: 'Calendario de guardias', top: 'Ranking de asistencia' };
+export { BASE_ESTADISTICAS, GRUPOS, PDFS };
 
 /** Vista abierta según la ruta. */
 export function useVista(): { id: string; titulo: string; grupo?: Grupo } {
@@ -56,8 +37,7 @@ export function NavEstadisticas({ indice }: { indice: boolean }) {
     <>
       {indice && (
         <nav aria-label="Secciones de estadísticas" className="no-imprimir sticky top-[132px] hidden w-[184px] shrink-0 flex-col gap-4 self-start xl:flex">
-          {bloque('General', GRUPOS.filter((g) => g.vistas.length === 1).map((g) => g.vistas[0]))}
-          {GRUPOS.filter((g) => g.vistas.length > 1).map((g) => bloque(g.texto, g.vistas))}
+          {INDICE.map((g) => bloque(g.texto, g.vistas))}
           {bloque('Documentos', [PDFS])}
         </nav>
       )}

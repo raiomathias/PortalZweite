@@ -135,6 +135,9 @@ export function crearHoja(libs: Libs, enc: Encabezado) {
   const espacio = (n: number) => { y += n; };
   /** Pasa a la página siguiente si no quedan `n` puntos, para no separar un título de su contenido. */
   const reservar = (n: number) => hay(Math.min(n, BODY_BOTTOM - BODY_TOP));
+  /** Dibuja algo propio de `alto` puntos en la posición actual (en otra página si no cabe) y avanza. */
+  const lienzo = (alto: number, pintar: (doc: JsPDF, x: number, y: number) => void) => { hay(alto); pintar(doc, ML, y); y += alto; };
+  const saltoPagina = () => { if (y > BODY_TOP) nuevaPagina(); };
 
   // ── Fecha y título ──
   doc.setFont('times', 'normal'); doc.setFontSize(11);
@@ -179,6 +182,6 @@ export function crearHoja(libs: Libs, enc: Encabezado) {
     return doc;
   }
 
-  return { doc, parrafo, titulo, subtitulo, datos, tabla, espacio, reservar, cerrar };
+  return { doc, parrafo, titulo, subtitulo, datos, tabla, espacio, reservar, lienzo, saltoPagina, cerrar };
 }
 export type Hoja = ReturnType<typeof crearHoja>;

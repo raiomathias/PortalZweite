@@ -612,6 +612,14 @@ export function sGrupo(cat: string, titulo: string, singular: string) {
 export const sCanjes = sGrupo('confederados', 'Asistencia de canjes y participantes', 'Confederados');
 export const sAspirantes = sGrupo('aspirantes', 'Asistencia de aspirantes', 'Aspirantes');
 
+/** Noches del período sin guardia nocturna registrada. `f.hasta` ya no debe pasar de hoy; sin límites, va de la primera a la última guardia. */
+export function nochesSinGuardia(G: GuardiaStats[], f: { desde: string; hasta: string }): { ini: string; fin: string; faltan: string[]; dias: number } {
+  const fechas = G.map((g) => g.f).sort(), ini = f.desde || fechas[0], fin = f.hasta || fechas[fechas.length - 1];
+  const tengo = new Set(G.filter((g) => g.t === 'Nocturna').map((g) => g.f)), faltan: string[] = [];
+  let c = ini, k = 0;
+  while (c <= fin && k++ < 1500) { if (!tengo.has(c)) faltan.push(c); c = sumDias(c, 1); }
+  return { ini, fin, faltan, dias: Math.round((ms(fin) - ms(ini)) / 864e5) + 1 };
+}
 export function sGuardias(F: Filtrado, ctx: Ctx): Bloque[] {
   const G = F.guardias; if (!G.length) return [vacio('No hay guardias en este período')];
   const d = ctx.datos, bk = cubetas({ partes: [], guardias: G }, ctx.f.gran), pers = personasGuardias(F);
@@ -619,10 +627,7 @@ export function sGuardias(F: Filtrado, ctx: Ctx): Bloque[] {
   let pres = 0, jus = 0, fal = 0, apo = 0, atr = 0, atrMin = 0;
   G.forEach((g) => { g.i.forEach((r) => { const e = leerIntegrante(!!r[1], r[2]); if (e.estado === 'presente') { pres++; if (e.atraso) { atr++; atrMin += e.atraso; } } else if (e.estado === 'justificada') jus++; else if (e.estado === 'injustificada') fal++; else apo++; }); });
   const asig = pres + jus + fal, presG = (g: GuardiaStats) => g.i.filter((r) => r[1]).length;
-  const fechas = G.map((g) => g.f).sort(), ini = ctx.f.desde || fechas[0], fin = ctx.f.hasta || fechas[fechas.length - 1], tengo = new Set(ND.map((g) => g.f)), faltan: string[] = [];
-  let c = ini, k = 0;
-  while (c <= fin && k++ < 1500) { if (!tengo.has(c)) faltan.push(c); c = sumDias(c, 1); }
-  const diasRango = Math.round((ms(fin) - ms(ini)) / 864e5) + 1;
+  const { ini, fin, faltan, dias: diasRango } = nochesSinGuardia(G, ctx.f);
   const avgV = (items: GuardiaStats[]) => { const t = bk.keys.map(() => [0, 0]); items.forEach((g) => { const i = indice(bk, g.f); if (i != null) { t[i][0] += presG(g); t[i][1]++; } }); return t.map((x) => (x[1] ? Math.round(x[0] / x[1] * 10) / 10 : null)); };
   const dN = [0, 0, 0, 0, 0, 0, 0], dD = [0, 0, 0, 0, 0, 0, 0]; ND.forEach((g) => { dN[g.dow]++; }); DD.forEach((g) => { dD[g.dow]++; });
   const rows = Array.from(pers.values()).map((r) => { const asg = r.gd + r.gn + r.just + r.falla; return { n: nombre(d, r.c), c: r.c, cat: catDe(d, r.c), gd: r.gd, gn: r.gn, g: r.gd + r.gn, just: r.just, falla: r.falla, apoyo: r.apoyo, jefe: r.jefe, cond: r.cond, atr: r.atr, atrMin: r.atrMin, cumpl: asg ? Math.round(pct(r.gd + r.gn, asg) * 10) / 10 : null }; });

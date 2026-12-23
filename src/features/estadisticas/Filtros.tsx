@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DropdownMenu } from 'radix-ui';
-import { CalendarDays, Check, ChevronDown, Download, FileStack, FileText, Printer, SlidersHorizontal, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, Download, FileSliders, FileStack, FileText, Printer, SlidersHorizontal, X } from 'lucide-react';
 import { Button, EmptyState, FechaInput, Field, Select, Sheet, TRAZO } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
@@ -152,7 +152,7 @@ export function Vacio({ que, texto }: { que: 'partes' | 'guardias' | 'registros'
   );
 }
 
-/** Todo lo que saca información de la pantalla: informe de Ayudantía, los demás PDF e imprimir. */
+/** Todo lo que saca información de la pantalla: informe personalizado, el de Ayudantía, los demás PDF e imprimir. */
 export function MenuExportar({ onInforme }: { onInforme: () => void }) {
   const nav = useNavigate();
   const op = 'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] font-medium outline-none data-[highlighted]:bg-surf2';
@@ -162,6 +162,7 @@ export function MenuExportar({ onInforme }: { onInforme: () => void }) {
       <DropdownMenu.Trigger asChild><Button variante="secundario" tam="sm" className="h-11 xl:h-9" icono={<Download size={16} strokeWidth={TRAZO} />}>Exportar</Button></DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-[240px] rounded-[14px] border border-linea bg-surf p-2 sombra">
+          <DropdownMenu.Item className={op} onSelect={() => nav(`${BASE_ESTADISTICAS}/informe`)}><FileSliders {...I} />Crear informe personalizado</DropdownMenu.Item>
           <DropdownMenu.Item className={op} onSelect={() => setTimeout(onInforme)}><FileText {...I} />Informe de Ayudantía</DropdownMenu.Item>
           <DropdownMenu.Item className={op} onSelect={() => nav(`${BASE_ESTADISTICAS}/pdfs`)}><FileStack {...I} />Todos los informes en PDF</DropdownMenu.Item>
           <DropdownMenu.Item className={op} onSelect={() => setTimeout(() => window.print(), 50)}><Printer {...I} />Imprimir esta pantalla</DropdownMenu.Item>
