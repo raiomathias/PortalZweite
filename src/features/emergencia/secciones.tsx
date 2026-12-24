@@ -35,7 +35,7 @@ export function SeccionCuando({ f, cambiar, error, tocar, dir }: PropsSeccion) {
   return (
     <>
       <Field etiqueta="Fecha de inicio" htmlFor={idDe('fecha')} error={error('fecha')} ayuda="Día-mes-año. También puedes abrir el calendario.">
-        <div onBlur={() => tocar('fecha')}><FechaInput id={idDe('fecha')} value={f.fecha} onChange={(fecha) => cambiar({ fecha })} invalido={!!error('fecha')} /></div>
+        <div onBlur={(e) => { const a = e.relatedTarget; if (!a?.closest('[data-globo]') && !e.currentTarget.contains(a)) tocar('fecha'); }}><FechaInput id={idDe('fecha')} value={f.fecha} onChange={(fecha) => cambiar({ fecha })} invalido={!!error('fecha')} /></div>
         <div className="flex gap-2">
           <Chip contorno={f.fecha !== hoy} activo={f.fecha === hoy} onClick={() => cambiar({ fecha: hoy })}>Hoy</Chip>
           <Chip contorno={f.fecha !== sumarDias(hoy, -1)} activo={f.fecha === sumarDias(hoy, -1)} onClick={() => cambiar({ fecha: sumarDias(hoy, -1) })}>Ayer</Chip>

@@ -6,6 +6,7 @@
 import { aplicarRapido, FILTROS_INICIALES, filtrar, lblActo, MAQS, nombre, type DatosStats, type Filtros, type Granularidad, type ModoAsistencia } from '../estadisticas';
 import { hastaHoy } from '../estadisticasVistas';
 import { fFecha, rangoMes, sumarDias } from '../fechas';
+import { mesCompleto, tituloMes, unAnioAntes } from '../calendario';
 import { estadistica, valoresIniciales } from './catalogo';
 import { lista } from './piezas';
 import type { Contenido, Entrada, Estadistica, FiltroPropio, Forma, Opcion, ValorOp, Valores } from './tipos';
@@ -14,7 +15,7 @@ export const VERSION = 1;
 export const MAX_BLOQUES = 80, MAX_TEXTO = 4000, MAX_TITULO = 160;
 
 // ───────── Período ─────────
-/** `k`: atajo que se vuelve a calcular cada vez («mes», «mes-anterior», «anio», «anio-anterior», «30», «90», «365», «todo»), un año fijo («y2025») o fechas a mano («fijo»). */
+/** `k`: atajo que se vuelve a calcular cada vez («mes», «mes-anterior», «anio», «anio-anterior», «30», «90», «365», «todo»), un año fijo («y2025») o fechas a mano («fijo»). Solo en una sección: «previo», las fechas del informe un año antes. */
 export interface Periodo { k: string; desde?: string; hasta?: string }
 export const PERIODOS: Array<[string, string]> = [['mes', 'Mes actual'], ['mes-anterior', 'Mes anterior'], ['anio', 'Este año'], ['anio-anterior', 'Año anterior'], ['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['365', 'Últimos 12 meses'], ['todo', 'Todo el historial']];
 const RELATIVOS = new Set(PERIODOS.map((p) => p[0]));
@@ -28,7 +29,16 @@ export function fechasPeriodo(p: Periodo, hoy: string): { rapido: string; desde:
   if (p.k === 'mes-anterior') return { rapido: '', ...rangoMes(sumarDias(hoy.slice(0, 8) + '01', -1)) };
   return r(p.k);
 }
+/** Las fechas del informe, un año antes. Si el período sigue en curso, se compara hasta el mismo día. */
+export function periodoPrevio(p: Periodo, hoy: string): Periodo {
+  const f = fechasPeriodo(p, hoy), hasta = !f.hasta || (f.hasta > hoy && f.desde <= hoy) ? hoy : f.hasta;
+  return { k: 'fijo', desde: f.desde && unAnioAntes(f.desde), hasta: unAnioAntes(hasta) };
+}
+/** Período con que se calcula una sección. */
+const periodoBloque = (d: DefInforme, b: BloqueDato, hoy: string): Periodo => (b.periodo?.k === 'previo' ? periodoPrevio(d.periodo, hoy) : b.periodo ?? d.periodo);
 export function textoPeriodo(p: Periodo): string {
+  if (p.k === 'previo') return 'Un año antes que el informe';
+  const mes = p.k === 'fijo' ? mesCompleto(p.desde, p.hasta) : null; if (mes) return tituloMes(mes);
   if (p.k === 'fijo') return p.desde && p.hasta ? `${fFecha(p.desde)} al ${fFecha(p.hasta)}` : p.desde ? `Desde el ${fFecha(p.desde)}` : p.hasta ? `Hasta el ${fFecha(p.hasta)}` : 'Entre dos fechas';
   return PERIODOS.find((x) => x[0] === p.k)?.[1] ?? 'Año ' + p.k.slice(1);
 }
@@ -118,7 +128,7 @@ export interface Informe { titulo: string; fecha: string; firmas: string[]; desd
 
 export function contenidoDe(def: DefInforme, b: BloqueDato, datos: DatosStats, hoy: string): Contenido {
   const e = estadistica(b.dato); if (!e) return { vacio: 'Esta estadística ya no existe.' };
-  const p = b.periodo ?? def.periodo, f = filtrosBloque(def, b), k = JSON.stringify([b.dato, b.op, p, f, hoy]), m = cache(datos).contenidos, ya = m.get(k);
+  const p = periodoBloque(def, b, hoy), f = filtrosBloque(def, b), k = JSON.stringify([b.dato, b.op, p, f, hoy]), m = cache(datos).contenidos, ya = m.get(k);
   if (ya) return ya;
   try { return guardar(m, k, e.generar(entrada(datos, p, f, hoy, e.fijos), b.op), 300); }
   catch (err) { console.error(err); return { vacio: 'No se pudo calcular esta estadística.' }; }
@@ -132,7 +142,7 @@ export function prepararInforme(def: DefInforme, datos: DatosStats, hoy: string,
     secciones: def.bloques.flatMap((b): Seccion[] => {
       if (b.tipo === 'texto') return b.titulo.trim() || b.texto.trim() ? [{ id: b.id, tipo: 'texto', titulo: b.titulo.trim(), texto: b.texto.trim(), pagina: b.pagina }] : [];
       const aparte: string[] = [];
-      if (b.periodo) { const r = rango(entrada(datos, b.periodo, filtrosBloque(def, b), hoy)); aparte.push(`Período propio: ${fFecha(r.desde)} al ${fFecha(r.hasta)}`); }
+      if (b.periodo) { const r = rango(entrada(datos, periodoBloque(def, b, hoy), filtrosBloque(def, b), hoy)); aparte.push(`Período propio: ${fFecha(r.desde)} al ${fFecha(r.hasta)}`); }
       (Object.keys(b.filtros) as FiltroPropio[]).forEach((k) => {
         const v = b.filtros[k]!; if (k === 'gran' || String(def.filtros[k] === true ? 'si' : def.filtros[k] === false ? 'no' : def.filtros[k]) === v) return;
         aparte.push(textoFiltros({ [k]: k === 'rentado' ? v === 'si' : v })[0] ?? deVuelta[k] ?? '');
@@ -179,7 +189,7 @@ export function leerDefinicion(crudo: unknown, datos: DatosStats): Lectura | nul
     e.opciones.forEach((q) => { if (q.k in op) { const v = leerOpcion(q, op[q.k], datos, sinPersona, sinParte); if (v === undefined) cambiadas.add(e.nombre); else r.op[q.k] = v; } });
     const fp = obj(b.filtros) ?? {};
     e.filtros.forEach((k) => { if (k in fp) { if (k === 'acto' ? esActo(fp[k]) : enOps(k, fp[k])) r.filtros[k] = fp[k] as string; else cambiadas.add(e.nombre); } });
-    if (b.periodo != null) { const p = leerPeriodo(b.periodo); if (p) r.periodo = p; else cambiadas.add(e.nombre); }
+    if (b.periodo != null) { const p = obj(b.periodo)?.k === 'previo' ? { k: 'previo' } : leerPeriodo(b.periodo); if (p) r.periodo = p; else cambiadas.add(e.nombre); }
     def.bloques.push(r);
   });
   if (o.bloques.length > MAX_BLOQUES) avisos.push(`Se abrieron los primeros ${MAX_BLOQUES} elementos.`);
@@ -216,20 +226,3 @@ export function resumenBloque(b: BloqueDato, datos: DatosStats): string {
   (Object.keys(b.filtros) as FiltroPropio[]).forEach((k) => { const v = b.filtros[k]!; r.push(k === 'acto' ? (v ? textoActo(v) : 'Todos los actos') : k === 'gran' ? OPS_FILTRO.gran.find((x) => x[0] === v)![1] : textoFiltros({ [k]: k === 'rentado' ? v === 'si' : v })[0] ?? deVuelta[k] ?? ''); });
   return r.filter(Boolean).join(' · ');
 }
-
-// ───────── Puntos de partida ─────────
-type Pieza = [string, Valores?, Forma?];
-const armar = (titulo: string, periodo: string, l: Pieza[]): DefInforme => {
-  const d = { ...defVacia({ k: periodo }), titulo };
-  l.forEach(([id, op, forma]) => d.bloques.push(bloqueDe(estadistica(id)!, nuevoId(d.bloques), op, forma)));
-  return d;
-};
-export interface PuntoPartida { id: string; nombre: string; texto: string; crear: () => DefInforme }
-export const PUNTOS_PARTIDA: PuntoPartida[] = [
-  { id: 'mensual', nombre: 'Resumen mensual', texto: 'Mes anterior: partes, actos, máquinas, asistencia y guardias.', crear: () => armar('Resumen mensual de actividades', 'mes-anterior', [
-    ['resumen.cifras'], ['resumen.tiempo', {}, 'grafico'], ['actos.ranking', {}, 'grafico'], ['maquinas.comparacion'], ['resumen.cuando'], ['top.ranking', { cuantos: '10' }], ['guardias.cifras'], ['guardias.personas', { cuantos: '10' }]]) },
-  { id: 'asistencia', nombre: 'Asistencia y horas', texto: 'Este año: horas hombre, ranking y personas sin asistencia.', crear: () => armar('Informe de asistencia y horas hombre', 'anio', [
-    ['horas.cifras'], ['horas.tiempo', {}, 'ambos'], ['horas.personas', { cuantos: '0' }], ['top.ranking'], ['asistencia.categorias'], ['asistencia.sin']]) },
-  { id: 'guardias', nombre: 'Guardias', texto: 'Mes anterior: cumplimiento, detalle por persona, listado y noches sin guardia.', crear: () => armar('Informe de guardias', 'mes-anterior', [
-    ['guardias.cifras'], ['guardias.dias', {}, 'grafico'], ['guardias.personas'], ['calendario.lista'], ['calendario.noches']]) },
-];

@@ -3,7 +3,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { ingresar, ir, vigilarConsola } from './ayuda';
 
 /** Informe personalizado: de qué partir, armar sobre la hoja, descargar y guardar como plantilla. */
-const abrir = async (page: Page) => { await ingresar(page); await ir(page, 'admin/estadisticas/informe'); await expect(page.getByText('¿Con qué quieres partir?')).toBeVisible(); };
+const abrir = async (page: Page) => { await ingresar(page); await ir(page, 'admin/estadisticas/informe'); await expect(page.getByRole('group', { name: 'Sección' })).toBeVisible(); };
 const esCel = (i: TestInfo) => i.project.name === 'celular';
 const doc = (page: Page) => page.getByRole('document', { name: 'Informe' });
 const partes = (page: Page) => doc(page).getByRole('button', { name: /^Cambiar (?!título)/ });
@@ -25,13 +25,13 @@ test('Informe personalizado: armar sobre la hoja, opciones, texto, orden, PDF y 
   const errores = vigilarConsola(page);
   await ingresar(page);
   await ir(page, 'admin/estadisticas/pdfs');
-  await page.getByRole('link', { name: 'Crear informe' }).click();
+  await page.getByRole('link', { name: 'Ver plantillas' }).click();
   await expect(page).toHaveURL(/estadisticas\/informe$/);
   await blanco(page);
   await agregar(page, 'Agregar estadísticas', [['horas persona', /^Horas por persona/], ['juntas', /^Qué máquinas salen juntas/], ['noches', /^Noches/]]);
   await expect(partes(page)).toHaveCount(3);
   await todo(page);
-  await expect(page.getByLabel('Período', { exact: true })).toHaveValue('anio');
+  await expect(page.getByRole('button', { name: 'Período: Este año' })).toBeVisible();
   await page.getByLabel('Título del informe').fill('Informe de prueba');
   await listo(page, info);
 
@@ -41,7 +41,9 @@ test('Informe personalizado: armar sobre la hoja, opciones, texto, orden, PDF y 
   await op.getByRole('button', { name: 'Ambos' }).click();
   await op.getByLabel('Cuántos mostrar').selectOption('5');
   await op.getByText('Otro período o filtros').click();
-  await op.getByLabel('Período').selectOption('mes-anterior');
+  await op.getByRole('button', { name: 'Período: El del informe' }).click();
+  await page.getByRole('button', { name: 'Mes anterior', exact: true }).click();
+  await expect(op.getByRole('button', { name: 'Período: Mes anterior' })).toBeVisible();
   await listo(page, info);
 
   // El «+» agrega justo en ese lugar.
@@ -110,8 +112,8 @@ test('Informe personalizado: guardar, sobrescribir, copiar, abrir y borrar plant
   await abrir(page);
   await page.getByRole('button', { name: /^Resumen mensual/ }).click();
   await expect(partes(page)).toHaveCount(8);
-  const hoja = page.getByRole('dialog', { name: 'Plantillas' }), abrirHoja = () => page.getByRole('button', { name: 'Plantillas', exact: true }).click();
-  await abrirHoja();
+  const hoja = page.getByRole('dialog', { name: 'Guardar como plantilla' }), guardar = () => page.getByRole('button', { name: 'Guardar plantilla', exact: true }).click(), galeria = () => page.getByRole('button', { name: 'Plantillas', exact: true }).click();
+  await guardar();
   await hoja.getByLabel('Nombre de la plantilla').fill(n);
   await hoja.getByRole('button', { name: 'Guardar plantilla' }).click();
   await expect(hoja).toBeHidden();
@@ -120,31 +122,116 @@ test('Informe personalizado: guardar, sobrescribir, copiar, abrir y borrar plant
   await page.getByRole('button', { name: 'Cambiar Cifras del período' }).click();
   await page.getByRole('button', { name: 'Quitar', exact: true }).click();
   await expect(page.getByText(`Plantilla «${n}», con cambios sin guardar`)).toBeVisible();
-  await abrirHoja();
+  await guardar();
   await expect(hoja.getByRole('button', { name: 'Guardar como copia' })).toBeDisabled();
   await hoja.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(hoja).toBeHidden();
-  await abrirHoja();
+  await guardar();
   await hoja.getByLabel('Nombre de la plantilla').fill(n + ' copia');
   await hoja.getByRole('button', { name: 'Guardar como copia' }).click();
   await expect(hoja).toBeHidden();
 
-  // Con cambios sin guardar, abrir otra pregunta antes.
+  // Se puede ir a las plantillas y volver sin perder lo que se lleva; abrir otra con cambios sin guardar pregunta antes.
   await todo(page);
   await page.getByLabel('Título del informe').fill('Otro título');
   await listo(page, info);
-  await abrirHoja();
-  await hoja.getByRole('button', { name: `Abrir la plantilla ${n}`, exact: true }).click();
+  await galeria();
+  await page.getByRole('button', { name: /^Seguir con el informe/ }).click();
+  await expect(doc(page).getByRole('heading', { name: 'Otro título' })).toBeVisible();
+  await galeria();
+  await page.getByRole('button', { name: `Abrir la plantilla ${n}`, exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reemplazar' }).click();
   await expect(doc(page).getByRole('heading', { name: 'Resumen mensual de actividades' })).toBeVisible();
   await expect(partes(page)).toHaveCount(7);
 
-  await abrirHoja();
+  await galeria();
   for (const x of [n + ' copia', n]) {
-    await hoja.getByRole('button', { name: `Eliminar la plantilla ${x}`, exact: true }).click();
+    await page.getByRole('button', { name: `Eliminar la plantilla ${x}`, exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click();
-    await expect(hoja.getByRole('button', { name: `Abrir la plantilla ${x}`, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Abrir la plantilla ${x}`, exact: true })).toHaveCount(0);
   }
+  expect(errores).toEqual([]);
+});
+
+test('Plantillas: secciones, buscador y fechas para todas; mes, rango en el calendario y un año antes', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await abrir(page);
+  for (const s of ['Generales y memoria', 'Emergencias y máquinas', 'Asistencia y personas', 'Guardias']) await expect(page.getByRole('region', { name: s, exact: true })).toBeVisible();
+  await page.getByRole('group', { name: 'Sección' }).getByRole('button', { name: /^Emergencias/ }).click();
+  await expect(page.getByRole('region', { name: 'Guardias', exact: true })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Sección' }).getByRole('button', { name: /^Todas/ }).click();
+  await page.getByLabel('Buscar plantilla').fill('comparacion ano');
+  await expect(page.getByRole('button', { name: /^Comparación con el año anterior/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Resumen mensual/ })).toHaveCount(0);
+
+  // Un mes: la tarjeta y el informe quedan con él, y la comparación usa el mismo mes un año antes.
+  await page.getByRole('button', { name: 'Fechas del informe: Las de cada plantilla' }).click();
+  await page.getByRole('button', { name: 'Mes o año' }).click();
+  await expect(page.getByRole('button', { name: 'Diciembre 2026' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Septiembre 2026' }).click();
+  await expect(page.getByRole('button', { name: 'Fechas del informe: Septiembre 2026' })).toBeVisible();
+  await page.getByRole('button', { name: /^Comparación con el año anterior.*Septiembre 2026/ }).click();
+  await expect(doc(page).getByText('Período: 01-09-2026 al 30-09-2026')).toBeVisible();
+  await expect(doc(page).getByText('Período propio: 01-09-2025 al 30-09-2025').first()).toBeVisible();
+
+  // Dos días tocados en el calendario, también al revés.
+  await page.getByRole('button', { name: 'Plantillas', exact: true }).click();
+  await page.getByRole('button', { name: /^Fechas del informe/ }).click();
+  await page.getByRole('button', { name: 'Fechas', exact: true }).click();
+  await page.getByRole('button', { name: 'Martes 15 de septiembre de 2026' }).click();
+  await page.getByRole('button', { name: 'Mes anterior' }).click();
+  await page.getByRole('button', { name: 'Jueves 20 de agosto de 2026' }).click();
+  await expect(page.getByLabel('Desde')).toHaveValue('20-08-2026');
+  await expect(page.getByLabel('Hasta')).toHaveValue('15-09-2026');
+  await page.getByRole('button', { name: 'Usar estas fechas' }).click();
+  await page.getByRole('button', { name: /^Guardias del mes/ }).click();
+  await expect(doc(page).getByText('Período: 20-08-2026 al 15-09-2026')).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test('Plantillas: la ficha y la comparación piden a quién antes de abrirse', async ({ page }) => {
+  await abrir(page);
+  await page.getByRole('button', { name: /^Ficha de un voluntario/ }).click();
+  let v = page.getByRole('dialog', { name: 'Ficha de un voluntario' });
+  await expect(v.getByRole('button', { name: 'Abrir informe' })).toBeDisabled();
+  for (const c of ['225', '226']) { await v.getByLabel('Buscar por nombre o clave').fill(c); await v.getByRole('checkbox', { name: new RegExp(c) }).click(); }
+  await expect(v.getByRole('list', { name: /elegidos/ }).getByRole('button')).toHaveCount(1);
+  await v.getByRole('button', { name: 'Abrir informe' }).click();
+  await expect(partes(page)).toHaveCount(6);
+  await expect(doc(page).getByText(/Felipe Andrade/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Plantillas', exact: true }).click();
+  await page.getByRole('button', { name: /^Comparar voluntarios/ }).click();
+  v = page.getByRole('dialog', { name: 'Comparar voluntarios' });
+  await v.getByLabel('Buscar por nombre o clave').fill('225'); await v.getByRole('checkbox', { name: /225/ }).click();
+  await expect(v.getByRole('button', { name: 'Abrir informe' })).toBeDisabled();
+  await v.getByLabel('Buscar por nombre o clave').fill('226'); await v.getByRole('checkbox', { name: /226/ }).click();
+  await v.getByRole('button', { name: 'Abrir informe' }).click();
+  await expect(partes(page)).toHaveCount(4);
+});
+
+test('Calendario propio: se abre desde el campo de fecha, cambia de mes y año, y se maneja con el teclado', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await ir(page, 'emergencia');
+  const campo = page.getByRole('textbox', { name: 'Fecha de inicio' });
+  await expect(page.locator('input[type="date"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Abrir calendario' }).click();
+  const cal = page.getByRole('dialog', { name: 'Calendario' });
+  await expect(cal.getByRole('grid', { name: 'Noviembre 2026' })).toBeVisible();
+  await expect(page.getByText('Indica la fecha de inicio')).toHaveCount(0);
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  await expect(campo).toHaveValue('20-11-2026');
+  await expect(cal).toBeHidden();
+  await page.getByRole('button', { name: 'Abrir calendario' }).click();
+  await cal.getByRole('button', { name: /elegir mes y año/ }).click();
+  await cal.getByRole('button', { name: 'Octubre 2026' }).click();
+  await cal.getByRole('button', { name: 'Sábado 31 de octubre de 2026' }).click();
+  await expect(campo).toHaveValue('31-10-2026');
+  await page.getByRole('button', { name: 'Abrir calendario' }).click();
+  await cal.getByRole('button', { name: 'Hoy' }).click();
+  await expect(campo).toHaveValue('27-11-2026');
+  await campo.fill('26-11-2026');
+  await expect(campo).toHaveValue('26-11-2026');
   expect(errores).toEqual([]);
 });
 
@@ -152,14 +239,14 @@ test('Informe personalizado: plantilla ajena y antigua se abre con aviso y solo 
   const config = { version: 1, titulo: 'De antes', periodo: { k: 'mes' }, bloques: [{ tipo: 'dato', dato: 'ya.no.existe' }, { tipo: 'dato', dato: 'persona.cifras', op: { personas: ['zz9'] } }, { tipo: 'dato', dato: 'guardias.cifras' }] };
   await page.route('**/rpc/pd_informe_plantillas', (r) => r.fulfill({ json: [{ id: 5, nombre: 'Ajena', config, autor: '226', autor_nombre: 'Felipe Andrade', actualizado_en: '2026-10-01T10:00:00-03:00', editable: false }] }));
   await abrir(page);
+  await expect(page.getByRole('button', { name: /^Eliminar/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Abrir la plantilla Ajena' }).click();
   await expect(partes(page)).toHaveCount(2);
   await expect(page.getByText('Se omitió una estadística que ya no existe.')).toBeVisible();
   await expect(page.getByText(/ya no está en los datos \(clave zz9\)/)).toBeVisible();
-  await page.getByRole('button', { name: 'Plantillas', exact: true }).click();
-  const hoja = page.getByRole('dialog', { name: 'Plantillas' });
+  await page.getByRole('button', { name: 'Guardar plantilla', exact: true }).click();
+  const hoja = page.getByRole('dialog', { name: 'Guardar como plantilla' });
   await expect(hoja.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
-  await expect(hoja.getByRole('button', { name: /^Eliminar/ })).toHaveCount(0);
   await hoja.getByLabel('Nombre de la plantilla').fill('Mi copia');
   await expect(hoja.getByRole('button', { name: 'Guardar como copia' })).toBeEnabled();
 });
@@ -167,14 +254,17 @@ test('Informe personalizado: plantilla ajena y antigua se abre con aviso y solo 
 test('Informe personalizado: sin plantillas en el servidor, lo demás funciona y se explica', async ({ page }, info) => {
   await page.route('**/rpc/pd_informe_plantillas', (r) => r.fulfill({ status: 404, json: { code: 'PGRST202', message: 'Could not find the function public.pd_informe_plantillas' } }));
   await abrir(page);
-  await expect(page.getByText('Las plantillas no están disponibles')).toBeVisible();
+  await expect(page.getByText('Las plantillas guardadas no están disponibles')).toBeVisible();
   await page.getByRole('button', { name: /^Guardias/ }).filter({ hasText: 'noches sin guardia' }).click();
   const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar PDF' }).click()]);
   expect(pdf.suggestedFilename()).toMatch(/^Informe_de_guardias_2026-10-01_a_2026-10-31\.pdf$/);
+  // Partir de cero con cambios sin guardar pregunta antes.
   await todo(page);
   await page.getByLabel('Título del informe').fill('Cambiado');
   await listo(page, info);
-  await page.getByRole('button', { name: 'Empezar otro' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Descartar' }).click();
-  await expect(page.getByText('¿Con qué quieres partir?')).toBeVisible();
+  await page.getByRole('button', { name: 'Plantillas', exact: true }).click();
+  await page.getByRole('button', { name: 'Hoja en blanco' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Reemplazar' }).click();
+  await expect(partes(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Agregar estadísticas' })).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/formato';
-import { BASE_ESTADISTICAS, GRUPOS, INDICE, PDFS, TITULOS, type Grupo, type Vista } from '@/lib/seccionesEstadisticas';
+import { BASE_ESTADISTICAS, GRUPOS, INDICE, PDFS, PLANTILLAS, TITULOS, type Grupo, type Vista } from '@/lib/seccionesEstadisticas';
 
 export { BASE_ESTADISTICAS, GRUPOS, PDFS };
 
@@ -38,7 +38,7 @@ export function NavEstadisticas({ indice }: { indice: boolean }) {
       {indice && (
         <nav aria-label="Secciones de estadísticas" className="no-imprimir sticky top-[132px] hidden w-[184px] shrink-0 flex-col gap-4 self-start xl:flex">
           {INDICE.map((g) => bloque(g.texto, g.vistas))}
-          {bloque('Documentos', [PDFS])}
+          {bloque('Documentos', [PLANTILLAS, PDFS])}
         </nav>
       )}
 

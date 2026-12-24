@@ -10,9 +10,10 @@ import type { Libs } from '../pdf/hoja';
 import { pdfPersonalizado, soloLatino } from '../pdf/personalizado';
 import { INDICE } from '../seccionesEstadisticas';
 import { CATALOGO, estadistica } from './catalogo';
-import { bloqueDe, contenidoDe, defVacia, fechasPeriodo, filtrosDe, leerDefinicion, nuevoId, paraPlantilla, periodoDe, prepararInforme, PUNTOS_PARTIDA, resumenBloque, type BloqueDato, type DefInforme } from './definicion';
+import { bloqueDe, contenidoDe, defVacia, fechasPeriodo, filtrosDe, leerDefinicion, nuevoId, paraPlantilla, periodoDe, prepararInforme, resumenBloque, textoPeriodo, type BloqueDato, type DefInforme } from './definicion';
 import { dibujar } from './dibujo';
 import { empaquetarXlsx, letra, nombreHoja, serial } from './excel';
+import { PUNTOS_PARTIDA, SECCIONES_PLANTILLA } from './plantillas';
 import type { Contenido, Forma, Valores } from './tipos';
 
 const HOY = '2026-11-27', FECHA = 'Puerto Montt, 27 de Noviembre 2026';
@@ -119,9 +120,21 @@ describe('definición guardada', () => {
     expect(leerDefinicion({ version: 9, periodo: { k: 'mes' }, bloques: [] }, d)!.avisos[0]).toMatch(/versión más nueva/);
   });
   it('los puntos de partida son válidos y se pueden repetir', () => PUNTOS_PARTIDA.forEach((p) => {
-    const l = leerDefinicion(JSON.parse(JSON.stringify(p.crear())), d)!; expect(l.avisos).toEqual([]);
+    const l = leerDefinicion(JSON.parse(JSON.stringify(p.crear(null, p.pide ? ['225', '226'] : []))), d)!; expect(l.avisos).toEqual([]);
     prepararInforme(l.def, d, HOY, FECHA).secciones.forEach((s) => s.tipo === 'dato' && expect(s.c.vacio ?? '').not.toMatch(/No se pudo|Falta/));
   }));
+  it('las plantillas parten con el período que se elija, y cada sección tiene varias', () => {
+    const p = { k: 'fijo', desde: '2026-03-01', hasta: '2026-03-31' };
+    PUNTOS_PARTIDA.forEach((x) => { expect(x.crear(p).periodo).toEqual(p); expect(x.crear().periodo).toEqual(x.periodo); });
+    SECCIONES_PLANTILLA.forEach((s) => expect(PUNTOS_PARTIDA.filter((x) => x.seccion === s.id).length).toBeGreaterThan(2));
+    expect(new Set(PUNTOS_PARTIDA.map((x) => x.id)).size).toBe(PUNTOS_PARTIDA.length); expect(textoPeriodo(p)).toBe('Marzo 2026');
+  });
+  it('«un año antes» sigue al período del informe y, si está en curso, llega hasta el mismo día', () => {
+    const x = def({ ...conPersonas('resumen.cifras'), periodo: { k: 'previo' } }), de = (k: DefInforme['periodo']) => (prepararInforme({ ...x, periodo: k }, d, HOY, FECHA).secciones[0] as { aparte: string }).aparte;
+    expect(de({ k: 'fijo', desde: '2026-03-01', hasta: '2026-03-31' })).toBe('Período propio: 01-03-2025 al 31-03-2025');
+    expect(de({ k: 'anio' })).toBe(`Período propio: 01-01-2025 al ${HOY.slice(8)}-${HOY.slice(5, 7)}-2025`);
+    expect(leerDefinicion(JSON.parse(JSON.stringify(x)), d)!.def.bloques[0]).toMatchObject({ periodo: { k: 'previo' } });
+  });
   it('el resumen de un bloque dice lo que falta', () => expect(resumenBloque(bloqueDe(estadistica('persona.cifras')!, 'b1'), d)).toMatch(/Falta elegir personas/));
 });
 

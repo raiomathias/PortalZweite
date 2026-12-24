@@ -47,8 +47,8 @@ export default function Pdfs() {
   return (
     <Hoja>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-linea py-5">
-        <div className="min-w-[min(100%,300px)] flex-1"><h3 className="titulo text-[20px] leading-tight">Informe personalizado</h3><p className="mt-1 max-w-[62ch] text-[14px] text-tinta2">Elige cualquier estadística de cualquier sección, ordénala, agrega tus textos y descárgalo en PDF o Excel. Puedes guardarlo como plantilla.</p></div>
-        <Link to={`${BASE_ESTADISTICAS}/informe`} className="inline-flex h-[46px] items-center gap-1.5 rounded-xl bg-boton px-[18px] font-semibold text-white no-underline hover:bg-boton-hover max-sm:w-full max-sm:justify-center">Crear informe<ChevronRight size={18} strokeWidth={TRAZO} aria-hidden /></Link>
+        <div className="min-w-[min(100%,300px)] flex-1"><h3 className="titulo text-[20px] leading-tight">Plantillas e informe personalizado</h3><p className="mt-1 max-w-[62ch] text-[14px] text-tinta2">Informes listos para el período que elijas, o arma el tuyo con cualquier estadística. Se descargan en PDF o Excel.</p></div>
+        <Link to={`${BASE_ESTADISTICAS}/informe`} className="inline-flex h-[46px] items-center gap-1.5 rounded-xl bg-boton px-[18px] font-semibold text-white no-underline hover:bg-boton-hover max-sm:w-full max-sm:justify-center">Ver plantillas<ChevronRight size={18} strokeWidth={TRAZO} aria-hidden /></Link>
       </div>
       <p className="max-w-[70ch] py-5 text-[13.5px] text-tinta2">Los siguientes ya vienen armados, con el formato oficial de la Compañía. Los de personal, guardias y partes usan el período y los filtros activos; los de inventario muestran la situación de hoy.</p>
       {GRUPOS.map((g) => (

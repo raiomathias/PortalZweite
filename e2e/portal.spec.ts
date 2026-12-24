@@ -203,8 +203,8 @@ test('Estadísticas: navegación por grupos sin desbordar y recuerda la vista el
   await ingresar(page);
   await ir(page, 'admin/estadisticas/resumen');
   const nav = page.getByRole('navigation', { name: 'Secciones de estadísticas' });
-  // Celular: cinco grupos. Escritorio: índice con las 14 vistas. En ambos, todo a la vista sin deslizar.
-  await expect(nav.getByRole('link')).toHaveCount(celular ? 5 : 14);
+  // Celular: cinco grupos. Escritorio: índice con las 15 entradas. En ambos, todo a la vista sin deslizar.
+  await expect(nav.getByRole('link')).toHaveCount(celular ? 5 : 15);
   for (const l of await nav.getByRole('link').all()) await expect(l).toBeInViewport();
   if (celular) {
     await nav.getByRole('link', { name: 'Personas' }).click();

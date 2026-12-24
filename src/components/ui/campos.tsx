@@ -1,8 +1,9 @@
-import { forwardRef, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { Calendar, CircleAlert, Search, X } from 'lucide-react';
 import { cn } from '@/lib/formato';
-import { fFecha, parseFecha } from '@/lib/fechas';
+import { fFecha, hoyISO, parseFecha } from '@/lib/fechas';
 import { TRAZO } from './basicos';
+import { ElegirDia, Globo } from './calendario';
 
 const BASE = 'h-[46px] w-full min-w-0 rounded-[10px] border border-linea bg-surf px-3 text-tinta placeholder:text-tinta3 focus:outline-2 focus:outline-pri focus:border-transparent disabled:opacity-60';
 
@@ -35,22 +36,26 @@ export const HoraInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<H
       onChange={(e) => { let v = e.target.value.replace(/\D/g, '').slice(0, 4); if (v.length > 2) v = v.slice(0, 2) + ':' + v.slice(2); onChange(v); }} {...p} />;
   });
 
-/** Fecha chilena dd-mm-aaaa. `value`/`onChange` usan ISO (aaaa-mm-dd); '' si está vacía o incompleta. El botón abre el calendario nativo. */
-export function FechaInput({ value, onChange, id, invalido, max, min, disabled, className, ...aria }: { value: string; onChange: (iso: string) => void; id?: string; invalido?: boolean; max?: string; min?: string; disabled?: boolean; className?: string; 'aria-label'?: string }) {
+/** Fecha chilena dd-mm-aaaa. `value`/`onChange` usan ISO (aaaa-mm-dd); '' si está vacía o incompleta. El botón abre el calendario del portal. */
+export function FechaInput({ value, onChange, id, invalido, max, min, disabled, className, sinCalendario, ...aria }: { value: string; onChange: (iso: string) => void; /** Solo para escribir (el calendario está al lado). */ sinCalendario?: boolean; id?: string; invalido?: boolean; max?: string; min?: string; disabled?: boolean; className?: string; 'aria-label'?: string }) {
   const [txt, setTxt] = useState(value ? fFecha(value) : '');
-  const nativo = useRef<HTMLInputElement>(null);
+  const [abierto, setAbierto] = useState(false), hoy = hoyISO();
+  const elegir = (d: string) => { setTxt(fFecha(d)); onChange(d); setAbierto(false); };
   useEffect(() => { setTxt((t) => (parseFecha(t) === (value || null) ? t : value ? fFecha(value) : '')); }, [value]);
   return (
     <div className={cn('relative', className)}>
-      <Input id={id} inputMode="numeric" placeholder="dd-mm-aaaa" maxLength={10} autoComplete="off" value={txt} invalido={invalido} disabled={disabled} className="pr-11 tabular-nums" {...aria}
+      <Input id={id} inputMode="numeric" placeholder="dd-mm-aaaa" maxLength={10} autoComplete="off" value={txt} invalido={invalido} disabled={disabled} className={cn('tabular-nums', !sinCalendario && 'pr-11')} {...aria}
         onChange={(e) => {
           let d = e.target.value.replace(/[^\d]/g, '').slice(0, 8);
           if (d.length > 4) d = d.slice(0, 2) + '-' + d.slice(2, 4) + '-' + d.slice(4); else if (d.length > 2) d = d.slice(0, 2) + '-' + d.slice(2);
           setTxt(d); onChange(parseFecha(d) ?? '');
         }} />
-      <button type="button" aria-label="Abrir calendario" disabled={disabled} className="absolute top-px right-px grid size-11 place-items-center rounded-[10px] text-tinta3 hover:text-pri"
-        onClick={() => { const n = nativo.current; if (!n) return; try { n.showPicker(); } catch { n.focus(); } }}><Calendar size={18} strokeWidth={TRAZO} /></button>
-      <input ref={nativo} type="date" tabIndex={-1} aria-hidden value={value || ''} max={max} min={min} onChange={(e) => onChange(e.target.value)} className="pointer-events-none absolute right-0 bottom-0 size-0 opacity-0" />
+      {!sinCalendario && (
+        <Globo abierto={abierto} onAbierto={setAbierto} etiqueta="Calendario" alinear="end" control={<button type="button" aria-label="Abrir calendario" disabled={disabled} className="absolute top-px right-px grid size-11 place-items-center rounded-[10px] text-tinta3 hover:text-pri"><Calendar size={18} strokeWidth={TRAZO} /></button>}>
+          <ElegirDia valor={value} min={min} max={max} onElegir={elegir} />
+          {(!min || hoy >= min) && (!max || hoy <= max) && <button type="button" onClick={() => elegir(hoy)} className="mt-1 h-11 w-full rounded-[10px] text-[13.5px] font-semibold text-pri hover:bg-surf2 lg:h-9">Hoy</button>}
+        </Globo>
+      )}
     </div>
   );
 }
