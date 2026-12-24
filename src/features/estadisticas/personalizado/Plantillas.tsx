@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import * as api from '@/api';
 import type { PlantillaInforme } from '@/api/types';
 import { Aviso, Button, Field, IconButton, Input, Sheet, Spinner, TRAZO, useConfirmar, useToast } from '@/components/ui';
@@ -8,6 +8,7 @@ import { fFecha } from '@/lib/fechas';
 import { leerDefinicion, paraPlantilla, PUNTOS_PARTIDA, type DefInforme } from '@/lib/informe/definicion';
 import { useEstadisticas } from '../contexto';
 import type { InformeEnCurso } from './estado';
+import { Miniatura } from './Vista';
 
 const CLAVE = ['informe-plantillas'];
 const usePlantillas = (activa = true) => useQuery({ queryKey: CLAVE, queryFn: async () => (await api.pdInformePlantillas()) ?? [], staleTime: 60_000, retry: false, enabled: activa });
@@ -39,28 +40,27 @@ export function ListaInicio({ i, onListo }: { i: InformeEnCurso; onListo?: () =>
     </ul>
   );
 }
-export function ListaPlantillas({ i, onListo, breve }: { i: InformeEnCurso; onListo?: () => void; /** En el estado inicial: sin mensajes si no hay ninguna. */ breve?: boolean }) {
+export function ListaPlantillas({ i, onListo }: { i: InformeEnCurso; onListo?: () => void }) {
   const q = usePlantillas(), abrir = useAbrir(i), confirmar = useConfirmar(), toast = useToast(), qc = useQueryClient();
   const borrar = useMutation({ mutationFn: (p: PlantillaInforme) => api.pdInformePlantillaEliminar(p.id), onSuccess: (_, p) => { toast.ok(`Plantilla «${p.nombre}» eliminada.`); if (i.plantilla?.id === p.id) i.guardada(null); void qc.invalidateQueries({ queryKey: CLAVE }); }, onError: (e) => toast.error(e instanceof Error ? e.message : 'No se pudo eliminar.') });
-  if (q.isPending) return breve ? null : <p className="flex items-center gap-2 text-[13px] text-tinta2"><Spinner />Cargando plantillas</p>;
-  if (q.isError) return breve ? null : (
+  if (q.isPending) return <p className="flex items-center gap-2 text-[13px] text-tinta2"><Spinner />Cargando plantillas</p>;
+  if (q.isError) return (
     <Aviso tono="aviso" titulo={sinConexion(q.error) ? 'Sin conexión' : 'Las plantillas no están disponibles'}>
       {sinConexion(q.error) ? 'No se pudieron cargar las plantillas.' : 'El servidor todavía no las tiene activadas.'} Igual puedes armar, ver y descargar el informe; lo que llevas queda guardado en este equipo.
       <Button variante="fantasma" tam="sm" className="mt-1 -ml-2.5 max-lg:h-11" onClick={() => void q.refetch()} cargando={q.isFetching}>Reintentar</Button>
     </Aviso>
   );
-  if (!q.data.length) return breve ? null : <p className="text-[13px] text-tinta2">Aún no hay plantillas guardadas.</p>;
-  const lista = (
+  if (!q.data.length) return <p className="text-[13px] text-tinta2">Aún no hay. Cuando armes un informe que quieras repetir, guárdalo en «Plantillas».</p>;
+  return (
     <ul className="border-y border-linea/70" aria-label="Plantillas guardadas">
       {q.data.map((p) => (
         <li key={p.id} className="flex items-center gap-1 border-t border-linea/70 first:border-t-0">
           <button type="button" onClick={async () => { if (await abrir.plantilla(p)) onListo?.(); }} aria-label={`Abrir la plantilla ${p.nombre}`} className="flex min-h-11 min-w-0 flex-1 flex-col py-2.5 text-left hover:text-pri"><span className="text-[14px] font-semibold [overflow-wrap:anywhere]">{p.nombre}{i.plantilla?.id === p.id && <span className="font-normal text-tinta2"> (abierta)</span>}</span><span className="text-[12.5px] text-tinta2">{p.autor_nombre} · {fFecha(p.actualizado_en)}</span></button>
-          {!breve && p.editable && <IconButton etiqueta={`Eliminar la plantilla ${p.nombre}`} disabled={borrar.isPending} onClick={async () => { if (await confirmar({ titulo: `¿Eliminar «${p.nombre}»?`, texto: 'Dejará de estar disponible para todos.', accion: 'Eliminar', destructivo: true })) borrar.mutate(p); }}><Trash2 size={17} strokeWidth={TRAZO} aria-hidden /></IconButton>}
+          {p.editable && <IconButton etiqueta={`Eliminar la plantilla ${p.nombre}`} disabled={borrar.isPending} onClick={async () => { if (await confirmar({ titulo: `¿Eliminar «${p.nombre}»?`, texto: 'Dejará de estar disponible para todos.', accion: 'Eliminar', destructivo: true })) borrar.mutate(p); }}><Trash2 size={17} strokeWidth={TRAZO} aria-hidden /></IconButton>}
         </li>
       ))}
     </ul>
   );
-  return breve ? <div><h4 className="mb-1.5 text-[13px] font-semibold text-tinta2">Plantillas guardadas</h4>{lista}</div> : lista;
 }
 
 function Guardar({ i, onListo }: { i: InformeEnCurso; onListo: () => void }) {
@@ -92,7 +92,26 @@ export function HojaPlantillas({ i, abierta, onCerrar }: { i: InformeEnCurso; ab
     <Sheet abierto={abierta} onCerrar={onCerrar} titulo="Plantillas" descripcion="Para repetir un informe otro mes sin volver a elegir todo.">
       <Guardar i={i} onListo={onCerrar} />
       <section className="flex flex-col gap-2"><h3 className="text-[15px] font-semibold">Guardadas</h3><ListaPlantillas i={i} onListo={onCerrar} /></section>
-      <section className="flex flex-col gap-2"><h3 className="text-[15px] font-semibold">Puntos de partida</h3><ListaInicio i={i} onListo={onCerrar} /></section>
+      <section className="flex flex-col gap-2"><h3 className="text-[15px] font-semibold">Informes listos</h3><ListaInicio i={i} onListo={onCerrar} /></section>
     </Sheet>
+  );
+}
+
+const INICIALES = PUNTOS_PARTIDA.map((p) => ({ ...p, def: p.crear() }));
+/** Primera pantalla: de qué partir. Cada informe listo se muestra con sus datos reales. */
+export function Inicio({ i, onBlanco }: { i: InformeEnCurso; onBlanco: () => void }) {
+  const abrir = useAbrir(i), caja = 'group flex h-full w-full items-center gap-3.5 sm:flex-col sm:items-stretch sm:gap-2.5 rounded-[14px] border border-linea bg-surf p-3 text-left transition-colors hover:border-pri';
+  return (
+    <div className="flex flex-col gap-6 pt-1">
+      <section>
+        <h3 className="titulo text-[20px]">¿Con qué quieres partir?</h3>
+        <p className="mt-0.5 mb-3 text-[14px] text-tinta2">Después puedes agregar, quitar y cambiar lo que quieras.</p>
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-3">
+          <li><button type="button" onClick={onBlanco} className={caja}><span aria-hidden className="grid h-[104px] w-[104px] shrink-0 place-items-center sm:h-[190px] sm:w-full rounded-[8px] border border-dashed border-linea bg-surf2 text-pri"><Plus size={34} strokeWidth={1.5} /></span><span><span className="block text-[15px] font-semibold group-hover:text-pri">Hoja en blanco</span><span className="block text-[13px] leading-snug text-tinta2">Elige tú cada estadística.</span></span></button></li>
+          {INICIALES.map((p) => <li key={p.id}><button type="button" onClick={() => void abrir.inicio(p.crear())} className={caja}><Miniatura def={p.def} /><span><span className="block text-[15px] font-semibold group-hover:text-pri">{p.nombre}</span><span className="block text-[13px] leading-snug text-tinta2">{p.texto}</span></span></button></li>)}
+        </ul>
+      </section>
+      <section className="max-w-[620px]"><h3 className="titulo mb-2 text-[20px]">Plantillas guardadas</h3><ListaPlantillas i={i} /></section>
+    </div>
   );
 }
