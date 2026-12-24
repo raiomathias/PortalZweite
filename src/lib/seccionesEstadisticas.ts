@@ -18,8 +18,9 @@ export const GRUPOS: Grupo[] = [
   { id: 'guardias', texto: 'Guardias', vistas: [{ id: 'guardias', texto: 'Indicadores' }, { id: 'calendario', texto: 'Calendario' }] },
 ];
 export const PDFS: Vista = { id: 'pdfs', texto: 'Informes en PDF' };
+export const PLANTILLAS: Vista = { id: 'informe', texto: 'Plantillas e informes' };
 /** Títulos que necesitan más contexto que su nombre en el índice. */
-export const TITULOS: Record<string, string> = { guardias: 'Indicadores de guardias', calendario: 'Calendario de guardias', top: 'Ranking de asistencia', informe: 'Informe personalizado' };
+export const TITULOS: Record<string, string> = { guardias: 'Indicadores de guardias', calendario: 'Calendario de guardias', top: 'Ranking de asistencia', informe: 'Plantillas e informes' };
 /** Como se lee en el índice lateral: los grupos de una sola vista van juntos en «General». */
 export const INDICE: Array<{ texto: string; vistas: Vista[] }> = [
   { texto: 'General', vistas: GRUPOS.filter((g) => g.vistas.length === 1).map((g) => g.vistas[0]) },

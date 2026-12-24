@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Download, FilePlus2, FileSpreadsheet, FolderOpen, Plus, Settings2, X } from 'lucide-react';
-import { Aviso, Button, IconButton, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { ChevronLeft, Download, FileSpreadsheet, LayoutTemplate, Plus, Save, Settings2, X } from 'lucide-react';
+import { Aviso, Button, IconButton, Sheet, TRAZO, useToast } from '@/components/ui';
 import { cn } from '@/lib/formato';
-import { MAX_BLOQUES, textoPeriodo } from '@/lib/informe/definicion';
+import { MAX_BLOQUES, textoPeriodo, type Periodo } from '@/lib/informe/definicion';
 import { useEstadisticas } from '../contexto';
 import { descargarBlob } from '../Informe';
 import { BASE_ESTADISTICAS } from '../Navegacion';
@@ -12,7 +12,7 @@ import { nombreBloque, useInforme, type InformeEnCurso } from './estado';
 import { archivoDe, excelDe, pdfDe } from './generar';
 import { alVer, Hoja } from './Hoja';
 import { Indice, PanelInforme, PanelSeccion } from './Panel';
-import { HojaPlantillas, Inicio } from './Plantillas';
+import { Galeria, HojaGuardar } from './Plantillas';
 import { BotonAbrirPdf, useAncho } from './Vista';
 
 const I = { size: 16, strokeWidth: TRAZO, 'aria-hidden': true };
@@ -42,28 +42,28 @@ function useTope(): number {
 }
 
 /**
- * Informe personalizado: se parte de un informe listo, una plantilla o una hoja en blanco, y se trabaja sobre la hoja misma.
+ * Informe personalizado: se parte de una plantilla (lista o guardada) o de una hoja en blanco, y se trabaja sobre la hoja misma.
  * Al tocar una parte, el panel muestra solo sus opciones; sin nada elegido, las de todo el informe.
  */
 export default function InformePersonalizado() {
-  const i = useInforme(), d = useDescargas(i), confirmar = useConfirmar();
+  const i = useInforme(), d = useDescargas(i);
   const caja = useRef<HTMLDivElement>(null), ancho = useAncho(caja), dos = ancho >= DOS;
-  const [plantillas, setPlantillas] = useState(false), [ajustes, setAjustes] = useState(false), [pos, setPos] = useState<number | null>(null), [blanco, setBlanco] = useState(false);
-  const n = i.def.bloques.length, armando = n > 0 || !!i.quitado || blanco, b = i.def.bloques.find((x) => x.id === i.abierto);
+  const [guardar, setGuardar] = useState(false), [galeria, setGaleria] = useState(!i.def.bloques.length), [fecha, setFecha] = useState<Periodo | null>(null), [ajustes, setAjustes] = useState(false), [pos, setPos] = useState<number | null>(null);
+  const n = i.def.bloques.length, armando = !galeria, b = i.def.bloques.find((x) => x.id === i.abierto);
   const elegir = (id: string | null) => { i.setAbierto(id); setAjustes(id == null && !dos); };
   // Al pasar del inicio a la hoja, los botones de arriba quedan a la vista, debajo de las pestañas del panel (una o dos filas).
   const tope = useTope();
   const antes = useRef(armando);
-  useEffect(() => { if (armando && !antes.current) caja.current?.scrollIntoView({ block: 'start' }); antes.current = armando; }, [armando]);
+  useEffect(() => { if (armando !== antes.current) caja.current?.scrollIntoView({ block: 'start' }); antes.current = armando; }, [armando]);
 
   const cab = 'max-lg:h-11';
-  if (!armando) return <div ref={caja}><Atras /><Inicio i={i} onBlanco={() => setBlanco(true)} /></div>;
+  if (galeria) return <div ref={caja} style={{ scrollMarginTop: tope + 12 }}><Atras /><Galeria i={i} fecha={fecha} setFecha={setFecha} onAbierta={() => setGaleria(false)} volver={n ? () => setGaleria(false) : undefined} /></div>;
   return (
     <div ref={caja} className="flex min-w-0 flex-col gap-3" style={{ scrollMarginTop: tope + 12 }}>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variante="fantasma" tam="sm" className={cn(cab, '-ml-2.5')} icono={<FilePlus2 {...I} />} onClick={async () => { if (!i.sucio || await confirmar({ titulo: '¿Empezar otro informe?', texto: 'Se descarta el que estás armando. Las plantillas guardadas no cambian.', accion: 'Descartar', destructivo: true })) { i.descartar(); setBlanco(false); } }}>Empezar otro</Button>
+        <Button variante="secundario" tam="sm" className={cab} icono={<LayoutTemplate {...I} />} onClick={() => setGaleria(true)}>Plantillas</Button>
         <span className="min-w-0 flex-1 truncate text-[13px] text-tinta2 max-sm:order-last max-sm:basis-full">{i.plantilla ? `Plantilla «${i.plantilla.nombre}»${i.sucio ? ', con cambios sin guardar' : ''}` : n ? 'Se guarda solo en este equipo' : ''}</span>
-        <Button variante="secundario" tam="sm" className={cn(cab, 'max-sm:ml-auto')} icono={<FolderOpen {...I} />} onClick={() => setPlantillas(true)}>Plantillas</Button>
+        <Button variante="secundario" tam="sm" className={cn(cab, 'max-sm:ml-auto')} disabled={!n} icono={<Save {...I} />} onClick={() => setGuardar(true)}>Guardar plantilla</Button>
         {dos && <Button variante="secundario" tam="sm" className={cab} disabled={!n || !!d.ocupado} cargando={d.ocupado === 'xlsx'} icono={<FileSpreadsheet {...I} />} onClick={() => void d.bajar('xlsx')}>Descargar Excel</Button>}
         {dos && <Button tam="sm" className={cab} disabled={!n || !!d.ocupado} cargando={d.ocupado === 'pdf'} icono={<Download {...I} />} onClick={() => void d.bajar('pdf')}>Descargar PDF</Button>}
       </div>
@@ -107,7 +107,7 @@ export default function InformePersonalizado() {
         </>
       )}
       <Agregar i={i} pos={pos} onCerrar={() => setPos(null)} />
-      <HojaPlantillas i={i} abierta={plantillas} onCerrar={() => setPlantillas(false)} />
+      <HojaGuardar i={i} abierta={guardar} onCerrar={() => setGuardar(false)} />
     </div>
   );
 }

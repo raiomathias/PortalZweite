@@ -5,8 +5,8 @@ import * as api from '@/api';
 import type { FilaRanking, Perfil, Ranking } from '@/api/types';
 import { ROL_ADMIN, useDirectorio, useSesion } from '@/auth/sesion';
 import { Pagina } from '@/components/layout/Pagina';
-import { Avatar, Badge, Button, Card, EmptyState, ErrorState, Field, Input, KPI, Kpis, KpisSkeleton, ListaSkeleton, Segmented, Select, Skeleton, Spinner, TRAZO, usePaginado, useToast } from '@/components/ui';
-import { fFecha, hoyISO, nombreMes } from '@/lib/fechas';
+import { AnioInput, Avatar, Badge, Button, Card, EmptyState, ErrorState, Field, KPI, Kpis, KpisSkeleton, ListaSkeleton, MesInput, Segmented, Skeleton, Spinner, TRAZO, usePaginado, useToast } from '@/components/ui';
+import { fFecha, hoyISO } from '@/lib/fechas';
 import { useCambiarFoto } from './foto';
 import { Podio } from './Podio';
 import { FilaRank, ListaRank, textoDistancia, textoEmpate } from './Ranking';
@@ -135,16 +135,9 @@ export default function PerfilPage() {
 
       <Segmented<Modo> etiqueta="Período" valor={modo} onCambio={setModo} opciones={[{ valor: 'actual', texto: 'Mes actual' }, { valor: 'mes', texto: 'Otro mes' }, { valor: 'anual', texto: 'Año' }]} />
       {modo !== 'actual' && (
-        <div className="grid grid-cols-2 gap-3">
-          {modo === 'mes' && (
-            <Field etiqueta="Mes" htmlFor="pf-mes">
-              <Select id="pf-mes" value={mes} onChange={(e) => setMes(Number(e.target.value))}>
-                {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{nombreMes(i + 1)[0].toUpperCase() + nombreMes(i + 1).slice(1)}</option>)}
-              </Select>
-            </Field>
-          )}
-          <Field etiqueta="Año" htmlFor="pf-anio"><Input id="pf-anio" inputMode="numeric" maxLength={4} className="tabular-nums" value={anio} onChange={(e) => setAnio(e.target.value.replace(/\D/g, '').slice(0, 4))} /></Field>
-        </div>
+        modo === 'mes'
+          ? <Field etiqueta="Mes" htmlFor="pf-mes"><MesInput id="pf-mes" max={hoy.slice(0, 7)} valor={`${anio}-${String(mes).padStart(2, '0')}`} onCambio={(m) => { setAnio(m.slice(0, 4)); setMes(+m.slice(5)); }} /></Field>
+          : <AnioInput valor={anio} max={hoy.slice(0, 4)} onCambio={setAnio} />
       )}
 
       <Card className="flex flex-col gap-3">

@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { LayoutTemplate, RefreshCw } from 'lucide-react';
 import { Card, ErrorState, IconButton, Skeleton, Spinner, TRAZO, useToast } from '@/components/ui';
 import { cn } from '@/lib/formato';
 import { SECCIONES } from '@/lib/estadisticas';
@@ -76,6 +76,7 @@ export default function EstadisticasRutas() {
         <div className="flex items-center gap-1.5">
           <h2 className="titulo min-w-0 flex-1 text-[24px] leading-[1.1] text-balance xl:text-[28px]">{titulo}</h2>
           <IconButton etiqueta="Actualizar datos" className="no-imprimir" onClick={actualizar} disabled={q.isFetching}>{q.isFetching && !q.isPending ? <Spinner /> : <RefreshCw size={18} strokeWidth={TRAZO} />}</IconButton>
+          {id !== 'informe' && <Link to={`${BASE}/informe`} className={cn('no-imprimir inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-semibold text-pri no-underline hover:bg-pri-soft', indice && 'xl:hidden')}><LayoutTemplate size={17} strokeWidth={TRAZO} aria-hidden />Plantillas</Link>}
           {valor && id !== 'informe' && <div className="no-imprimir"><MenuExportar onInforme={() => setInforme(true)} /></div>}
         </div>
         {q.isPending ? <Cargando />

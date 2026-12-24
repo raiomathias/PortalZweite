@@ -1,12 +1,13 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { Buscador, FechaInput, Field, Marca, Select, Switch, TRAZO } from '@/components/ui';
+import { Buscador, Field, Marca, Select, Switch, TRAZO } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { cn } from '@/lib/formato';
 import { lblActo, opcionesPersona, type DatosStats } from '@/lib/estadisticas';
-import { FILTROS_INFORME, OPS_FILTRO, opcionesActo, PERIODOS, type FiltrosInforme, type Periodo } from '@/lib/informe/definicion';
+import { FILTROS_INFORME, OPS_FILTRO, opcionesActo, type FiltrosInforme, type Periodo } from '@/lib/informe/definicion';
 import type { FiltroPropio, Opcion, ValorOp } from '@/lib/informe/tipos';
 import { useEstadisticas } from '../contexto';
+import { PeriodoInput } from '../Periodo';
 
 export function FilaSwitch({ texto, ayuda, activo, onCambio }: { texto: string; ayuda?: string; activo: boolean; onCambio: (v: boolean) => void }) {
   return (
@@ -17,27 +18,13 @@ export function FilaSwitch({ texto, ayuda, activo, onCambio }: { texto: string; 
   );
 }
 
-/** Período por atajo (se vuelve a calcular), por año o entre dos fechas fijas. Con `heredar`, puede quedar igual al del informe. */
+/** Período por atajo (se vuelve a calcular), un mes, un año o dos fechas. Con `heredar`, puede quedar igual al del informe o un año antes. */
 export function CampoPeriodo({ valor, onCambio, heredar, etiqueta = 'Período', ayuda }: { valor: Periodo | null; onCambio: (p: Periodo | null) => void; heredar?: boolean; etiqueta?: string; ayuda?: string }) {
-  const { datos } = useEstadisticas(), id = useId();
-  const anios = datos.anios.slice().reverse(), k = valor?.k ?? '';
+  const id = useId();
   return (
-    <div className="flex flex-col gap-2.5">
-      <Field etiqueta={etiqueta} htmlFor={id} ayuda={ayuda}>
-        <Select id={id} value={k} onChange={(e) => onCambio(e.target.value ? (e.target.value === 'fijo' ? { k: 'fijo', desde: '', hasta: '' } : { k: e.target.value }) : null)}>
-          {heredar && <option value="">El del informe</option>}
-          <optgroup label="Se recalcula cada vez">{PERIODOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup>
-          <optgroup label="Fijo">{(k[0] === 'y' && !anios.includes(k.slice(1)) ? [k.slice(1), ...anios] : anios).map((a) => <option key={a} value={'y' + a}>Año {a}</option>)}<option value="fijo">Entre dos fechas</option></optgroup>
-        </Select>
-      </Field>
-      {valor?.k === 'fijo' && (
-        <div className="grid grid-cols-2 gap-2.5">
-          <Field etiqueta="Desde" htmlFor={id + 'd'}><FechaInput id={id + 'd'} value={valor.desde ?? ''} onChange={(v) => { if (v !== (valor.desde ?? '')) onCambio({ ...valor, desde: v }); }} /></Field>
-          <Field etiqueta="Hasta" htmlFor={id + 'h'}><FechaInput id={id + 'h'} value={valor.hasta ?? ''} onChange={(v) => { if (v !== (valor.hasta ?? '')) onCambio({ ...valor, hasta: v }); }} /></Field>
-          {valor.desde && valor.hasta && valor.hasta < valor.desde && <p role="alert" className="col-span-2 text-[12.5px] font-medium text-peligro">La fecha «Hasta» es anterior a «Desde».</p>}
-        </div>
-      )}
-    </div>
+    <Field etiqueta={etiqueta} htmlFor={id} ayuda={ayuda}>
+      <PeriodoInput id={id} etiqueta={etiqueta} valor={valor} onCambio={onCambio} textoNulo="El del informe" extras={heredar ? [{ valor: null, texto: 'El del informe' }, { valor: { k: 'previo' }, texto: 'Un año antes', detalle: 'Las mismas fechas del informe, para comparar' }] : undefined} />
+    </Field>
   );
 }
 
@@ -69,10 +56,10 @@ export const leerFiltro = (f: FiltrosInforme, k: ClaveFiltro): string => (k === 
 export const ponerFiltro = (f: FiltrosInforme, k: ClaveFiltro, v: string | null): FiltrosInforme => ({ ...f, [k]: k === 'rentado' ? v === 'si' : v ?? FILTROS_INFORME[k] }) as FiltrosInforme;
 
 /** Elegir varias personas o varios partes: lo elegido arriba, con un buscador para agregar. */
-function ListaBuscable({ etiqueta, ayuda, items, valor, onCambio, buscar }: { etiqueta: string; ayuda?: string; items: Array<[string, string]>; valor: string[]; onCambio: (v: string[]) => void; buscar: string }) {
+export function ListaBuscable({ etiqueta, ayuda, items, valor, onCambio, buscar, una }: { etiqueta: string; ayuda?: string; items: Array<[string, string]>; valor: string[]; onCambio: (v: string[]) => void; buscar: string; /** Elegir otro reemplaza al anterior. */ una?: boolean }) {
   const [q, setQ] = useState('');
   const t = q.trim().toLowerCase(), vis = items.filter(([, x]) => !t || x.toLowerCase().includes(t)).slice(0, 60), nombre = new Map(items);
-  const alternar = (k: string) => onCambio(valor.includes(k) ? valor.filter((x) => x !== k) : [...valor, k]);
+  const alternar = (k: string) => onCambio(valor.includes(k) ? valor.filter((x) => x !== k) : una ? [k] : [...valor, k]);
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-1 text-[13px] font-semibold text-tinta2">{etiqueta}{valor.length > 0 && ` (${valor.length})`}</legend>

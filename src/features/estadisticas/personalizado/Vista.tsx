@@ -106,17 +106,17 @@ export function Portada({ inf }: { inf: Informe }) {
 }
 export const Firmas = ({ inf }: { inf: Informe }) => (inf.firmas.length ? <div className="flex justify-around gap-6 pt-12 font-serif text-[12.5px] font-bold uppercase">{inf.firmas.map((x, k) => <span key={k} className="min-w-0 flex-1 border-t border-[#111418] pt-1 text-center">{x}</span>)}</div> : null);
 
-/** Primera página en pequeño, con los datos reales del portal. Solo se mira. */
+/** Primera página en pequeño, con los datos reales del portal. Solo se mira. Se dibuja cuando está por verse. */
 export function Miniatura({ def }: { def: DefInforme }) {
-  const { datos, hoy } = useEstadisticas(), ref = useRef<HTMLDivElement>(null), ancho = useAncho(ref);
-  const inf = useMemo(() => armar({ ...def, bloques: def.bloques.slice(0, 4) }, datos, hoy), [def, datos, hoy]), w = 600;
+  const ref = useRef<HTMLDivElement>(null), ancho = useAncho(ref), [cerca, setCerca] = useState(false), w = 600;
+  useEffect(() => { const n = ref.current; if (!n || cerca) return; const o = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) setCerca(true); }, { rootMargin: '300px' }); o.observe(n); return () => o.disconnect(); }, [cerca]);
   return (
-    <div ref={ref} aria-hidden {...{ inert: '' }} className="relative h-[104px] w-[104px] shrink-0 overflow-hidden sm:h-[190px] sm:w-full rounded-[8px] border border-linea bg-white">
-      {ancho > 0 && (
-        <div className="absolute top-0 left-0 flex origin-top-left flex-col gap-6 px-10 py-7 text-[#111418]" style={{ width: w, transform: `scale(${ancho / w})` }}>
-          <Membrete /><Portada inf={inf} />{inf.secciones.map((s) => (s.tipo === 'dato' ? <CuerpoSeccion key={s.id} s={s} ancho={w - 80} /> : null))}
-        </div>
-      )}
+    <div ref={ref} aria-hidden {...{ inert: '' }} className="relative h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[8px] border border-linea bg-white sm:h-[170px] sm:w-full">
+      {cerca && ancho > 0 && <div className="absolute top-0 left-0 origin-top-left px-10 py-7 text-[#111418]" style={{ width: w, transform: `scale(${ancho / w})` }}><Primera def={def} ancho={w - 80} /></div>}
     </div>
   );
 }
+const Primera = memo(function Primera({ def, ancho }: { def: DefInforme; ancho: number }) {
+  const { datos, hoy } = useEstadisticas(), inf = useMemo(() => armar({ ...def, bloques: def.bloques.slice(0, 2) }, datos, hoy), [def, datos, hoy]);
+  return <div className="flex flex-col gap-6"><Membrete /><Portada inf={inf} />{inf.secciones.map((s) => (s.tipo === 'dato' ? <CuerpoSeccion key={s.id} s={s} ancho={ancho} /> : <CuerpoTexto key={s.id} s={s} />))}</div>;
+});
