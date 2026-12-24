@@ -37,13 +37,21 @@ function mockBackend(): Plugin {
   };
 }
 
+/** Identifica cada compilación; el portal abierto lo compara con el publicado para saber si quedó antiguo. */
+const BUILD_ID = `${(process.env.GITHUB_SHA || 'local').slice(0, 7)}-${Date.now().toString(36)}`;
+const publicarVersion = (): Plugin => ({
+  name: 'pz-version', apply: 'build',
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) }); },
+});
+
 export default defineConfig(({ mode }) => ({
   base: '/PortalZweite/',
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __BUILD_ID__: JSON.stringify(BUILD_ID) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     react(),
     tailwindcss(),
+    publicarVersion(),
     ...(mode === 'mock' ? [mockBackend()] : []),
     VitePWA({
       registerType: 'autoUpdate',
