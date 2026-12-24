@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, FileArchive, FileText, Plus, X } from 'lucide-react';
+import { ChevronRight, Download, FileArchive, FileText } from 'lucide-react';
 import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
-import { Aviso, Badge, Barra, Button, Field, IconButton, Input, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { Aviso, Badge, Barra, Button, Field, Input, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { fNum, plural } from '@/lib/formato';
 import { opcionesPersona, nombre as nombreDe } from '@/lib/estadisticas';
@@ -12,9 +13,9 @@ import { fechaHoyTexto } from '@/lib/pdf/informe';
 import type { ModoMasivo, ProgresoMasivo } from '@/lib/pdf/partesMasivo';
 import { useEstadisticas } from '../contexto';
 import { descargarBlob } from '../Informe';
-import { Hoja } from '../piezas';
+import { BASE_ESTADISTICAS } from '../Navegacion';
+import { CampoFirmas, Hoja } from '../piezas';
 
-const I = { size: 20, strokeWidth: TRAZO };
 type Id = 'ficha' | 'nomina' | 'libro-guardias' | 'resumen-guardias' | 'libro-partes' | 'maquinas' | 'inventario' | 'no-operativo';
 interface Def { id: Id; titulo: string; texto: string; firmas: string[]; usaPeriodo: boolean; requiere?: 'emergencias' }
 const FIRMAS = ['Ayudante', 'Capitán'], FIRMAS_INV = ['Teniente de Máquinas', 'Capitán'];
@@ -37,7 +38,7 @@ const GRUPOS: Array<{ titulo: string; items: Def[] }> = [
   ] },
 ];
 
-/** Subsección «PDFs»: informes con la hoja oficial de la Compañía y generación en masa de partes. */
+/** Subsección «PDFs»: acceso al informe personalizado, informes con la hoja oficial de la Compañía y generación en masa de partes. */
 export default function Pdfs() {
   const { F, f, hoy } = useEstadisticas();
   const { puedeMenuAdmin } = useSesion();
@@ -45,7 +46,11 @@ export default function Pdfs() {
   const periodo = useMemo(() => rangoEfectivo(F, f, hoy), [F, f, hoy]);
   return (
     <Hoja>
-      <p className="max-w-[70ch] py-5 text-[13.5px] text-tinta2">Con el formato oficial de la Compañía (membrete, pie y firmas). Los de personal, guardias y partes usan el período y los filtros activos; los de inventario muestran la situación de hoy.</p>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-linea py-5">
+        <div className="min-w-[min(100%,300px)] flex-1"><h3 className="titulo text-[20px] leading-tight">Informe personalizado</h3><p className="mt-1 max-w-[62ch] text-[14px] text-tinta2">Elige cualquier estadística de cualquier sección, ordénala, agrega tus textos y descárgalo en PDF o Excel. Puedes guardarlo como plantilla.</p></div>
+        <Link to={`${BASE_ESTADISTICAS}/informe`} className="inline-flex h-[46px] items-center gap-1.5 rounded-xl bg-boton px-[18px] font-semibold text-white no-underline hover:bg-boton-hover max-sm:w-full max-sm:justify-center">Crear informe<ChevronRight size={18} strokeWidth={TRAZO} aria-hidden /></Link>
+      </div>
+      <p className="max-w-[70ch] py-5 text-[13.5px] text-tinta2">Los siguientes ya vienen armados, con el formato oficial de la Compañía. Los de personal, guardias y partes usan el período y los filtros activos; los de inventario muestran la situación de hoy.</p>
       {GRUPOS.map((g) => (
         <section key={g.titulo} aria-label={g.titulo} className="border-t border-linea py-5 @[760px]:grid @[760px]:grid-cols-[170px_minmax(0,1fr)] @[760px]:gap-x-8">
           <h3 className="titulo mb-1 text-[18px] leading-tight @[760px]:pt-2.5">{g.titulo}</h3>
@@ -165,16 +170,7 @@ function DialogoPdf({ def, periodo, onCerrar }: { def: Def | null; periodo: { de
       )}
       <Field etiqueta="Fecha que aparece en el informe" htmlFor="pdf-fecha"><Input id="pdf-fecha" value={fechaTexto} onChange={(e) => setFechaTexto(e.target.value)} /></Field>
       <Field etiqueta="Título" htmlFor="pdf-titulo" opcional ayuda="Déjalo vacío para usar el automático."><Input id="pdf-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} /></Field>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-[13px] font-semibold text-tinta2">Firmas al final <span className="font-normal text-tinta3">(hasta 3; quítalas todas para no incluir firmas)</span></legend>
-        {firmas.map((fi, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <Input aria-label={`Firma ${i + 1}`} value={fi} onChange={(e) => setFirmas((l) => l.map((x, j) => (j === i ? e.target.value : x)))} placeholder="Cargo" />
-            <IconButton etiqueta={`Quitar la firma ${i + 1}`} onClick={() => setFirmas((l) => l.filter((_, j) => j !== i))}><X {...I} /></IconButton>
-          </div>
-        ))}
-        {firmas.length < 3 && <Button variante="fantasma" tam="sm" className="self-start" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => setFirmas((l) => [...l, ''])}>Agregar firma</Button>}
-      </fieldset>
+      <CampoFirmas valor={firmas} onCambio={setFirmas} />
       {error && error !== 'Elige a la persona.' && <Aviso tono="peligro">{error}</Aviso>}
     </Sheet>
   );

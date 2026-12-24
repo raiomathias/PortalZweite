@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProveedorSesion } from '@/auth/sesion';
 import { ProveedorAvisos } from '@/components/ui';
 import { ErrorApi } from '@/api/client';
+import { VersionNueva } from '@/components/layout/VersionNueva';
 import { Rutas } from './router';
 
 const qc = new QueryClient({
@@ -19,6 +20,7 @@ export default function App() {
         <HashRouter>
           <ProveedorSesion>
             <Rutas />
+            <VersionNueva />
           </ProveedorSesion>
         </HashRouter>
       </ProveedorAvisos>

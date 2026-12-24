@@ -5,10 +5,12 @@ import './styles/app.css';
 import { aplicarTema } from './lib/hooks';
 import App from './App';
 import { escucharErroresDeCarga } from './lib/recarga';
+import { vigilarVersion } from './lib/version';
 import { AtrapaErrores } from './components/layout/AtrapaErrores';
 
 aplicarTema();
 escucharErroresDeCarga();
+vigilarVersion();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">

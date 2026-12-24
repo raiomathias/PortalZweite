@@ -4,8 +4,8 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
-import { DataTable, puestos, Select, TRAZO, type Columna } from '@/components/ui';
+import { ChevronRight, Plus, X } from 'lucide-react';
+import { Button, DataTable, IconButton, Input, puestos, Select, TRAZO, type Columna } from '@/components/ui';
 import { CATS, nf, type Bloque, type ColTabla, type Fila, type ItemBarra } from '@/lib/estadisticas';
 import { fFecha } from '@/lib/fechas';
 import { cn } from '@/lib/formato';
@@ -242,4 +242,20 @@ export function useVerParte() {
 /** Texto que abre un parte: se comporta como botón y mantiene un blanco táctil cómodo. */
 export function BotonParte({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return <button type="button" onClick={onClick} className="-my-2.5 min-h-11 text-left font-semibold text-pri underline-offset-2 hover:underline">{children}</button>;
+}
+
+/** Cargos que firman al final de un informe (hasta 3). */
+export function CampoFirmas({ valor, onCambio }: { valor: string[]; onCambio: (v: string[]) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-[13px] font-semibold text-tinta2">Firmas al final <span className="font-normal text-tinta3">(hasta 3; quítalas todas para no incluir firmas)</span></legend>
+      {valor.map((fi, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <Input aria-label={`Firma ${i + 1}`} value={fi} maxLength={60} onChange={(e) => onCambio(valor.map((x, j) => (j === i ? e.target.value : x)))} placeholder="Cargo" />
+          <IconButton etiqueta={`Quitar la firma ${i + 1}`} onClick={() => onCambio(valor.filter((_, j) => j !== i))}><X size={20} strokeWidth={TRAZO} /></IconButton>
+        </div>
+      ))}
+      {valor.length < 3 && <Button variante="fantasma" tam="sm" className="self-start max-lg:h-11" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => onCambio([...valor, ''])}>Agregar firma</Button>}
+    </fieldset>
+  );
 }

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { Card, ErrorState, IconButton, Skeleton, Spinner, TRAZO, useToast } from '@/components/ui';
 import { cn } from '@/lib/formato';
 import { SECCIONES } from '@/lib/estadisticas';
+import { lazyConRecarga } from '@/lib/recarga';
 import { ProveedorEstadisticas } from './contexto';
 import { BarraPeriodo, MenuExportar } from './Filtros';
 import { BASE_ESTADISTICAS as BASE, NavEstadisticas, useVista } from './Navegacion';
@@ -23,8 +24,9 @@ import Pdfs from './secciones/Pdfs';
 import Resumen from './secciones/Resumen';
 import Top from './secciones/Top';
 
-/** Vistas que no usan el período general: el calendario tiene sus propios filtros y los llamados se buscan por fecha. */
-const SIN_PERIODO = ['calendario', 'llamados'];
+/** Vistas que no usan el período general: el calendario tiene sus propios filtros, los llamados se buscan por fecha y el informe personalizado elige el suyo. */
+const SIN_PERIODO = ['calendario', 'llamados', 'informe'];
+const InformePersonalizado = lazyConRecarga(() => import('./personalizado/InformePersonalizado'));
 const PANTALLAS: Record<string, JSX.Element> = {
   resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, horarios: <Horarios />, top: <Top />, asistencia: <Asistencia />,
   canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, calendario: <Calendario />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
@@ -58,7 +60,7 @@ function Cargando() {
 export default function EstadisticasRutas() {
   const toast = useToast();
   const { id, titulo } = useVista();
-  const indice = id !== 'calendario';
+  const indice = id !== 'calendario' && id !== 'informe';
   const { q, valor } = useDatosEstadisticas(Infinity);
   const [informe, setInforme] = useState(false);
   const actualizar = async () => {
@@ -74,7 +76,7 @@ export default function EstadisticasRutas() {
         <div className="flex items-center gap-1.5">
           <h2 className="titulo min-w-0 flex-1 text-[24px] leading-[1.1] text-balance xl:text-[28px]">{titulo}</h2>
           <IconButton etiqueta="Actualizar datos" className="no-imprimir" onClick={actualizar} disabled={q.isFetching}>{q.isFetching && !q.isPending ? <Spinner /> : <RefreshCw size={18} strokeWidth={TRAZO} />}</IconButton>
-          {valor && <div className="no-imprimir"><MenuExportar onInforme={() => setInforme(true)} /></div>}
+          {valor && id !== 'informe' && <div className="no-imprimir"><MenuExportar onInforme={() => setInforme(true)} /></div>}
         </div>
         {q.isPending ? <Cargando />
           : q.isError || !valor ? <Card><ErrorState titulo="No se pudieron cargar las estadísticas" error={q.error} onReintentar={() => void q.refetch()} /></Card>
@@ -83,6 +85,7 @@ export default function EstadisticasRutas() {
               {!SIN_PERIODO.includes(id) && <BarraPeriodo />}
               <Routes>
                 <Route index element={<Navigate to={`${BASE}/resumen`} replace />} />
+                <Route path="informe" element={<Suspense fallback={<Cargando />}><InformePersonalizado /></Suspense>} />
                 <Route path="horas" element={<Horas />} />
                 <Route path="persona/:clave" element={<Persona />} />
                 {SECCIONES.map((s) => <Route key={s.id} path={s.id} element={PANTALLAS[s.id]} />)}

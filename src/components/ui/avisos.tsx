@@ -39,7 +39,7 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
         <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 lg:bottom-6">
           <AnimatePresence>
             {toasts.map((t) => (
-              <motion.div key={t.id} role={t.tipo === 'error' ? 'alert' : 'status'} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.2 }}
+              <motion.div key={t.id} data-toast role={t.tipo === 'error' ? 'alert' : 'status'} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.2 }}
                 className={cn('pointer-events-auto flex max-w-md items-start gap-2 rounded-xl border border-white/15 px-4 py-[11px] text-[13.5px] font-medium text-white sombra', t.tipo === 'error' ? 'bg-[#8f1515]' : 'bg-azul-900')}>
                 {t.tipo === 'ok' ? <Check size={17} strokeWidth={2.2} className="mt-px shrink-0" /> : t.tipo === 'error' ? <CircleAlert size={17} strokeWidth={TRAZO} className="mt-px shrink-0" /> : <Info size={17} strokeWidth={TRAZO} className="mt-px shrink-0" />}
                 <span>{t.texto}</span>

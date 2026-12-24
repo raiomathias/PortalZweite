@@ -117,7 +117,7 @@ export function horasDePersona(F: Filtrado, d: DatosStats, clave: string): Horas
 export function txtPct(a: number, b: number): string {
   const p = pct(a, b);
   // Con una parte mínima en el resto, 99,7 % no se redondea a 100 %.
-  if (p >= 99 && p < 100) return nf(Math.floor(p * 10) / 10) + ' %';
+  if (p >= 99 && p < 100) return nf(Math.min(99.9, Math.round(p * 10) / 10)) + ' %';
   return nf(p, p < 10 ? 1 : 0) + ' %';
 }
 

@@ -231,6 +231,17 @@ function handle(name, a) {
     case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'preselecciones', 'cargos', 'roles'], permisos: PERMISOS };
     case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES.map(r => ({ ...r, por_cargo: r.rol === 'oficial' ? oficiales().filter(u => !r.personas.includes(u)) : [] })) };
     case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.concat(r.rol === 'oficial' ? oficiales() : []).forEach(u => { if (!(o[u] = o[u] || []).includes(r.rol)) o[u].push(r.rol); })); return o; }
+    case 'pd_informe_plantillas': return (D.PLANTILLAS = D.PLANTILLAS || []).slice().sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+    case 'pd_informe_plantilla_guardar': {
+      const l = D.PLANTILLAS = D.PLANTILLAS || [], nom = String(a.p_nombre || '').trim(), t = a.p_id == null ? null : l.find(x => x.id === a.p_id);
+      const mal = !nom ? 'Escribe el nombre de la plantilla' : l.some(x => x.id !== a.p_id && x.nombre.toLowerCase() === nom.toLowerCase()) ? 'Ya existe una plantilla llamada «' + nom + '»' : a.p_id != null && !t ? 'La plantilla ya no existe' : t && !t.editable ? 'Solo quien creó la plantilla o el Administrador de sistema puede cambiarla' : '';
+      if (mal) return { __error: { message: mal, code: 'P0001' } };
+      if (t) { Object.assign(t, { nombre: nom, config: a.p_config }); return { ok: true, id: t.id }; }
+      const id = Math.max(0, ...l.map(x => x.id)) + 1;
+      l.push({ id, nombre: nom, config: a.p_config, autor: '225', autor_nombre: nombre('225'), actualizado_en: D.HOY + 'T15:42:00-03:00', editable: true });
+      return { ok: true, id };
+    }
+    case 'pd_informe_plantilla_eliminar': { const l = D.PLANTILLAS = D.PLANTILLAS || [], i = l.findIndex(x => x.id === a.p_id); if (i < 0) return { __error: { message: 'La plantilla ya no existe', code: 'P0001' } }; l.splice(i, 1); return { ok: true }; }
     case 'pd_cargos': return { cargos: D.CARGOS.slice().sort((x, y) => x.orden - y.orden || x.clave.localeCompare(y.clave)), asignaciones: D.ASIGNACIONES.map(x => ({ ...x, nombre: nombre(x.usuario) })) };
     case 'pd_admin_cargo_guardar': {
       const clave = String(a.p_clave || '').trim(), nom = String(a.p_nombre || '').trim();
