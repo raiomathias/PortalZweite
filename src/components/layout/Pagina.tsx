@@ -13,7 +13,7 @@ export function Pagina({ titulo, atras = null, sinNav = false, formulario, cabec
   useEffect(() => { set({ titulo, atras, sinNav }); document.title = titulo === 'Portal Zweite' ? titulo : `${titulo} · Portal Zweite`; }, [titulo, atras, sinNav, set]);
   return (
     <div className={cn('mx-auto flex w-full flex-col gap-4 px-4 pt-4 pb-6 lg:px-7 lg:pt-6 lg:pb-8', formulario ? 'max-w-[720px]' : 'max-w-[1200px]', className)}>
-      {cabecera && <div className="sticky top-14 z-10 -mx-4 -mt-4 bg-fondo px-4 pt-2.5 pb-2 lg:top-14 lg:-mx-7 lg:-mt-6 lg:px-7 lg:pt-3.5">{cabecera}</div>}
+      {cabecera && <div data-cabecera className="sticky top-14 z-10 -mx-4 -mt-4 bg-fondo px-4 pt-2.5 pb-2 lg:top-14 lg:-mx-7 lg:-mt-6 lg:px-7 lg:pt-3.5">{cabecera}</div>}
       {children}
     </div>
   );

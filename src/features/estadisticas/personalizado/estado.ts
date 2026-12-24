@@ -28,6 +28,8 @@ export function useInforme() {
   const [abierto, setAbierto] = useState<string | null>(null);
   const [quitado, setQuitado] = useState<{ b: BloqueInforme; pos: number } | null>(null);
   const [anuncio, setAnuncio] = useState('');
+  /** Elemento recién agregado: la hoja lo lleva a la vista. */
+  const [nuevo, setNuevo] = useState<string | null>(null);
   useEffect(() => { try { if (e.def.bloques.length) localStorage.setItem(clave, JSON.stringify(e)); else localStorage.removeItem(clave); } catch { /* sin almacenamiento */ } }, [e, clave]);
 
   const def = e.def, sucio = def.bloques.length > 0 && JSON.stringify(def) !== e.base;
@@ -37,20 +39,26 @@ export function useInforme() {
   const lleno = def.bloques.length >= MAX_BLOQUES;
 
   const poner = (b: BloqueInforme, pos = def.bloques.length) => { bloques([...def.bloques.slice(0, pos), b, ...def.bloques.slice(pos)]); setAnuncio(`Agregado: ${nombreBloque(b)}. ${def.bloques.length + 1} en el informe.`); };
-  const agregar = (dato: string) => {
-    const s = estadistica(dato); if (!s || lleno) return;
-    const id = nuevoId(def.bloques), pide = s.opciones.some((o) => o.tipo === 'personas');
-    if (!pide) { poner(bloqueDe(s, id)); return; }
+  /** Agrega una o varias estadísticas seguidas en la posición dada (al final si no se indica). */
+  const agregar = (datosNuevos: string[], pos = def.bloques.length) => {
+    const l = def.bloques.slice(), nuevos: BloqueInforme[] = []; let falta: string | null = null;
     // Se propone a las mismas personas del informe o, si no hay, la última que se consultó.
-    const previas = [...def.bloques].reverse().flatMap((b) => (b.tipo === 'dato' ? [lista(b.op.personas)] : [])).find((l) => l.length) ?? (op.persona && datos.P[op.persona] ? [op.persona] : []);
-    poner(bloqueDe(s, id, { personas: previas })); if (!previas.length) setAbierto(id);
+    const previas = [...l].reverse().flatMap((b) => (b.tipo === 'dato' ? [lista(b.op.personas)] : [])).find((x) => x.length) ?? (op.persona && datos.P[op.persona] ? [op.persona] : []);
+    datosNuevos.slice(0, MAX_BLOQUES - l.length).forEach((dato) => {
+      const s = estadistica(dato); if (!s) return;
+      const id = nuevoId([...l, ...nuevos]), pide = s.opciones.some((o) => o.tipo === 'personas');
+      nuevos.push(bloqueDe(s, id, pide ? { personas: previas } : {})); if (pide && !previas.length) falta ??= id;
+    });
+    if (!nuevos.length) return;
+    l.splice(pos, 0, ...nuevos); bloques(l); setNuevo(nuevos[0].id); setAbierto(falta);
+    setAnuncio(`Agregado: ${nuevos.map(nombreBloque).join(', ')}. ${l.length} en el informe.`);
   };
-  const agregarTexto = (pos?: number) => { if (lleno) return; const id = nuevoId(def.bloques); poner({ id, tipo: 'texto', titulo: '', texto: '' }, pos); setAbierto(id); };
+  const agregarTexto = (pos?: number) => { if (lleno) return; const id = nuevoId(def.bloques); poner({ id, tipo: 'texto', titulo: '', texto: '' }, pos); setAbierto(id); setNuevo(id); };
   const mover = (id: string, a: number) => {
     const i = def.bloques.findIndex((b) => b.id === id), p = Math.max(0, Math.min(def.bloques.length - 1, a)); if (i < 0 || i === p) return;
     const l = def.bloques.slice(), [b] = l.splice(i, 1); l.splice(p, 0, b); bloques(l); setAnuncio(`${nombreBloque(b)}: posición ${p + 1} de ${l.length}.`);
   };
-  const duplicar = (id: string) => { const i = def.bloques.findIndex((b) => b.id === id); if (i < 0 || lleno) return; const n = nuevoId(def.bloques); poner({ ...structuredClone(def.bloques[i]), id: n }, i + 1); setAbierto(n); };
+  const duplicar = (id: string) => { const i = def.bloques.findIndex((b) => b.id === id); if (i < 0 || lleno) return; const n = nuevoId(def.bloques); poner({ ...structuredClone(def.bloques[i]), id: n }, i + 1); setAbierto(n); setNuevo(n); };
   const quitar = (id: string) => { const pos = def.bloques.findIndex((b) => b.id === id); if (pos < 0) return; const b = def.bloques[pos]; bloques(def.bloques.filter((x) => x.id !== id)); setQuitado({ b, pos }); setAnuncio(`Quitado: ${nombreBloque(b)}.`); if (abierto === id) setAbierto(null); };
   const deshacer = () => { if (quitado) poner({ ...quitado.b, id: nuevoId(def.bloques) }, quitado.pos); };
   const abrir = (d: DefInforme, plantilla: PlantillaAbierta | null, av: string[] = []) => { setE({ def: d, plantilla, base: JSON.stringify(d) }); setAvisos(av); setAbierto(null); setQuitado(null); };
@@ -58,6 +66,6 @@ export function useInforme() {
   const guardada = (p: PlantillaAbierta | null) => setE((x) => ({ ...x, plantilla: p, base: p ? JSON.stringify(x.def) : '' }));
   const usadas = useMemo(() => { const m = new Map<string, number>(); def.bloques.forEach((b) => { if (b.tipo === 'dato') m.set(b.dato, (m.get(b.dato) ?? 0) + 1); }); return m; }, [def.bloques]);
 
-  return { def, plantilla: e.plantilla, sucio, avisos, setAvisos, abierto, setAbierto, quitado, anuncio, lleno, usadas, cambiar, editar, agregar, agregarTexto, mover, duplicar, quitar, deshacer, abrir, descartar, guardada };
+  return { def, plantilla: e.plantilla, sucio, avisos, setAvisos, abierto, setAbierto, nuevo, setNuevo, quitado, anuncio, lleno, usadas, cambiar, editar, agregar, agregarTexto, mover, duplicar, quitar, deshacer, abrir, descartar, guardada };
 }
 export type InformeEnCurso = ReturnType<typeof useInforme>;
