@@ -1,3 +1,5 @@
+import { carpeta } from './base';
+
 /**
  * Versión nueva publicada. El navegador puede seguir abriendo una copia guardada del portal, así que cada compilación
  * lleva un identificador y se compara con el publicado en `version.json`, que nunca se guarda en el equipo.
@@ -23,7 +25,7 @@ export function vigilarVersion(sw: ServiceWorkerContainer | undefined = navigato
     if (pendiente || document.visibilityState !== 'visible' || Date.now() - ultima < MINIMO_MS) return;
     ultima = Date.now();
     try {
-      const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${ultima}`, { cache: 'no-store' });
+      const r = await fetch(`${carpeta()}version.json?t=${ultima}`, { cache: 'no-store' });
       if (r.ok && esOtraVersion(await r.json(), __BUILD_ID__)) avisar();
     } catch { /* sin red: se reintenta después */ }
   };
@@ -40,9 +42,9 @@ export function vigilarVersion(sw: ServiceWorkerContainer | undefined = navigato
 export async function recargarNueva() {
   const limpiar = async () => {
     const regs = await navigator.serviceWorker?.getRegistrations() ?? [];
-    await Promise.all(regs.filter((r) => new URL(r.scope).pathname === import.meta.env.BASE_URL).map((r) => r.unregister()));
-    if ('caches' in window) await Promise.all((await caches.keys()).filter((k) => k.includes('precache') && k.endsWith(import.meta.env.BASE_URL)).map((k) => caches.delete(k)));
-    await fetch(import.meta.env.BASE_URL, { cache: 'reload' });
+    await Promise.all(regs.filter((r) => new URL(r.scope).pathname === carpeta()).map((r) => r.unregister()));
+    if ('caches' in window) await Promise.all((await caches.keys()).filter((k) => k.includes('precache') && k.endsWith(carpeta())).map((k) => caches.delete(k)));
+    await fetch(carpeta(), { cache: 'reload' });
   };
   // Si algo de esto falla o se demora, se recarga igual.
   await Promise.race([limpiar().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);

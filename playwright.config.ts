@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:4173/PortalZweite/',
+    baseURL: 'http://localhost:4173/',
     locale: 'es-CL',
     timezoneId: 'America/Santiago',
     trace: 'off',
@@ -19,7 +19,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run build:mock && npm run preview:mock',
-    url: 'http://localhost:4173/PortalZweite/',
+    url: 'http://localhost:4173/',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

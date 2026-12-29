@@ -1,10 +1,11 @@
 /** Invitaciones personales: enlace, mensaje para compartir, QR, hoja imprimible y reglas de contraseña. */
 import type { InvitacionNueva } from '@/api/types';
+import { carpeta } from './base';
 import { fFecha } from './fechas';
 
 /** Enlace que abre la pantalla de activación con el código. */
 export function enlaceInvitacion(codigo: string): string {
-  const base = location.origin + import.meta.env.BASE_URL.replace(/\/?$/, '/');
+  const base = location.origin + carpeta();
   return `${base}#/activar/${encodeURIComponent(codigo)}`;
 }
 const primerNombre = (n: string) => n.trim().split(/\s+/)[0] || n;

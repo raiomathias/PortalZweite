@@ -45,7 +45,8 @@ const publicarVersion = (): Plugin => ({
 });
 
 export default defineConfig(({ mode }) => ({
-  base: '/PortalZweite/',
+  // Rutas relativas: la misma publicación sirve en el dominio propio y en github.io/PortalZweite/.
+  base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __BUILD_ID__: JSON.stringify(BUILD_ID) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
@@ -65,8 +66,8 @@ export default defineConfig(({ mode }) => ({
         theme_color: '#0B2A52',
         background_color: '#0B2A52',
         display: 'standalone',
-        start_url: '/PortalZweite/',
-        scope: '/PortalZweite/',
+        start_url: './',
+        scope: './',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

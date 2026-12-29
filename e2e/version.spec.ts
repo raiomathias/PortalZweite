@@ -28,7 +28,7 @@ test('Versión nueva: una copia antigua muestra el aviso; se puede dejar para de
   await page.evaluate(async () => {
     (window as unknown as { vieja: boolean }).vieja = true;
     const k = (await caches.keys()).find((x) => x.includes('precache'))!;
-    await (await caches.open(k)).put('/PortalZweite/marca-vieja', new Response('x'));
+    await (await caches.open(k)).put('/marca-vieja', new Response('x'));
   });
   vieja = false;
   await page.getByRole('button', { name: 'Recargar' }).click();
@@ -36,5 +36,5 @@ test('Versión nueva: una copia antigua muestra el aviso; se puede dejar para de
   await expect(page).toHaveURL(/#\/inventario/);
   await expect(page.getByRole('button', { name: /Menú de/ }).or(page.getByText('Inventario').first()).first()).toBeVisible();
   await expect(aviso(page)).toHaveCount(0);
-  expect(await page.evaluate(async () => !!(await caches.match('/PortalZweite/marca-vieja')))).toBe(false);
+  expect(await page.evaluate(async () => !!(await caches.match('/marca-vieja')))).toBe(false);
 });

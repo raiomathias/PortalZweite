@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
+import { carpeta } from '@/lib/base';
 
 const env = import.meta.env;
 export const ES_MOCK = env.VITE_MOCK === '1';
-const url = ES_MOCK ? new URL(import.meta.env.BASE_URL.replace(/\/$/, '') + env.VITE_SUPABASE_URL, location.origin).toString() : env.VITE_SUPABASE_URL;
+const url = ES_MOCK ? new URL(carpeta().replace(/\/$/, '') + env.VITE_SUPABASE_URL, location.origin).toString() : env.VITE_SUPABASE_URL;
 
 export const supabase = createClient(url, env.VITE_SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 export const BUCKET_FOTOS = env.VITE_BUCKET_FOTOS || 'fotos-materiales';
