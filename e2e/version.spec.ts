@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
 import { ingresar, ir } from './ayuda';
 
@@ -37,4 +39,34 @@ test('Versión nueva: una copia antigua muestra el aviso; se puede dejar para de
   await expect(page.getByRole('button', { name: /Menú de/ }).or(page.getByText('Inventario').first()).first()).toBeVisible();
   await expect(aviso(page)).toHaveCount(0);
   expect(await page.evaluate(async () => !!(await caches.match('/PortalZweite/marca-vieja')))).toBe(false);
+});
+
+test('Versión nueva: un archivo que no se puede bajar no deja pegada la copia antigua ni muestra avisos de más', async ({ page, baseURL }) => {
+  // Intermediario que primero entrega el portal tal cual y después «publica» una versión con un archivo que no se puede bajar.
+  let nueva = false;
+  const srv = createServer(async (q, r) => {
+    const o = await fetch(new URL(q.url!, baseURL));
+    let cuerpo = Buffer.from(await o.arrayBuffer());
+    if (nueva && q.url!.endsWith('/sw.js')) cuerpo = Buffer.from(cuerpo.toString().replace('[{', '[{"revision":null,"url":"assets/no-se-puede.js"},{'));
+    if (q.url!.includes('no-se-puede')) { r.destroy(); return; }
+    r.writeHead(o.status, { 'content-type': o.headers.get('content-type') ?? '' }).end(cuerpo);
+  });
+  await new Promise<void>((ok) => srv.listen(0, ok));
+  try {
+    const url = `http://localhost:${(srv.address() as AddressInfo).port}${new URL(baseURL!).pathname}`;
+    const copias = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.includes('precache')).length);
+    await page.goto(url);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    expect(await copias()).toBe(1);
+    nueva = true;
+    await page.reload();
+    await expect.poll(() => page.evaluate(async () => {
+      const g = (await navigator.serviceWorker.getRegistration())!;
+      return !g.installing && !g.waiting && (await caches.keys()).filter((k) => k.includes('precache')).length;
+    })).toBe(2);
+    await page.waitForTimeout(500);
+    await expect(aviso(page)).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Ingresar' })).toBeVisible();
+  } finally { srv.closeAllConnections(); srv.close(); }
 });

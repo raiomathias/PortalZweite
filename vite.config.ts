@@ -55,8 +55,9 @@ export default defineConfig(({ mode }) => ({
     ...(mode === 'mock' ? [mockBackend()] : []),
     VitePWA({
       registerType: 'autoUpdate',
-      // Solo instalable: sin caché de datos ni modo sin conexión.
-      workbox: { globPatterns: ['**/*.{js,css,html,woff2,png,webp,svg}'], navigateFallback: null, runtimeCaching: [] },
+      // Copia local propia (src/sw.js): sin caché de datos, y un archivo que falle no impide actualizar.
+      strategies: 'injectManifest', srcDir: 'src', filename: 'sw.js',
+      injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,png,webp,svg}'] },
       manifest: {
         name: 'Portal Zweite',
         short_name: 'Portal Zweite',

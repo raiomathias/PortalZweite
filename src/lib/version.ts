@@ -17,7 +17,7 @@ export function esOtraVersion(publicado: unknown, actual: string): boolean {
 }
 
 /** Compara al abrir el portal, al volver a él, al recuperar la red y cada 5 minutos. */
-export function vigilarVersion(sw: ServiceWorkerContainer | undefined = navigator.serviceWorker) {
+export function vigilarVersion() {
   let ultima = 0;
   const buscar = async () => {
     if (pendiente || document.visibilityState !== 'visible' || Date.now() - ultima < MINIMO_MS) return;
@@ -31,9 +31,6 @@ export function vigilarVersion(sw: ServiceWorkerContainer | undefined = navigato
   document.addEventListener('visibilitychange', buscar);
   window.addEventListener('online', buscar);
   setInterval(buscar, CADA_MS);
-  // La copia nueva también puede terminar de instalarse por detrás. La primera instalación no cuenta: la página ya es la actual.
-  let habia = !!sw?.controller;
-  sw?.addEventListener('controllerchange', () => { if (habia) avisar(); habia = true; });
 }
 
 /** Recarga descartando la copia guardada del portal, para que no vuelva a abrirse la anterior. No toca borradores ni la sesión. */

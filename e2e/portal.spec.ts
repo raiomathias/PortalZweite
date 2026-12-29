@@ -636,16 +636,20 @@ test('Calendario: descarga una imagen PNG de la vista actual (mes, semana y list
   expect(errores).toEqual([]);
 });
 
-test('Si una sección no carga porque se publicó una versión nueva, la página se recarga sola (sin pantalla en blanco)', async ({ page }) => {
-  await ingresar(page);
-  // Simula el archivo de Estadísticas de una versión anterior que ya no existe en el servidor (solo la primera vez).
-  let bloqueado = 0;
-  await page.route(/\/assets\/EstadisticasRutas-[^/]+\.js$/, (r) => (bloqueado++ === 0 ? r.fulfill({ status: 404, body: 'no existe' }) : r.continue()));
-  const recarga = page.waitForEvent('load');
-  await ir(page, 'admin/estadisticas/calendario');
-  await recarga;
-  await expect(page.getByRole('region', { name: 'Calendario de guardias' })).toBeVisible();
-  expect(bloqueado).toBeGreaterThanOrEqual(2);
+// Sin la copia local: así la falla del archivo la decide la prueba y no lo que ya esté guardado.
+test.describe('Archivo de una versión anterior', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('Si una sección no carga porque se publicó una versión nueva, la página se recarga sola (sin pantalla en blanco)', async ({ page }) => {
+    await ingresar(page);
+    // Simula el archivo de Estadísticas de una versión anterior que ya no existe en el servidor (solo la primera vez).
+    let bloqueado = 0;
+    await page.route(/\/assets\/EstadisticasRutas-[^/]+\.js$/, (r) => (bloqueado++ === 0 ? r.fulfill({ status: 404, body: 'no existe' }) : r.continue()));
+    const recarga = page.waitForEvent('load');
+    await ir(page, 'admin/estadisticas/calendario');
+    await recarga;
+    await expect(page.getByRole('region', { name: 'Calendario de guardias' })).toBeVisible();
+    expect(bloqueado).toBeGreaterThanOrEqual(2);
+  });
 });
 
 test('Un error al dibujar una pantalla muestra «Recargar» en vez de dejarla en blanco', async ({ page }) => {
