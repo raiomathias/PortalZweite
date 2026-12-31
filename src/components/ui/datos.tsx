@@ -6,6 +6,7 @@ import { cn, descargarCSV, fNum } from '@/lib/formato';
 import { useMovimientoReducido } from '@/lib/hooks';
 import { Button, TRAZO } from './basicos';
 import { Buscador } from './campos';
+import { coincide, plano } from '@/lib/buscar';
 
 /** Número que sube de 0 al valor al entrar en pantalla. */
 export function Contador({ valor, dec = 0 }: { valor: number; dec?: number }) {
@@ -90,8 +91,8 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
   const [todo, setTodo] = useState(false);
   const val = (f: F, c: Columna<F>) => (c.valor ? c.valor(f) : f[c.k]);
   const lista = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    let r = t ? filas.filter((f) => columnas.some((c) => String(val(f, c) ?? '').toLowerCase().includes(t))) : filas.slice();
+    const t = plano(q);
+    let r = t ? filas.filter((f) => coincide(t, ...columnas.map((c) => val(f, c)))) : filas.slice();
     const c = columnas.find((x) => x.k === ord.k);
     if (c) r.sort((a, b) => { const x = val(a, c), y = val(b, c); if (x == null) return 1; if (y == null) return -1; return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true })) * ord.d; });
     return r;

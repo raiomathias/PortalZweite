@@ -15,6 +15,7 @@ import { PeriodoInput } from '../Periodo';
 import { ListaBuscable } from './Campos';
 import type { InformeEnCurso } from './estado';
 import { Miniatura } from './Vista';
+import { plano } from '@/lib/buscar';
 
 const CLAVE = ['informe-plantillas'];
 const usePlantillas = (activa = true) => useQuery({ queryKey: CLAVE, queryFn: async () => (await api.pdInformePlantillas()) ?? [], staleTime: 60_000, retry: false, enabled: activa });
@@ -75,7 +76,6 @@ export function HojaGuardar({ i, abierta, onCerrar }: { i: InformeEnCurso; abier
 }
 
 // ───────── Galería ─────────
-const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 type Filtro = 'todas' | 'guardadas' | SeccionPlantilla;
 const REJILLA = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))] gap-3';
 
@@ -106,7 +106,7 @@ export function Galeria({ i, fecha, setFecha, onAbierta, volver }: { i: InformeE
   const guardadas = useMemo(() => (q.data ?? []).map((p) => { const d = leerDefinicion(p.config, datos)?.def ?? null; return { p, def: d && f ? { ...d, periodo: f } : d }; }), [q.data, datos, f]);
   const borrar = useMutation({ mutationFn: (p: PlantillaInforme) => api.pdInformePlantillaEliminar(p.id), onSuccess: (_, p) => { toast.ok(`Plantilla «${p.nombre}» eliminada.`); if (i.plantilla?.id === p.id) i.guardada(null); void qc.invalidateQueries({ queryKey: CLAVE }); }, onError: (e) => toast.error(e instanceof Error ? e.message : 'No se pudo eliminar.') });
 
-  const t = norm(busca.trim()), va = (...x: string[]) => !t || t.split(/\s+/).every((w) => norm(x.join(' ')).includes(w)), ve = (x: Filtro) => filtro === 'todas' || filtro === x;
+  const t = plano(busca.trim()), va = (...x: string[]) => !t || t.split(/\s+/).every((w) => plano(x.join(' ')).includes(w)), ve = (x: Filtro) => filtro === 'todas' || filtro === x;
   const vg = ve('guardadas') ? guardadas.filter(({ p }) => va(p.nombre, p.autor_nombre)) : [];
   const vs = SECCIONES_PLANTILLA.map((s) => ({ ...s, l: ve(s.id) ? listas.filter(({ p }) => p.seccion === s.id && va(p.nombre, p.texto, s.texto)) : [] })).filter((s) => s.l.length);
   const listo = async (d: DefInforme) => { if (await abrir.listo(d)) onAbierta(); };

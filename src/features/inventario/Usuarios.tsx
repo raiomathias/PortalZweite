@@ -8,6 +8,7 @@ import { Avatar, Aviso, Badge, Buscador, Button, Consulta, DataTable, EmptyState
 import { plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
 import { Entrada, I, msgError, PieHoja, useInv } from './comunes';
+import { coincide, plano } from '@/lib/buscar';
 
 const CLAVE = ['inv-usuarios'] as const;
 const ROLES = ['Aspirante', 'Voluntario', 'Encargado de material menor', 'Oficial', 'Administrador de sistema'];
@@ -48,8 +49,8 @@ export default function Usuarios() {
       <Consulta q={q} esVacio={(d) => !d || !d.length} vacio={<EmptyState tipo="busqueda" titulo="Aún no hay usuarios" texto="Crea el primero con «Nuevo usuario»." />}>
         {(lista) => {
           if (esc) return <DataTable columnas={columnas} filas={lista} orden="nombre" dir={1} limite={25} vacio="Nadie coincide con la búsqueda." />;
-          const t = texto.trim().toLowerCase();
-          const fil = t ? lista.filter((u) => `${u.nombre} ${u.usuario} ${u.permisos}`.toLowerCase().includes(t)) : lista;
+          const t = plano(texto);
+          const fil = t ? lista.filter((u) => coincide(t, `${u.nombre} ${u.usuario} ${u.permisos}`)) : lista;
           return (
             <>
               <Buscador value={texto} onChange={setTexto} placeholder="Buscar por nombre, usuario o rol" />

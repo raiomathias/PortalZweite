@@ -6,8 +6,8 @@ import { CATALOGO } from '@/lib/informe/catalogo';
 import type { Estadistica } from '@/lib/informe/tipos';
 import { INDICE } from '@/lib/seccionesEstadisticas';
 import type { InformeEnCurso } from './estado';
+import { plano } from '@/lib/buscar';
 
-const plano = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const VISTAS = INDICE.flatMap((g) => g.vistas.map((v) => ({ ...v, items: CATALOGO.filter((e) => e.vista === v.id) })));
 const TEXTO = new Map(CATALOGO.map((e) => [e.id, plano(`${e.nombre} ${e.detalle} ${VISTAS.find((v) => v.id === e.vista)?.texto} ${e.titulo?.({}) ?? ''}`)]));
 const icono = (e: Estadistica) => (e.formas.includes('cifras') ? Hash : e.formas.includes('grafico') ? ChartColumn : Table2);

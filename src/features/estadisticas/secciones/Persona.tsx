@@ -9,8 +9,8 @@ import { horasPorPersona, txtHoras } from '@/lib/horasHombre';
 import { useEstadisticas } from '../contexto';
 import { BASE_ESTADISTICAS as B } from '../Navegacion';
 import { Hoja, Tramo } from '../piezas';
+import { plano } from '@/lib/buscar';
 
-const sinTildes = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Elegir a quién ver: buscador y lista de todo el personal con sus horas del período. */
 function Elegir() {
@@ -21,7 +21,7 @@ function Elegir() {
     const h = new Map(horasPorPersona(F.partes, datos).map((x) => [x.c, x.total]));
     return Object.keys(datos.P).map((c) => ({ c, n: nombre(datos, c), cat: datos.P[c].cat, h: h.get(c) ?? 0 })).sort((a, b) => a.n.localeCompare(b.n, 'es'));
   }, [F, datos]);
-  const t = sinTildes(q.trim()), lista = useMemo(() => (t ? gente.filter((p) => sinTildes(p.n + ' ' + p.c).includes(t)) : gente), [gente, t]);
+  const t = plano(q.trim()), lista = useMemo(() => (t ? gente.filter((p) => plano(p.n + ' ' + p.c).includes(t)) : gente), [gente, t]);
   const { visibles, boton } = usePaginado(lista, 20, t);
   return (
     <Hoja>
