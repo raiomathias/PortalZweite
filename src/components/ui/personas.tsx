@@ -4,15 +4,16 @@ import type { Persona } from '@/api/types';
 import { cn, nombreCorto } from '@/lib/formato';
 import { Avatar, Button, Marca, TRAZO } from './basicos';
 import { Buscador } from './campos';
+import { coincide, plano } from '@/lib/buscar';
 
-const coincide = (p: Persona, q: string) => !q || (p.nombre + ' ' + p.clave).toLowerCase().includes(q);
+const esPersona = (p: Persona, q: string) => coincide(q, p.nombre + ' ' + p.clave);
 
 /** Elegir UNA persona: muestra buscador y resultados; al elegir, queda una tarjeta con avatar y «Cambiar» (el buscador se oculta). */
 export function PersonaPicker({ valor, onCambio, personas, etiqueta, error, placeholder = 'Buscar por nombre o clave', max = 5 }: {
   valor: Persona | null; onCambio: (p: Persona | null) => void; personas: Persona[]; etiqueta: string; error?: string | null; placeholder?: string; max?: number;
 }) {
   const [q, setQ] = useState('');
-  const res = useMemo(() => { const t = q.trim().toLowerCase(); return personas.filter((p) => coincide(p, t)).slice(0, t ? 30 : max); }, [q, personas, max]);
+  const res = useMemo(() => { const t = plano(q); return personas.filter((p) => esPersona(p, t)).slice(0, t ? 30 : max); }, [q, personas, max]);
   return (
     <div className="flex min-w-0 flex-col gap-[5px]" data-error={error ? '' : undefined}>
       <span className="text-[13px] font-semibold text-tinta2">{etiqueta}</span>
@@ -84,8 +85,8 @@ export function PersonasMulti({ grupos, seleccion, onAlternar, porGrupo = 6 }: {
   const [q, setQ] = useState('');
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
   const sel = seleccion instanceof Set ? seleccion : new Set(seleccion);
-  const t = q.trim().toLowerCase();
-  const vis = grupos.map((g) => ({ ...g, lista: g.personas.filter((p) => coincide(p, t)) })).filter((g) => g.lista.length);
+  const t = plano(q);
+  const vis = grupos.map((g) => ({ ...g, lista: g.personas.filter((p) => esPersona(p, t)) })).filter((g) => g.lista.length);
   return (
     <div className="flex flex-col gap-3">
       <Buscador value={q} onChange={setQ} placeholder="Buscar por nombre o clave" etiqueta="Buscar personas" />

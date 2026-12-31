@@ -1,4 +1,6 @@
 'use strict';
+/** Como `unaccent` en la base: compara sin tildes ni mayúsculas. */
+const plano = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const D = require('./data');
 const { P, nombre, ADMIN } = D;
 
@@ -319,15 +321,15 @@ function handle(name, a) {
     }
     case 'obtener_auditoria_sistema': return D.auditoriaSistema;
     case 'pd_admin_emergencias': {
-      const t = (a.p_texto || '').toLowerCase(); const pr = a.p_pruebas || 'reales';
+      const t = plano(a.p_texto); const pr = a.p_pruebas || 'reales';
       return D.partes.filter(p => (pr === 'todas' || (pr === 'pruebas') === p.es_prueba) && (!a.p_desde || p.fecha_inicio >= a.p_desde) && (!a.p_hasta || p.fecha_inicio <= a.p_hasta) &&
-        (!t || [p.codigo, p.direccion, p.tipo_acto, p.reportado_por_nombre].some(x => String(x).toLowerCase().includes(t))))
+        (!t || [p.codigo, p.direccion, p.tipo_acto, p.reportado_por_nombre].some(x => plano(x).includes(t))))
         .slice().reverse().map(p => ({ ...sinInterno(p), unidades: D.unidades.filter(u => u.parte_id === p.id), asistentes: D.asistencia.filter(s => s.parte_id === p.id) }));
     }
     case 'pd_admin_guardias':
       return D.guardias.filter(g => (!a.p_desde || g.fecha >= a.p_desde) && (!a.p_hasta || g.fecha <= a.p_hasta)).slice().reverse();
     case 'pd_admin_auditoria':
-      return D.auditoriaPd.filter(x => (!a.p_entidad || x.entidad === a.p_entidad) && (!a.p_texto || [x.nombre, x.clave, x.referencia].some(v => String(v).toLowerCase().includes(a.p_texto.toLowerCase()))));
+      return D.auditoriaPd.filter(x => (!a.p_entidad || x.entidad === a.p_entidad) && (!a.p_texto || [x.nombre, x.clave, x.referencia].some(v => plano(v).includes(plano(a.p_texto)))));
     case 'pd_admin_menus_usuarios': return D.adminMenus;
     case 'pd_admin_stats_datos': return statsDatos();
     case 'pd_admin_obtener_parte': case 'pd_stats_ver_parte': return fichaParte(a.p_id);

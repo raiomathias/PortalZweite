@@ -7,6 +7,7 @@ import { Aviso, Avatar, Badge, Buscador, Button, Chip, Marca, Segmented, Sheet, 
 import { fFecha } from '@/lib/fechas';
 import { plural } from '@/lib/formato';
 import { enlaceInvitacion, mensajeInvitacion, pdfInvitaciones, qrDataUrl } from '@/lib/invitaciones';
+import { coincide, plano } from '@/lib/buscar';
 
 const nombreDe = (p: Usuario) => p.nombre_persona || p.nombre || p.usuario;
 const ESTADO: Record<EstadoInvitacion['estado'], { texto: string; tono: 'exito' | 'aviso' | 'neutro' }> = {
@@ -34,8 +35,8 @@ export function Invitaciones({ abierto, onCerrar, personas, estados, inicial }: 
   useEffect(() => { if (abierto) { setSel(new Set(inicial)); setHechas(null); setQr({}); setTexto(''); setFiltro(inicial.length ? 'todos' : 'sin'); } }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lista = useMemo(() => {
-    const t = texto.trim().toLowerCase();
-    return personas.filter((p) => (filtro === 'todos' || estados[p.usuario]?.estado !== 'usada') && (!t || (nombreDe(p) + ' ' + p.usuario).toLowerCase().includes(t)))
+    const t = plano(texto);
+    return personas.filter((p) => (filtro === 'todos' || estados[p.usuario]?.estado !== 'usada') && coincide(t, nombreDe(p) + ' ' + p.usuario))
       .sort((a, b) => nombreDe(a).localeCompare(nombreDe(b), 'es'));
   }, [personas, estados, filtro, texto]);
   const todosVisibles = lista.length > 0 && lista.every((p) => sel.has(p.usuario));

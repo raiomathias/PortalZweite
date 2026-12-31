@@ -8,6 +8,7 @@ import { claveDePersona, tramosDe, type TramoCargo } from './cargos';
 import { leerIntegrante, textoIntegrante } from './guardiaEstado';
 import type { StatsDatos } from '@/api/types';
 import { fFecha } from '@/lib/fechas';
+import { coincide, plano } from './buscar';
 
 // ───────── Constantes ─────────
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -724,14 +725,13 @@ export function totales(F: Filtrado, f: Filtros): Kpi[] {
 export interface BusquedaLlamado { fecha: string; q: string }
 /** Partes para «Asistencia por llamado»: no usa los filtros generales, salvo «Partes» (reales / de prueba). */
 export function llPartes(d: DatosStats, L: BusquedaLlamado, pr: Filtros['pruebas']): ParteStats[] {
-  const q = String(L.q || '').trim().toLowerCase();
+  const q = plano(L.q);
   return d.partes.filter((p) => {
     if (pr === 'reales' && p.p) return false;
     if (pr === 'pruebas' && !p.p) return false;
     if (L.fecha && p.f !== L.fecha) return false;
     if (!q) return true;
-    return [p.c, p.t, p.acto, p.d, p.hi, p.mq.join(' ')].some((x) => String(x || '').toLowerCase().indexOf(q) >= 0) ||
-      p.as.some((a) => a[0].toLowerCase().indexOf(q) >= 0 || nombre(d, a[0]).toLowerCase().indexOf(q) >= 0);
+    return coincide(q, p.c, p.t, p.acto, p.d, p.hi, p.mq.join(' ')) || p.as.some((a) => coincide(q, a[0], nombre(d, a[0])));
   }).sort((a, b) => (b.f || '').localeCompare(a.f || '') || (b.hi || '').localeCompare(a.hi || '') || b.id - a.id);
 }
 /** Cuántos partes se muestran: 100 si hay fecha o búsqueda; si no, los 30 más recientes. */

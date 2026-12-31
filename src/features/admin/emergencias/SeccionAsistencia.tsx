@@ -6,6 +6,7 @@ import { Avatar, Buscador, Field, FilaAsistente, Marca, MarcaCuartel, Select, TR
 import { nombreCorto } from '@/lib/formato';
 import { CATEGORIAS, type Categoria } from '@/lib/formato';
 import { ORDEN_CATEGORIAS, type AsistenteForm, type ParteForm } from './modelo';
+import { coincide, plano } from '@/lib/buscar';
 
 type Destino = 'auto' | Categoria;
 
@@ -22,8 +23,8 @@ export function SeccionAsistencia({ form, set }: { form: ParteForm; set: (c: Par
     return m;
   }, [dir]);
   const ordenados = useMemo(() => dir.todos.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')), [dir]);
-  const t = q.trim().toLocaleLowerCase('es');
-  const res = t ? ordenados.filter((p) => p.clave.toLocaleLowerCase('es').includes(t) || p.nombre.toLocaleLowerCase('es').includes(t)).slice(0, 40) : [];
+  const t = plano(q);
+  const res = t ? ordenados.filter((p) => coincide(t, p.clave, p.nombre)).slice(0, 40) : [];
 
   const catDe = (p: Persona): Categoria => (destino === 'auto' ? categoriaHabitual.get(p.clave) ?? 'activos' : destino);
   const esta = (clave: string | null, nombre: string, cat: Categoria) => form.asistencia.some((a) => a.categoria === cat && (clave ? a.clave === clave : !a.clave && a.nombre === nombre));

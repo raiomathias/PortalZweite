@@ -1,4 +1,5 @@
 /** Códigos de acto de servicio (los mismos nombres que usa el informe de ayudantía) para sugerir al escribir el tipo de acto. */
+import { plano } from '@/lib/buscar';
 export const ACTOS: Array<[codigo: string, nombre: string]> = [
   ['10-0-1', 'Inflamación Ducto Em. de Gases'], ['10-0-2', 'Llamado Estructural'], ['10-0-3', 'Llamado Estructural En Altura'],
   ['10-0-4', 'Llamado Estructural Industrial'], ['10-0-5', 'Llamado en Estructura Menor'], ['10-0-6', 'Llamado En Embarcación'],
@@ -12,7 +13,6 @@ export const ACTOS: Array<[codigo: string, nombre: string]> = [
   ['10-14', 'Simulacro'], ['6-16', 'Falsa Alarma'], ['6-13', 'Movimientos Fuera de Compañía'],
   ['Ejercicio', ''], ['Asamblea', ''], ['Citación', ''],
 ];
-const plano = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** Sugerencias para lo escrito: primero los códigos que empiezan igual, luego coincidencias en el nombre. */
 export function sugerirActos(texto: string, max = 6): Array<[string, string]> {
   const q = plano(texto.trim());

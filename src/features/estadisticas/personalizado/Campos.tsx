@@ -8,6 +8,7 @@ import { FILTROS_INFORME, OPS_FILTRO, opcionesActo, type FiltrosInforme, type Pe
 import type { FiltroPropio, Opcion, ValorOp } from '@/lib/informe/tipos';
 import { useEstadisticas } from '../contexto';
 import { PeriodoInput } from '../Periodo';
+import { coincide, plano } from '@/lib/buscar';
 
 export function FilaSwitch({ texto, ayuda, activo, onCambio }: { texto: string; ayuda?: string; activo: boolean; onCambio: (v: boolean) => void }) {
   return (
@@ -58,7 +59,7 @@ export const ponerFiltro = (f: FiltrosInforme, k: ClaveFiltro, v: string | null)
 /** Elegir varias personas o varios partes: lo elegido arriba, con un buscador para agregar. */
 export function ListaBuscable({ etiqueta, ayuda, items, valor, onCambio, buscar, una }: { etiqueta: string; ayuda?: string; items: Array<[string, string]>; valor: string[]; onCambio: (v: string[]) => void; buscar: string; /** Elegir otro reemplaza al anterior. */ una?: boolean }) {
   const [q, setQ] = useState('');
-  const t = q.trim().toLowerCase(), vis = items.filter(([, x]) => !t || x.toLowerCase().includes(t)).slice(0, 60), nombre = new Map(items);
+  const t = plano(q), vis = items.filter(([, x]) => coincide(t, x)).slice(0, 60), nombre = new Map(items);
   const alternar = (k: string) => onCambio(valor.includes(k) ? valor.filter((x) => x !== k) : una ? [k] : [...valor, k]);
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">

@@ -11,6 +11,7 @@ import { CATEGORIAS, plural, type Categoria } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
 import { EditorPersona, ETIQUETA_MENU, type ObjetivoPersona } from './EditorPersona';
 import { BadgeInvitacion, Invitaciones } from './Invitaciones';
+import { coincide, plano } from '@/lib/buscar';
 
 const NOMBRE_ROL: Record<string, string> = { ayudante: 'Ayudante', oficial: 'Oficial' };
 const nombreDe = (p: Usuario) => p.nombre_persona || p.nombre || p.usuario;
@@ -45,8 +46,8 @@ function PersonalAdmin() {
 
   const todos = useMemo(() => (Array.isArray(q.data) ? q.data : []), [q.data]);
   const lista = useMemo(() => {
-    const t = texto.trim().toLowerCase();
-    return t ? todos.filter((p) => nombreDe(p).toLowerCase().includes(t) || (p.usuario || '').toLowerCase().includes(t) || (p.permisos || '').toLowerCase().includes(t)) : todos;
+    const t = plano(texto);
+    return t ? todos.filter((p) => coincide(t, nombreDe(p), p.usuario, p.permisos)) : todos;
   }, [todos, texto]);
   const { visibles, boton } = usePaginado(lista, 20, texto);
   const editar = (p: Usuario) => setObjetivo({ modo: 'editar', persona: p });
@@ -133,8 +134,8 @@ function PersonalLectura() {
   const q = useQuery({ queryKey: ['stats-datos'], queryFn: api.pdAdminStatsDatos, staleTime: 5 * 60_000 });
   const todos = useMemo(() => (q.data?.personas ?? []).map(([usuario, nombre, categoria, lista, permisos]) => ({ usuario, nombre: nombre || usuario, categoria, lista, permisos })), [q.data]);
   const lista = useMemo(() => {
-    const t = texto.trim().toLowerCase();
-    return t ? todos.filter((p) => p.nombre.toLowerCase().includes(t) || p.usuario.toLowerCase().includes(t) || (p.permisos || '').toLowerCase().includes(t)) : todos;
+    const t = plano(texto);
+    return t ? todos.filter((p) => coincide(t, p.nombre, p.usuario, p.permisos)) : todos;
   }, [todos, texto]);
   const { visibles, boton } = usePaginado(lista, 20, texto);
   return (

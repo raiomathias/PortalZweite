@@ -8,6 +8,7 @@ import { CLAVE_DATOS } from '@/auth/sesion';
 import { Buscador, Button, Chip, EmptyState, Punto, Sheet, TRAZO, usePaginado } from '@/components/ui';
 import { cn, fNum } from '@/lib/formato';
 import { tonoOperativo } from '@/lib/inventario';
+import { coincide, plano } from '@/lib/buscar';
 
 export const I = { size: 18, strokeWidth: TRAZO } as const;
 export const msgError = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Ocurrió un problema inesperado. Intenta de nuevo.');
@@ -23,12 +24,12 @@ export const FILTROS_VACIOS: Filtros = { maquina: '', categoria: '', cortina: ''
 export type ClaveFiltros = 'lista' | 'bitacora' | 'cargas';
 
 export function filtrarItems(inv: ItemInventario[], f: Filtros): ItemInventario[] {
-  const texto = f.texto.trim().toLowerCase();
+  const texto = plano(f.texto);
   return inv.filter((it) => {
     if (f.maquina && it.maquina !== f.maquina) return false;
     if (f.categoria && it.categoria !== f.categoria) return false;
     if (f.cortina && it.cortina !== f.cortina) return false;
-    if (texto && !((it.nombre || '').toLowerCase().includes(texto) || (it.uid_inventario || '').toLowerCase().includes(texto))) return false;
+    if (!coincide(texto, it.nombre, it.uid_inventario)) return false;
     return true;
   });
 }
