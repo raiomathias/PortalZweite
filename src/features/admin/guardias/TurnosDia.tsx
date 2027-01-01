@@ -1,7 +1,7 @@
 /** Turnos por día de la Orden del Día (diurnos de fin de semana, turnos especiales): recuadro en el día, ficha y editor. */
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CalendarClock, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ChevronRight, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
 import * as api from '@/api';
 import type { TurnoDia, TurnoDiaPayload } from '@/api/types';
 import { Aviso, Button, EmptyState, FechaInput, Field, IconButton, Input, Segmented, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
@@ -10,7 +10,8 @@ import { fFecha, fFechaLarga } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
 
-export type HojaTurnosDia = null | { vista: 'ver'; id: number } | { vista: 'lista' } | { vista: 'editar'; id: number | null; volver: 'ver' | 'lista' };
+/** Ficha de un turno o formulario. En uno nuevo, `fecha` es el día que se propone. */
+export type HojaTurnosDia = null | { vista: 'ver'; id: number } | { vista: 'editar'; id: number } | { vista: 'editar'; id: null; fecha: string };
 
 const fechaDe = (t: Pick<TurnoDia, 'fecha'>) => String(t.fecha).slice(0, 10);
 const etiqueta = (t: TurnoDia) => {
@@ -38,13 +39,36 @@ const desdeTurno = (t: TurnoDia): Form => ({
   fecha: fechaDe(t), tipo: t.tipo, titulo: t.titulo, nota: t.nota ?? '', conductor: t.conductor ?? '', a_cargo: t.a_cargo ?? '',
   integrantes: t.integrantes.length ? [...t.integrantes] : [''], orden: t.orden ?? '',
 });
-function turnoNuevo(turnos: TurnoDia[], hoy: string): Form {
+function turnoNuevo(turnos: TurnoDia[], fecha: string): Form {
   const ult = turnos.reduce<TurnoDia | null>((m, t) => (!m || t.id > m.id ? t : m), null);
-  return { fecha: hoy, tipo: ult?.tipo ?? 'Diurna', titulo: ult?.titulo ?? '', nota: ult?.nota ?? '', conductor: '', a_cargo: '', integrantes: ['', '', ''], orden: ult?.orden ?? '' };
+  return { fecha, tipo: ult?.tipo ?? 'Diurna', titulo: ult?.titulo ?? '', nota: ult?.nota ?? '', conductor: '', a_cargo: '', integrantes: ['', '', ''], orden: ult?.orden ?? '' };
 }
 
-/** Hoja lateral de turnos por día: ficha, lista para administrar y formulario. */
-export function PanelTurnosDia({ hoja, setHoja, turnos, hoy }: { hoja: HojaTurnosDia; setHoja: (h: HojaTurnosDia) => void; turnos: TurnoDia[]; hoy: string }) {
+/** Lista para administrar los turnos por día. */
+export function ListaTurnosDia({ turnos, onAbrir }: { turnos: TurnoDia[]; onAbrir: (t: TurnoDia) => void }) {
+  return (
+    <ul className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+      {turnos.map((t) => {
+        const d = destacadoTurnoDia(t);
+        return (
+          <li key={t.id} className="border-b border-linea last:border-b-0">
+            <button type="button" onClick={() => onAbrir(t)} aria-label={etiqueta(t)} className="flex min-h-[56px] w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left hover:bg-surf2">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-tinta2"><IconoTipo tipo={t.tipo} />{fFecha(fechaDe(t))} · {t.tipo}</span>
+                <span className="max-w-full truncate font-semibold">{t.titulo}</span>
+                <span className="max-w-full truncate text-[12.5px]">{d ? <><span className="text-tinta2">{d.rol} </span><b className="text-resp">{d.nombre}</b></> : <span className="text-tinta2">{t.integrantes.join(', ')}</span>}</span>
+              </span>
+              <ChevronRight size={18} strokeWidth={TRAZO} aria-hidden className="shrink-0 text-tinta3" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Hoja lateral de turnos por día: ficha y formulario. */
+export function PanelTurnosDia({ hoja, setHoja, turnos }: { hoja: HojaTurnosDia; setHoja: (h: HojaTurnosDia) => void; turnos: TurnoDia[] }) {
   const confirmar = useConfirmar();
   const toast = useToast();
   const qc = useQueryClient();
@@ -56,14 +80,16 @@ export function PanelTurnosDia({ hoja, setHoja, turnos, hoy }: { hoja: HojaTurno
   const set = <K extends keyof Form>(k: K, v: Form[K]) => form && setForm({ ...form, [k]: v });
 
   const [ultima, setUltima] = useState<HojaTurnosDia>(hoja);
-  if (hoja && hoja !== ultima) setUltima(hoja);
+  if (hoja && hoja !== ultima) {
+    setUltima(hoja);
+    if (hoja.vista === 'editar') {
+      const t = hoja.id == null ? null : turnos.find((x) => x.id === hoja.id);
+      setError(null); setForm0(hoja.id == null ? turnoNuevo(turnos, hoja.fecha) : t ? desdeTurno(t) : null);
+    }
+  }
   const h = hoja ?? ultima;
-  const turno = h && h.vista !== 'lista' && h.id != null ? turnos.find((t) => t.id === h.id) ?? null : null;
+  const turno = h?.id != null ? turnos.find((t) => t.id === h.id) ?? null : null;
 
-  const editar = (t: TurnoDia | null, volver: 'ver' | 'lista') => {
-    sucio.current = false; setError(null); setForm0(t ? desdeTurno(t) : turnoNuevo(turnos, hoy));
-    setHoja({ vista: 'editar', id: t?.id ?? null, volver });
-  };
   const salirEdicion = async (destino: HojaTurnosDia) => {
     if (sucio.current && !(await confirmar({ titulo: '¿Descartar los cambios?', texto: 'Hay cambios sin guardar en este turno.', accion: 'Descartar', cancelar: 'Seguir editando', destructivo: true }))) return;
     sucio.current = false; setHoja(destino);
@@ -77,7 +103,7 @@ export function PanelTurnosDia({ hoja, setHoja, turnos, hoy }: { hoja: HojaTurno
   });
   const eliminar = useMutation({
     mutationFn: (id: number) => api.pdAdminEliminarTurnoDia(id),
-    onSuccess: () => { sucio.current = false; void qc.invalidateQueries({ queryKey: ['admin', 'turnos-dia'] }); toast.ok('Turno eliminado.'); setHoja({ vista: 'lista' }); },
+    onSuccess: () => { sucio.current = false; void qc.invalidateQueries({ queryKey: ['admin', 'turnos-dia'] }); toast.ok('Turno eliminado.'); setHoja(null); },
     onError: (e: Error) => toast.error(e.message),
   });
   const borrar = async (t: TurnoDia) => {
@@ -92,18 +118,11 @@ export function PanelTurnosDia({ hoja, setHoja, turnos, hoy }: { hoja: HojaTurno
       conductor: form.conductor.trim() || null, a_cargo: form.a_cargo.trim() || null, integrantes: form.integrantes.map((x) => x.trim()).filter(Boolean), orden: form.orden.trim() || null });
   };
 
-  const titulo = !h || h.vista === 'lista' ? 'Turnos por día' : h.vista === 'editar' ? (h.id == null ? 'Nuevo turno por día' : 'Editar turno por día') : turno ? turno.titulo : 'Turno por día';
-  const descripcion = h?.vista === 'lista' ? 'Diurnos de fin de semana y turnos especiales según la Orden del Día.'
-    : h?.vista === 'ver' && turno ? `${turno.tipo} · ${fFechaLarga(fechaDe(turno))}${turno.orden ? ' · ' + turno.orden : ''}` : undefined;
-  const pie = h?.vista === 'ver' && turno ? (
-    <div className="flex flex-wrap gap-2">
-      <Button icono={<Pencil size={17} strokeWidth={TRAZO} />} onClick={() => editar(turno, 'ver')}>Editar turno</Button>
-      <Button variante="secundario" onClick={() => setHoja({ vista: 'lista' })}>Todos los turnos por día</Button>
-    </div>
-  ) : h?.vista === 'lista' ? <Button icono={<Plus size={17} strokeWidth={TRAZO} />} onClick={() => editar(null, 'lista')}>Nuevo turno por día</Button>
-    : h?.vista === 'editar' ? <Button cargando={guardar.isPending} onClick={enviar}>Guardar turno</Button> : undefined;
+  const titulo = !h ? 'Turno por día' : h.vista === 'editar' ? (h.id == null ? 'Nuevo turno por día' : 'Editar turno por día') : turno ? turno.titulo : 'Turno por día';
+  const descripcion = h?.vista === 'ver' && turno ? `${turno.tipo} · ${fFechaLarga(fechaDe(turno))}${turno.orden ? ' · ' + turno.orden : ''}` : undefined;
+  const pie = h?.vista === 'ver' && turno ? <Button icono={<Pencil size={17} strokeWidth={TRAZO} />} onClick={() => setHoja({ vista: 'editar', id: turno.id })}>Editar turno</Button>
+    : h?.vista === 'editar' && form ? <Button cargando={guardar.isPending} onClick={enviar}>Guardar turno</Button> : undefined;
 
-  const ordenados = [...turnos].sort((a, b) => (fechaDe(b) + b.tipo).localeCompare(fechaDe(a) + a.tipo));
   return (
     <Sheet abierto={!!hoja} onCerrar={cerrar} lateral ancho="md" titulo={titulo} descripcion={descripcion} pie={pie}>
       {h?.vista === 'ver' && (turno ? (
@@ -122,31 +141,12 @@ export function PanelTurnosDia({ hoja, setHoja, turnos, hoy }: { hoja: HojaTurno
             ) : <p className="text-tinta2">Sin voluntarios cargados.</p>}
           </section>
         </div>
-      ) : <EmptyState tipo="guardias" titulo="Este turno ya no existe" texto="Puede que alguien lo haya eliminado." accion={<Button variante="secundario" onClick={() => setHoja({ vista: 'lista' })}>Ver todos los turnos</Button>} />)}
-
-      {h?.vista === 'lista' && (ordenados.length ? (
-        <ul className="flex flex-col gap-2">
-          {ordenados.map((t) => {
-            const d = destacadoTurnoDia(t);
-            return (
-              <li key={t.id} className="flex items-center gap-2 rounded-xl border border-linea px-3 py-2">
-                <button type="button" onClick={() => setHoja({ vista: 'ver', id: t.id })} aria-label={etiqueta(t)} className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 text-left">
-                  <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-tinta2"><IconoTipo tipo={t.tipo} />{fFecha(fechaDe(t))} · {t.tipo}</span>
-                  <span className="max-w-full truncate font-semibold">{t.titulo}</span>
-                  <span className="max-w-full truncate text-[12.5px]">{d ? <><span className="text-tinta2">{d.rol} </span><b className="text-resp">{d.nombre}</b></> : <span className="text-tinta2">{t.integrantes.join(', ')}</span>}</span>
-                </button>
-                <IconButton etiqueta={`Editar turno del ${fFecha(fechaDe(t))} (${t.tipo.toLowerCase()})`} onClick={() => editar(t, 'lista')}><Pencil size={17} strokeWidth={TRAZO} /></IconButton>
-                <IconButton etiqueta={`Eliminar turno del ${fFecha(fechaDe(t))} (${t.tipo.toLowerCase()})`} onClick={() => void borrar(t)}><Trash2 size={17} strokeWidth={TRAZO} /></IconButton>
-              </li>
-            );
-          })}
-        </ul>
-      ) : <EmptyState tipo="guardias" titulo="Aún no hay turnos por día" texto="Carga los turnos de fin de semana o especiales de la Orden del Día." />)}
+      ) : <EmptyState tipo="guardias" titulo="Este turno ya no existe" texto="Puede que alguien lo haya eliminado." />)}
 
       {h?.vista === 'editar' && form && (
         <div className="flex flex-col gap-3">
-          <Button variante="fantasma" tam="sm" className="h-11 self-start" icono={<ArrowLeft size={16} strokeWidth={TRAZO} />}
-            onClick={() => void salirEdicion(h.volver === 'ver' && h.id != null ? { vista: 'ver', id: h.id } : { vista: 'lista' })}>Volver</Button>
+          {h.id != null && <Button variante="fantasma" tam="sm" className="h-11 self-start" icono={<ArrowLeft size={16} strokeWidth={TRAZO} />}
+            onClick={() => void salirEdicion({ vista: 'ver', id: h.id! })}>Volver</Button>}
           <div className={cn('grid gap-3', esc ? 'grid-cols-2' : 'grid-cols-1')}>
             <Field etiqueta="Fecha" htmlFor="tdia-fecha"><FechaInput id="tdia-fecha" value={form.fecha} onChange={(v) => { if (v && v !== form.fecha) set('fecha', v); }} /></Field>
             <div className="flex flex-col gap-[5px]">

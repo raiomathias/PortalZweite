@@ -4,20 +4,30 @@ import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import * as api from '@/api';
 import type { AuditoriaPd } from '@/api/types';
 import { Titulo } from '@/components/layout/Pagina';
-import { Badge, Buscador, Button, EmptyState, ErrorState, Field, IconButton, KPI, Kpis, KpisSkeleton, ListaSkeleton, Select, TRAZO, usePaginado } from '@/components/ui';
+import { Badge, Buscador, Button, EmptyState, ErrorState, IconButton, ListaSkeleton, Select, TRAZO, usePaginado } from '@/components/ui';
 import { fFechaHora } from '@/lib/fechas';
 import { useRetardo } from '@/lib/hooks';
-import { PanelFiltros } from './comunes';
 import { DiffTabla, etiquetaCampo } from './DiffTabla';
 
-const ENTIDADES: Record<string, string> = { '': 'Todo', parte: 'Emergencias', guardia: 'Guardias', turno: 'Turnos semanales', turno_dia: 'Turnos por día', usuario: 'Accesos al panel', cargo: 'Claves radiales', informe: 'Plantillas de informes' };
-const ENTIDAD_UNA: Record<string, string> = { parte: 'Emergencia', guardia: 'Guardia', turno: 'Turno semanal', turno_dia: 'Turno por día', usuario: 'Acceso al panel', cargo: 'Clave radial', informe: 'Plantilla de informe' };
+/** Tipos de registro: plural para el filtro y singular para cada fila. */
+const TIPOS: Record<string, [string, string]> = {
+  parte: ['Partes', 'Parte'], guardia: ['Guardias', 'Guardia'], turno: ['Turnos de la semana', 'Turno de la semana'], turno_dia: ['Turnos de un día', 'Turno de un día'],
+  preseleccion: ['Preselecciones', 'Preselección'], usuario: ['Cuentas y accesos', 'Cuenta'], perfil: ['Fotos de perfil', 'Perfil'],
+  cargo: ['Cargos', 'Cargo'], rol: ['Permisos por rol', 'Rol'], informe: ['Plantillas de informes', 'Plantilla de informe'],
+};
 const ACCIONES: Record<string, { texto: string; tono: 'exito' | 'aviso' | 'peligro' | 'pri' }> = {
-  crear: { texto: 'Creación', tono: 'exito' }, actualizar: { texto: 'Actualización', tono: 'aviso' }, actualizar_admin: { texto: 'Edición desde el panel', tono: 'aviso' },
+  crear: { texto: 'Creación', tono: 'exito' }, editar: { texto: 'Edición', tono: 'aviso' }, actualizar: { texto: 'Edición', tono: 'aviso' }, actualizar_admin: { texto: 'Edición desde el panel', tono: 'aviso' },
   eliminar: { texto: 'Eliminación', tono: 'peligro' }, eliminar_admin: { texto: 'Eliminación desde el panel', tono: 'peligro' },
   menus_admin: { texto: 'Cambio de acceso al panel', tono: 'pri' }, marcar_prueba: { texto: 'Marca de prueba', tono: 'pri' },
+  pdf_ok: { texto: 'PDF generado', tono: 'exito' }, pdf_error: { texto: 'Falló el PDF', tono: 'peligro' }, foto: { texto: 'Cambio de foto', tono: 'pri' },
+  invitaciones: { texto: 'Invitación creada', tono: 'pri' }, activar_cuenta: { texto: 'Cuenta activada', tono: 'exito' }, conductor_rentado: { texto: 'Cambio de conductor rentado', tono: 'pri' },
+  crear_plantilla: { texto: 'Creación', tono: 'exito' }, editar_plantilla: { texto: 'Edición', tono: 'aviso' }, eliminar_plantilla: { texto: 'Eliminación', tono: 'peligro' },
+  crear_cargo: { texto: 'Cargo creado', tono: 'exito' }, editar_cargo: { texto: 'Cargo editado', tono: 'aviso' }, eliminar_cargo: { texto: 'Cargo eliminado', tono: 'peligro' },
+  asignar_cargo: { texto: 'Nuevo titular', tono: 'exito' }, editar_asignacion: { texto: 'Cambio de fechas del titular', tono: 'aviso' }, quitar_asignacion: { texto: 'Titular quitado', tono: 'peligro' },
+  preparar_periodo: { texto: 'Próximo período preparado', tono: 'pri' }, oficial_por_cargo: { texto: 'Permisos de Oficial por cargo', tono: 'pri' }, permisos_por_cargo: { texto: 'Permisos según el cargo', tono: 'pri' },
+  editar_rol: { texto: 'Cambio de permisos del rol', tono: 'pri' },
 };
-const accionDe = (a: string) => ACCIONES[a] ?? { texto: etiquetaCampo(a || 'cambio'), tono: 'aviso' as const };
+const accionDe = (a: string) => ACCIONES[(a || '').toLowerCase()] ?? { texto: etiquetaCampo((a || 'cambio').toLowerCase()), tono: 'aviso' as const };
 
 function Registro({ a }: { a: AuditoriaPd }) {
   const [abierto, setAbierto] = useState(false);
@@ -27,7 +37,7 @@ function Registro({ a }: { a: AuditoriaPd }) {
       <button type="button" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)} className="flex w-full items-start gap-2.5 px-3.5 py-3 text-left hover:bg-surf2">
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="min-w-0">{a.nombre || 'Sin nombre'}</b>{a.clave && <span className="text-[12.5px] text-tinta2">{a.clave}</span>}<Badge tono={acc.tono}>{acc.texto}</Badge></span>
-          <span className="mt-0.5 block text-[12.5px] text-tinta2"><span className="tabular-nums">{fFechaHora(a.fecha)}</span> · {ENTIDAD_UNA[a.entidad] ?? etiquetaCampo(a.entidad || 'registro')}{a.referencia ? <> · <b className="font-semibold text-tinta">{a.referencia}</b></> : null}</span>
+          <span className="mt-0.5 block text-[12.5px] text-tinta2"><span className="tabular-nums">{fFechaHora(a.fecha)}</span> · {TIPOS[a.entidad]?.[1] ?? etiquetaCampo(a.entidad || 'registro')}{a.referencia ? <> · <b className="font-semibold text-tinta">{a.referencia}</b></> : null}</span>
         </span>
         {abierto ? <ChevronDown size={19} strokeWidth={TRAZO} className="mt-0.5 shrink-0 text-tinta3" /> : <ChevronRight size={19} strokeWidth={TRAZO} className="mt-0.5 shrink-0 text-tinta3" />}
       </button>
@@ -53,20 +63,16 @@ export default function AuditoriaPage() {
 
   return (
     <>
-      <Titulo detalle="Quién creó, editó o eliminó partes, guardias y accesos al panel."
+      <Titulo detalle="Quién creó, editó o eliminó algo, y qué cambió. Se ven los 300 registros más recientes."
         accion={<IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>}>
-        Auditoría
+        Historial de cambios
       </Titulo>
-      {q.isPending ? <KpisSkeleton n={1} /> : q.isError ? null : <Kpis><KPI etiqueta="Registros encontrados" valor={lista.length} detalle="Máximo: los 300 más recientes" /></Kpis>}
-      <PanelFiltros abiertoInicial resumen={<Badge tono="pri">{ENTIDADES[entidad]}</Badge>}
-        fijo={<Buscador value={texto} onChange={setTexto} placeholder="Buscar por nombre o clave" etiqueta="Buscar en la auditoría" />}>
-        <Field etiqueta="Tipo de registro" htmlFor="ad-au-ent">
-          <Select id="ad-au-ent" value={entidad} onChange={(e) => setEntidad(e.target.value)}>{Object.entries(ENTIDADES).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
-        </Field>
-        {hayFiltros && <Button variante="fantasma" tam="sm" className="self-start" onClick={limpiar}>Limpiar filtros</Button>}
-      </PanelFiltros>
+      <div className="grid gap-3 sm:grid-cols-[1fr_260px] sm:items-end">
+        <Buscador value={texto} onChange={setTexto} placeholder="Buscar por nombre, clave o código" etiqueta="Buscar en el historial" />
+        <Select aria-label="Tipo de registro" value={entidad} onChange={(e) => setEntidad(e.target.value)}><option value="">Todos los tipos</option>{Object.entries(TIPOS).map(([v, [t]]) => <option key={v} value={v}>{t}</option>)}</Select>
+      </div>
       {q.isPending ? <ListaSkeleton filas={6} />
-        : q.isError ? <ErrorState titulo="No se pudo cargar la auditoría" error={q.error} onReintentar={() => void q.refetch()} />
+        : q.isError ? <ErrorState titulo="No se pudo cargar el historial" error={q.error} onReintentar={() => void q.refetch()} />
         : !lista.length ? <EmptyState tipo="busqueda" titulo="Sin registros" texto="Ningún registro coincide con los filtros." accion={hayFiltros ? <Button variante="secundario" onClick={limpiar}>Limpiar filtros</Button> : undefined} />
         : (
           <>

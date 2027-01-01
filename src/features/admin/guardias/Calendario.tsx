@@ -1,29 +1,32 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, ImageDown, Moon, Pencil, Sun, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { DropdownMenu } from 'radix-ui';
+import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, ImageDown, ListChecks, Moon, Pencil, Plus, Printer, RefreshCw, SlidersHorizontal, Sun, Users } from 'lucide-react';
 import * as api from '@/api';
 import type { Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
 import {
-  Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, KpisSkeleton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar, useToast,
+  Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar, useToast,
 } from '@/components/ui';
 import { useProteccionSalida } from '@/lib/useProteccionSalida';
-import { DetalleGuardia } from '@/features/admin/DetalleGuardia';
+import { DetalleGuardia } from '../DetalleGuardia';
 import { desdeGuardia, FormularioGuardia, type Tipo } from '@/features/guardia/FormularioGuardia';
 import {
   celdasMes, coincide, DIAS_CORTOS, dias, enSemanas, fechaDe, FILTROS_CAL, hayFiltros, moverCursor, nombreCorto, opcionesFiltros, periodo, porFecha, resumir, tituloPeriodo, turnoDe, turnosDiaPorFecha, turnosEn,
   type FiltrosCal, type TipoGuardia, type VistaCal,
 } from '@/lib/calendarioGuardias';
-import { fFecha, fFechaLarga } from '@/lib/fechas';
-import { cn, fNum, plural } from '@/lib/formato';
+import { fFecha, fFechaLarga, hoyISO } from '@/lib/fechas';
+import { cn, plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
-import { useEstadisticas } from '../contexto';
+import { diaLibre, semanaLibre } from '@/lib/porRevisar';
+import { descargarBlob } from '@/features/estadisticas/Informe';
+import { MenuMas } from '../comunes';
 import { BandaTurno, PanelTurnos, type HojaTurnos } from './TurnosSemanales';
 import { ChipTurnoDia, PanelTurnosDia, type HojaTurnosDia } from './TurnosDia';
 import { imagenCalendario, nombreImagen } from './imagenCalendario';
-import { descargarBlob } from '../Informe';
 
-/** Vista, mes y filtros sobreviven al cambiar de sección dentro de Estadísticas. */
-const memoria: { vista: VistaCal | null; cursor: string | null; f: FiltrosCal } = { vista: null, cursor: null, f: FILTROS_CAL };
+/** Mes, filtros y vista (mes o semana) sobreviven al cambiar de sección. */
+const memoria: { vista: 'mes' | 'semana'; cursor: string | null; f: FiltrosCal } = { vista: 'mes', cursor: null, f: FILTROS_CAL };
 
 const COLOR: Record<TipoGuardia, { caja: string; sub: string; icono: string }> = {
   Diurna: { caja: 'border-dia-borde bg-dia text-dia-ink', sub: 'text-dia-sub', icono: 'text-dia-icono' },
@@ -151,17 +154,21 @@ function PanelGuardia({ g, onCerrar, onRecargar }: { g: Guardia | null; onCerrar
   );
 }
 
-/** Calendario de guardias por mes, semana o lista, con filtros por jefe, reportante, fechas y tipo. */
-export default function Calendario() {
-  const { hoy } = useEstadisticas();
-  const esc = useEsEscritorio();
-  const [vista, setVista0] = useState<VistaCal>(memoria.vista ?? (esc ? 'mes' : 'lista'));
+/** Guardias del período en calendario (mes o semana) o, con `lista`, una bajo otra. Mismos filtros y acciones. */
+export default function Calendario({ lista: enLista = false }: { lista?: boolean }) {
+  const hoy = hoyISO();
+  const nav = useNavigate();
+  const [vistaCal, setVista0] = useState(memoria.vista);
+  const vista: VistaCal = enLista ? 'lista' : vistaCal;
   const [cursor, setCursor0] = useState(memoria.cursor ?? hoy);
-  const [f, setF0] = useState<FiltrosCal>(memoria.f);
-  const setVista = (v: VistaCal) => { memoria.vista = v; setVista0(v); };
+  const [fTodos, setF0] = useState<FiltrosCal>(memoria.f);
+  // Las fechas solo filtran la lista: el calendario se recorre por mes o semana.
+  const f = useMemo(() => (enLista ? fTodos : { ...fTodos, desde: '', hasta: '' }), [enLista, fTodos]);
+  const [verFiltros, setVerFiltros] = useState(false);
+  const setVista = (v: 'mes' | 'semana') => { memoria.vista = v; setVista0(v); };
   const setCursor = (c: string) => { memoria.cursor = c; setCursor0(c); };
   const setF = (n: FiltrosCal) => { memoria.f = n; setF0(n); };
-  const set = <K extends keyof FiltrosCal>(k: K, v: FiltrosCal[K]) => setF({ ...f, [k]: v });
+  const set = <K extends keyof FiltrosCal>(k: K, v: FiltrosCal[K]) => setF({ ...fTodos, [k]: v });
   const [selId, setSelId] = useState<number | null>(null);
 
   const q = useQuery({ queryKey: ['admin', 'guardias', '', ''], queryFn: () => api.pdAdminGuardias(null, null), staleTime: 60_000 });
@@ -179,7 +186,7 @@ export default function Calendario() {
   const [hojaDia, setHojaDia] = useState<HojaTurnosDia>(null);
   const verTurnoDia = (t: TurnoDia) => setHojaDia({ vista: 'ver', id: t.id });
 
-  const filtrando = hayFiltros(f);
+  const filtrando = hayFiltros(f), nFiltros = [f.jefe, f.rep, f.tipo, f.desde || f.hasta].filter(Boolean).length;
   const per = periodo(vista, cursor, f, hoy);
   const diasPer = dias(per.desde, per.hasta);
   const enPeriodo = diasPer.flatMap((d) => { const x = indice.get(d); return x ? [x.Diurna, x.Nocturna].filter((g): g is Guardia => !!g) : []; });
@@ -203,68 +210,88 @@ export default function Calendario() {
       toast.error('No se pudo crear la imagen. Inténtalo de nuevo.');
     } finally { setCapturando(false); }
   };
+  const actualizar = async () => {
+    const r = await Promise.all([q.refetch(), qt.refetch(), qd.refetch()]);
+    if (r.some((x) => x.isError)) toast.error('No se pudieron actualizar los datos.'); else toast.ok('Datos actualizados.');
+  };
+  // Se propone la semana que se está viendo; si es del pasado o ya tiene turno, la primera libre desde esta semana.
+  const base = per.desde > hoy ? per.desde : hoy;
+  const nuevoSemanal = (desde = semanaLibre(turnos, vista === 'semana' && per.hasta >= hoy ? per.desde : base)) => setHoja({ vista: 'editar', id: null, desde });
   /** Turno por día de esa fecha y tipo (respeta el filtro de tipo). */
   const turnoDia = (d: string, t: TipoGuardia) => (f.tipo && f.tipo !== t ? undefined : indiceDia.get(d)?.[t]);
 
+  const diurnas = enPeriodo.filter((g) => g.tipo === 'Diurna').length;
+  const resumen = filtrando ? `${coinciden.length} de ${plural(enPeriodo.length, 'guardia coincide', 'guardias coinciden')} con los filtros`
+    : [plural(enPeriodo.length, 'guardia', 'guardias'), plural(diurnas, 'diurna', 'diurnas'), plural(enPeriodo.length - diurnas, 'nocturna', 'nocturnas'), ...(sinNoche ? [`${plural(sinNoche, 'noche', 'noches')} sin registro`] : [])].join(' · ');
+  const op = 'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[10px] px-3 text-[14px] font-medium outline-none data-[highlighted]:bg-surf2';
+
   return (
-    <section aria-label="Calendario de guardias" className="flex min-w-0 flex-col gap-3.5">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 basis-[240px] text-[13px] text-tinta2">Cada tarjeta es una guardia: ámbar la diurna, azul la nocturna. Tócala para ver todo y editarla. Sobre cada semana, el oficial y el responsable de turno; en el día, los turnos de fin de semana y especiales.</p>
-        <Button variante="secundario" tam="sm" className="h-11 lg:h-9" icono={<Users size={16} strokeWidth={TRAZO} />} onClick={() => setHoja({ vista: 'lista' })}>Turnos semanales</Button>
-        <Button variante="secundario" tam="sm" className="h-11 lg:h-9" icono={<CalendarClock size={16} strokeWidth={TRAZO} />} onClick={() => setHojaDia({ vista: 'lista' })}>Turnos por día</Button>
-        <Segmented etiqueta="Vista del calendario" valor={vista} onCambio={setVista} className="w-full sm:w-auto"
-          opciones={[{ valor: 'mes', texto: 'Mes' }, { valor: 'semana', texto: 'Semana' }, { valor: 'lista', texto: 'Lista' }]} />
-      </div>
-
-      <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto] lg:items-end">
-        <Field etiqueta="Jefe de guardia" htmlFor="cal-jefe">
-          <Select id="cal-jefe" value={f.jefe} onChange={(e) => set('jefe', e.target.value)}>
-            <option value="">Todos</option>{opciones.jefes.map((j) => <option key={j.clave} value={j.clave}>{j.nombre}</option>)}
-          </Select>
-        </Field>
-        <Field etiqueta="Reportante" htmlFor="cal-rep">
-          <Select id="cal-rep" value={f.rep} onChange={(e) => set('rep', e.target.value)}>
-            <option value="">Todos</option>{opciones.reportantes.map((r) => <option key={r} value={r}>{r}</option>)}
-          </Select>
-        </Field>
-        <Field etiqueta="Desde" htmlFor="cal-desde"><FechaInput id="cal-desde" value={f.desde} max={f.hasta || undefined} onChange={(v) => { if (v !== f.desde) set('desde', v); }} /></Field>
-        <Field etiqueta="Hasta" htmlFor="cal-hasta"><FechaInput id="cal-hasta" value={f.hasta} min={f.desde || undefined} onChange={(v) => { if (v !== f.hasta) set('hasta', v); }} /></Field>
-        <div className="flex flex-col gap-[5px] sm:col-span-2 lg:col-span-1">
-          <span className="text-[13px] font-semibold text-tinta2">Tipo</span>
-          <Segmented etiqueta="Tipo de guardia" valor={f.tipo || 'todas'} onCambio={(t) => set('tipo', t === 'todas' ? '' : t)}
-            opciones={[{ valor: 'todas', texto: 'Todas' }, { valor: 'Diurna', texto: 'Diurna', icono: <Sun size={15} strokeWidth={TRAZO} /> }, { valor: 'Nocturna', texto: 'Nocturna', icono: <Moon size={15} strokeWidth={TRAZO} /> }]} />
-        </div>
-        {filtrando && <Button variante="fantasma" tam="sm" className="h-11 justify-self-start sm:col-span-2 lg:col-span-5" onClick={() => setF(FILTROS_CAL)}>Limpiar filtros</Button>}
-      </Card>
-
-      {q.isPending ? <><KpisSkeleton n={5} /><Skeleton className="h-[520px] rounded-2xl" /></>
+    <section aria-label={enLista ? 'Lista de guardias' : 'Calendario de guardias'} className="flex min-w-0 flex-col gap-3.5">
+      {q.isPending ? <><Skeleton className="h-11 rounded-xl" /><Skeleton className="h-[520px] rounded-2xl" /></>
         : q.isError ? <Card><ErrorState titulo="No se pudieron cargar las guardias" error={q.error} onReintentar={() => void q.refetch()} /></Card>
         : (
           <>
-            <dl className="flex flex-wrap gap-x-8 gap-y-2.5 px-1">
-              {([
-                ['Guardias en el período', enPeriodo.length],
-                ['Diurnas', enPeriodo.filter((g) => g.tipo === 'Diurna').length],
-                ['Nocturnas', enPeriodo.filter((g) => g.tipo === 'Nocturna').length],
-                ['Coinciden con filtros', filtrando ? coinciden.length : '—'],
-                ['Noches sin registro', sinNoche],
-              ] as Array<[string, number | string]>).map(([t, v]) => <div key={t} className="flex flex-col-reverse"><dt className="text-[13px] text-tinta2">{t}</dt><dd className="titulo text-[24px] leading-tight tabular-nums">{typeof v === 'number' ? fNum(v) : v}</dd></div>)}
-            </dl>
-
-            <div ref={lienzo} className={cn('flex min-w-0 flex-col gap-3.5', capturando && 'w-max min-w-full bg-fondo p-4 [&_.flex-wrap]:flex-nowrap [&_.overflow-x-auto]:overflow-visible')}>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-              <div className="flex items-center gap-1.5" data-sin-imagen>
+            <div ref={lienzo} className={cn('flex min-w-0 flex-col gap-3', capturando && 'w-max min-w-full bg-fondo p-4 [&_.flex-wrap]:flex-nowrap [&_.overflow-x-auto]:overflow-visible')}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h2 className="titulo min-w-0 flex-1 basis-[180px] text-[24px] leading-tight" aria-live="polite">{tituloPeriodo(vista, per, conRango)}</h2>
+              <div className="no-imprimir flex items-center gap-1" data-sin-imagen>
                 <IconButton etiqueta={vista === 'semana' ? 'Semana anterior' : 'Mes anterior'} disabled={conRango} onClick={() => setCursor(moverCursor(vista, cursor, -1))}><ChevronLeft size={19} strokeWidth={TRAZO} /></IconButton>
                 <Button variante="secundario" tam="sm" className="h-11 lg:h-9" disabled={conRango} onClick={() => setCursor(hoy)}>Hoy</Button>
                 <IconButton etiqueta={vista === 'semana' ? 'Semana siguiente' : 'Mes siguiente'} disabled={conRango} onClick={() => setCursor(moverCursor(vista, cursor, 1))}><ChevronRight size={19} strokeWidth={TRAZO} /></IconButton>
               </div>
-              <h3 className="titulo min-w-0 flex-1 text-[22px]" aria-live="polite">{tituloPeriodo(vista, per, conRango)}</h3>
-              <div className="flex flex-wrap gap-3 text-[12.5px] text-tinta2" aria-hidden>
+              {!enLista && <div className="no-imprimir" data-sin-imagen><Segmented etiqueta="Vista del calendario" valor={vistaCal} onCambio={setVista} className="w-[170px]" opciones={[{ valor: 'mes', texto: 'Mes' }, { valor: 'semana', texto: 'Semana' }]} /></div>}
+              <div className="no-imprimir flex items-center gap-2 max-sm:w-full" data-sin-imagen>
+                <Button variante="secundario" tam="sm" className="h-11 max-sm:flex-1 lg:h-9" aria-expanded={verFiltros} icono={<SlidersHorizontal size={16} strokeWidth={TRAZO} />} onClick={() => setVerFiltros((x) => !x)}>{nFiltros ? `Filtros (${nFiltros})` : 'Filtros'}</Button>
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild><Button tam="sm" className="h-11 max-sm:flex-1 lg:h-9" disabled={!qt.isSuccess || !qd.isSuccess} icono={<Plus size={16} strokeWidth={TRAZO} />}>Asignar turno</Button></DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content align="end" sideOffset={6} collisionPadding={10} className="z-50 min-w-[240px] rounded-[14px] border border-linea bg-surf p-1.5 sombra">
+                      <DropdownMenu.Item className={op} onSelect={() => setTimeout(() => nuevoSemanal())}><Users size={18} strokeWidth={TRAZO} />Turno de la semana</DropdownMenu.Item>
+                      <DropdownMenu.Item className={op} onSelect={() => setTimeout(() => setHojaDia({ vista: 'editar', id: null, fecha: diaLibre(turnosDia, base) }))}><CalendarClock size={18} strokeWidth={TRAZO} />Turno de un día</DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+                <MenuMas acciones={[
+                  { texto: 'Todos los turnos', icono: <ListChecks size={18} strokeWidth={TRAZO} />, onSelect: () => nav('/admin/guardias/turnos') },
+                  { texto: 'Descargar imagen', icono: <ImageDown size={18} strokeWidth={TRAZO} />, onSelect: () => void descargarImagen() },
+                  { texto: 'Imprimir', icono: <Printer size={18} strokeWidth={TRAZO} />, onSelect: () => setTimeout(() => window.print(), 50) },
+                  { texto: 'Actualizar', icono: <RefreshCw size={18} strokeWidth={TRAZO} />, onSelect: () => void actualizar() },
+                ]} />
+              </div>
+            </div>
+            {verFiltros && (
+              <div data-sin-imagen className="no-imprimir">
+                <Card className={cn('grid gap-3 sm:grid-cols-2 lg:items-end', enLista ? 'lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]' : 'lg:grid-cols-[repeat(2,minmax(0,1fr))_auto]')}>
+                  <Field etiqueta="Jefe de guardia" htmlFor="cal-jefe">
+                    <Select id="cal-jefe" value={f.jefe} onChange={(e) => set('jefe', e.target.value)}>
+                      <option value="">Todos</option>{opciones.jefes.map((j) => <option key={j.clave} value={j.clave}>{j.nombre}</option>)}
+                    </Select>
+                  </Field>
+                  <Field etiqueta="Reportante" htmlFor="cal-rep">
+                    <Select id="cal-rep" value={f.rep} onChange={(e) => set('rep', e.target.value)}>
+                      <option value="">Todos</option>{opciones.reportantes.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </Select>
+                  </Field>
+                  {enLista && <>
+                    <Field etiqueta="Desde" htmlFor="cal-desde"><FechaInput id="cal-desde" value={f.desde} max={f.hasta || undefined} onChange={(v) => { if (v !== f.desde) set('desde', v); }} /></Field>
+                    <Field etiqueta="Hasta" htmlFor="cal-hasta"><FechaInput id="cal-hasta" value={f.hasta} min={f.desde || undefined} onChange={(v) => { if (v !== f.hasta) set('hasta', v); }} /></Field>
+                  </>}
+                  <div className="flex flex-col gap-[5px] sm:col-span-2 lg:col-span-1">
+                    <span className="text-[13px] font-semibold text-tinta2">Tipo</span>
+                    <Segmented etiqueta="Tipo de guardia" valor={f.tipo || 'todas'} onCambio={(t) => set('tipo', t === 'todas' ? '' : t)}
+                      opciones={[{ valor: 'todas', texto: 'Todas' }, { valor: 'Diurna', texto: 'Diurna', icono: <Sun size={15} strokeWidth={TRAZO} /> }, { valor: 'Nocturna', texto: 'Nocturna', icono: <Moon size={15} strokeWidth={TRAZO} /> }]} />
+                  </div>
+                  {filtrando && <Button variante="fantasma" tam="sm" className="h-11 justify-self-start sm:col-span-2 lg:col-span-full" onClick={() => setF(FILTROS_CAL)}>Limpiar filtros</Button>}
+                </Card>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px] text-tinta2">
+              <p className="min-w-0 flex-1 basis-[260px] text-[13px] tabular-nums" role="status">{resumen}</p>
+              {!enLista && <div className="flex flex-wrap gap-3" aria-hidden>
                 <span className="inline-flex items-center gap-1.5"><span className="size-3.5 rounded border border-dia-borde bg-dia" />Diurna</span>
                 <span className="inline-flex items-center gap-1.5"><span className="size-3.5 rounded border border-noche-borde bg-noche" />Nocturna</span>
                 <span className="inline-flex items-center gap-1.5"><span className="size-3.5 rounded border-[1.5px] border-dashed border-tinta3/60" />Noche sin registro</span>
-              </div>
-              <Button variante="secundario" tam="sm" className="h-11 lg:h-9" data-sin-imagen cargando={capturando} icono={<ImageDown size={16} strokeWidth={TRAZO} />} onClick={() => void descargarImagen()}>Descargar imagen</Button>
+              </div>}
             </div>
             {qt.isError && <Aviso tono="peligro" titulo="No se pudieron cargar los turnos semanales">{qt.error.message} <button type="button" className="font-semibold underline" onClick={() => void qt.refetch()}>Reintentar</button></Aviso>}
             {qd.isError && <Aviso tono="peligro" titulo="No se pudieron cargar los turnos por día">{qd.error.message} <button type="button" className="font-semibold underline" onClick={() => void qd.refetch()}>Reintentar</button></Aviso>}
@@ -304,7 +331,7 @@ export default function Calendario() {
             {vista === 'semana' && (() => {
               const ts = turnosEn(turnos, per.desde, per.hasta);
               return ts.length ? <div className="flex flex-col gap-1.5">{ts.map((t) => <BandaTurno key={t.id} t={t} onAbrir={verTurno} className="py-2.5 text-[13.5px]" />)}</div>
-                : qt.isSuccess ? <p className="rounded-[10px] border border-dashed border-tinta3/60 px-3 py-2 text-[12.5px] text-tinta2">Sin turno semanal cargado para esta semana.</p> : null;
+                : qt.isSuccess ? <p className="flex flex-wrap items-center gap-x-3 rounded-[10px] border border-dashed border-tinta3/60 px-3 py-1 text-[12.5px] text-tinta2">Sin turno asignado para esta semana.<button type="button" data-sin-imagen className="no-imprimir min-h-11 font-semibold text-pri hover:underline lg:min-h-8" onClick={() => nuevoSemanal(per.desde)}>Asignar</button></p> : null;
             })()}
             {vista === 'semana' && (
               <div className="overflow-x-auto rounded-2xl border border-linea bg-surf">
@@ -349,8 +376,8 @@ export default function Calendario() {
         )}
 
       <PanelGuardia g={sel} onCerrar={() => setSelId(null)} onRecargar={() => void q.refetch()} />
-      <PanelTurnos hoja={hoja} setHoja={setHoja} turnos={turnos} hoy={hoy} />
-      <PanelTurnosDia hoja={hojaDia} setHoja={setHojaDia} turnos={turnosDia} hoy={hoy} />
+      <PanelTurnos hoja={hoja} setHoja={setHoja} turnos={turnos} />
+      <PanelTurnosDia hoja={hojaDia} setHoja={setHojaDia} turnos={turnosDia} />
     </section>
   );
 }

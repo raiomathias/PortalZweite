@@ -13,11 +13,11 @@ import { msgError } from './comunes';
 export const PERMISOS_ROL: Array<{ p: PermisoRol; titulo: string; detalle: string }> = [
   { p: 'preselecciones', titulo: 'Preseleccionar asistencia', detalle: 'Crear preselecciones (capacitaciones y otras actividades) y editar o borrar las propias.' },
   { p: 'preselecciones_todas', titulo: 'Gestionar todas las preselecciones', detalle: 'Editar o borrar también las que crearon otras personas.' },
-  { p: 'emergencias', titulo: 'Ver Emergencias', detalle: 'Menú Emergencias del panel, solo lectura.' },
-  { p: 'emergencias_editar', titulo: 'Editar partes', detalle: 'Corregir partes y quitar a un preseleccionado de un parte. Incluye ver Emergencias.' },
-  { p: 'guardias', titulo: 'Guardias', detalle: 'Menú Guardias del panel: ver y editar guardias y turnos.' },
-  { p: 'estadisticas', titulo: 'Ver Estadísticas', detalle: 'Menú Estadísticas del panel.' },
-  { p: 'auditoria', titulo: 'Ver Auditoría', detalle: 'Registro de cambios del panel.' },
+  { p: 'emergencias', titulo: 'Ver partes', detalle: 'Sección Partes del panel, solo lectura.' },
+  { p: 'emergencias_editar', titulo: 'Editar partes', detalle: 'Corregir partes y quitar a un preseleccionado de un parte. Incluye ver partes.' },
+  { p: 'guardias', titulo: 'Guardias', detalle: 'Sección Guardias del panel: ver y editar guardias y turnos.' },
+  { p: 'estadisticas', titulo: 'Ver Estadísticas', detalle: 'Sección Estadísticas del panel.' },
+  { p: 'auditoria', titulo: 'Ver el historial de cambios', detalle: 'Quién creó, editó o eliminó algo.' },
   { p: 'tarjeta_cia', titulo: 'Tarjeta «La Segunda en el año»', detalle: 'Resumen anual de la compañía en Inicio (diciembre y enero).' },
 ];
 export const ETIQUETA_PERMISO = Object.fromEntries(PERMISOS_ROL.map((x) => [x.p, x.titulo])) as Record<PermisoRol, string>;
@@ -27,7 +27,7 @@ export default function RolesPage() {
   const q = useQuery({ queryKey: ['admin', 'roles'], queryFn: api.pdAdminRoles });
   return (
     <>
-      <Titulo detalle="Cada rol es una lista de permisos. Una persona puede tener varios roles; se suman a los menús que le diste en Personal.">Roles</Titulo>
+      <Titulo detalle="Cada rol es una lista de permisos. Una persona puede tener varios roles; se suman a los accesos que le diste en «Personas».">Permisos por rol</Titulo>
       {q.isPending ? <ListaSkeleton filas={4} />
         : q.isError ? <ErrorState titulo="No se pudieron cargar los roles" error={q.error} onReintentar={() => void q.refetch()} />
         : <div className="grid gap-4 lg:grid-cols-2">{q.data.roles.map((r) => <TarjetaRol key={r.rol} rol={r} />)}</div>}
@@ -86,8 +86,8 @@ function TarjetaRol({ rol }: { rol: Rol }) {
           {orden.map((c) => <PersonaChip key={c} persona={persona(c)} onQuitar={() => setPersonas((l) => l.filter((x) => x !== c))} />)}
           {!personas.length && !rol.por_cargo?.length && <p className="text-[13px] text-tinta2">Nadie tiene este rol todavía.</p>}
         </div>
-        {porCargo && <p className="mt-2 text-[12.5px] text-tinta2">Este rol lo da el cargo de Ayudante Primero o Segundo: se asigna en «Claves radiales».{personas.length > 0 && ' Lo asignado a mano sigue hasta que lo quites aquí o esa persona asuma el cargo.'}</p>}
-        {!!rol.por_cargo?.length && <p className="mt-2 text-[12.5px] text-tinta2">Hoy también lo {rol.por_cargo.length === 1 ? 'tiene' : 'tienen'} por su cargo (Claves radiales): {rol.por_cargo.map((c) => persona(c).nombre).join(', ')}.</p>}
+        {porCargo && <p className="mt-2 text-[12.5px] text-tinta2">Este rol lo da el cargo de Ayudante Primero o Segundo: se asigna en «Cargos».{personas.length > 0 && ' Lo asignado a mano sigue hasta que lo quites aquí o esa persona asuma el cargo.'}</p>}
+        {!!rol.por_cargo?.length && <p className="mt-2 text-[12.5px] text-tinta2">Hoy también lo {rol.por_cargo.length === 1 ? 'tiene' : 'tienen'} por su cargo: {rol.por_cargo.map((c) => persona(c).nombre).join(', ')}.</p>}
         {!porCargo && <Button tam="sm" variante="secundario" className="mt-2" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setElegir(true)}>Asignar personas</Button>}
       </div>
       <div className="flex justify-end gap-2 border-t border-linea pt-3">

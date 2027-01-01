@@ -28,10 +28,10 @@ export default function PreseleccionesPage() {
   const nueva = <Button tam="sm" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => setEditar('nueva')}>Nueva preselección</Button>;
   return (
     <>
-      <Titulo accion={nueva} detalle="Las personas preseleccionadas reciben lista en todo parte cuyo horario se cruce con el de la actividad, marcadas como «cubrió cuartel». También en los partes ya creados.">
+      <Titulo accion={nueva} detalle="Reciben lista («cubrió cuartel») en los partes que coincidan con el horario de la actividad, también en los ya creados.">
         Preselecciones
       </Titulo>
-      <Segmented etiqueta="Qué mostrar" valor={ver} onCambio={setVer} opciones={[{ valor: 'proximas', texto: 'Vigentes y próximas' }, { valor: 'todas', texto: 'Todas' }]} className="self-start" />
+      <Segmented etiqueta="Qué mostrar" valor={ver} onCambio={setVer} opciones={[{ valor: 'proximas', texto: 'Vigentes y próximas' }, { valor: 'todas', texto: 'Todas' }]} className="w-full self-start sm:w-[320px]" />
       {q.isPending ? <ListaSkeleton filas={4} />
         : q.isError ? <ErrorState titulo="No se pudieron cargar las preselecciones" error={q.error} onReintentar={() => void q.refetch()} />
         : !lista.length ? <EmptyState tipo="busqueda" titulo="No hay preselecciones" texto={ver === 'proximas' ? 'No hay actividades vigentes ni próximas. Revisa «Todas» para ver las anteriores.' : 'Crea una con «Nueva preselección».'} accion={nueva} />

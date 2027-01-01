@@ -20,6 +20,7 @@ const DESTINOS: Destino[] = [
   { a: '/inventario', texto: 'Inventario', icono: <Package {...I} />, base: '/inventario' },
   { a: '/perfil', texto: 'Perfil', icono: <User {...I} />, base: '/perfil' },
 ];
+const PANEL: Destino = { a: '/admin', texto: 'Panel', icono: <ShieldCheck {...I} />, base: '/admin' };
 const activo = (ruta: string, base: string) => (base === '/' ? ruta === '/' : ruta.startsWith(base));
 
 export function AppShell() {
@@ -39,6 +40,8 @@ export function AppShell() {
   const foto = fotoDe(sesion.usuario);
   const seccion = '/' + (loc.pathname.split('/')[1] || '');
   const navVisible = !esc && !meta.sinNav;
+  // Celular: quien usa el Panel admin lo tiene abajo en lugar de Perfil, que queda en el menú de la foto y en Inicio.
+  const abajo = tieneAdmin ? [...DESTINOS.slice(0, 3), PANEL] : DESTINOS;
 
   const cerrarSesion = async () => { if (await confirmar({ titulo: '¿Cerrar sesión?', texto: 'Tendrás que ingresar de nuevo con tu clave y contraseña.', accion: 'Cerrar sesión' })) { await salir(); nav('/ingreso', { replace: true }); } };
   const volver = () => { if (tipoNav !== 'POP' && window.history.length > 1 && loc.key !== 'default') nav(-1); else nav(meta.atras || '/'); };
@@ -56,6 +59,7 @@ export function AppShell() {
           </div>
           <Segmented<Tema> etiqueta="Tema" valor={tema} onCambio={setTema} className="mx-1 mb-1.5" opciones={[
             { valor: 'claro', texto: 'Claro', icono: <Sun size={15} strokeWidth={TRAZO} /> }, { valor: 'oscuro', texto: 'Oscuro', icono: <Moon size={15} strokeWidth={TRAZO} /> }, { valor: 'sistema', texto: 'Auto', icono: <Monitor size={15} strokeWidth={TRAZO} /> }]} />
+          {!esc && tieneAdmin && <DropdownMenu.Item asChild><Link to="/perfil" className="flex h-11 items-center gap-2.5 rounded-[10px] px-2.5 font-medium text-inherit no-underline outline-none data-[highlighted]:bg-surf2"><User {...I} />Mi perfil</Link></DropdownMenu.Item>}
           <ItemMenu onSelect={() => setAjustes(true)} icono={<KeyRound {...I} />}>Ajustes y contraseña</ItemMenu>
           <ItemMenu onSelect={() => setAjustes(true)} icono={<Info {...I} />}>Acerca de · v{__APP_VERSION__}</ItemMenu>
           <ItemMenu onSelect={cerrarSesion} icono={<LogOut {...I} />} className="text-peligro">Cerrar sesión</ItemMenu>
@@ -72,7 +76,7 @@ export function AppShell() {
           <aside className="no-imprimir fixed inset-y-0 left-0 z-30 flex w-[232px] flex-col gap-1 bg-lateral px-3 pt-[18px] pb-3 text-white">
             <Link to="/" className="flex items-center gap-2.5 px-2 pb-[18px] no-underline"><Escudo tam={44} /><span className="titulo text-[20px] leading-none">Portal Zweite<small className="mt-1 block font-sans text-[11px] font-normal tracking-normal text-[#A9C3E4]">2ª Compañía · Germania</small></span></Link>
             <Link to="/emergencia" className="mt-1 mb-2.5 flex h-[42px] items-center gap-2.5 rounded-[10px] bg-rojo-600 px-2.5 font-semibold no-underline hover:brightness-110"><Siren {...I} />Registrar emergencia</Link>
-            {[...DESTINOS.map((d) => ({ ...d, texto: d.texto === 'Perfil' ? 'Mi perfil' : d.texto })), ...(tieneAdmin ? [{ a: '/admin', texto: 'Panel admin', icono: <ShieldCheck {...I} />, base: '/admin' }] : [])].map((d) => (
+            {[...DESTINOS.map((d) => ({ ...d, texto: d.texto === 'Perfil' ? 'Mi perfil' : d.texto })), ...(tieneAdmin ? [{ ...PANEL, texto: 'Panel admin' }] : [])].map((d) => (
               <Link key={d.a} to={d.a} aria-current={activo(loc.pathname, d.base) ? 'page' : undefined}
                 className={cn('flex h-[42px] items-center gap-2.5 rounded-[10px] px-2.5 font-medium no-underline', activo(loc.pathname, d.base) ? 'bg-white/15 text-white' : 'text-[#D6E4F5] hover:bg-white/10')}>{d.icono}{d.texto}</Link>
             ))}
@@ -99,11 +103,11 @@ export function AppShell() {
         </div>
         {navVisible && (
           <nav aria-label="Principal" className="no-imprimir fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_1fr_76px_1fr_1fr] border-t border-linea bg-surf px-1 pt-1 pb-[max(6px,env(safe-area-inset-bottom))]">
-            {DESTINOS.slice(0, 2).map((d) => <ItemNav key={d.a} d={d} ruta={loc.pathname} />)}
+            {abajo.slice(0, 2).map((d) => <ItemNav key={d.a} d={d} ruta={loc.pathname} />)}
             <Link to="/emergencia" className="-mt-[22px] flex flex-col items-center gap-0.5 text-[11px] font-semibold text-peligro no-underline">
               <span className="grid size-[54px] place-items-center rounded-full border-[3px] border-surf bg-rojo-600 text-white shadow-[0_4px_12px_rgba(200,30,30,.4)]"><Siren size={26} strokeWidth={TRAZO} /></span>Emergencia
             </Link>
-            {DESTINOS.slice(2).map((d) => <ItemNav key={d.a} d={d} ruta={loc.pathname} />)}
+            {abajo.slice(2).map((d) => <ItemNav key={d.a} d={d} ruta={loc.pathname} />)}
           </nav>
         )}
       </div>

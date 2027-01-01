@@ -69,8 +69,8 @@ export default function CargosPage() {
 
   return (
     <>
-      <Titulo detalle="Cada cargo tiene su clave radial. Asigna quién lo tiene y desde cuándo: en estadísticas y PDF, lo registrado con la clave del cargo (mando, conductor) se suma a la clave de voluntario de quien lo tenía en esa fecha y hora. Los cargos operativos dan permisos de «Oficial» o «Ayudante» mientras duran; los administrativos no dan permisos."
-        accion={<Button tam="sm" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => setCargo({ original: null, clave: '', nombre: '', orden: String((q.datos.cargos.at(-1)?.orden ?? 0) + 1), categoria: 'operativo', rol: 'oficial' })}>Nuevo cargo</Button>}>Claves radiales</Titulo>
+      <Titulo detalle="Quién tiene cada cargo y desde cuándo. Lo registrado con la clave del cargo se suma a esa persona. Los operativos dan permisos de «Oficial» o «Ayudante»; los administrativos, no."
+        accion={<Button tam="sm" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => setCargo({ original: null, clave: '', nombre: '', orden: String((q.datos.cargos.at(-1)?.orden ?? 0) + 1), categoria: 'operativo', rol: 'oficial' })}>Nuevo cargo</Button>}>Cargos y claves radiales</Titulo>
       {q.isPending ? <ListaSkeleton filas={4} />
         : q.isError ? <ErrorState titulo="No se pudieron cargar los cargos" error={q.error} onReintentar={() => void q.refetch()} />
         : !q.datos.cargos.length ? <EmptyState tipo="busqueda" titulo="Todavía no hay cargos" texto="Agrega los cargos de la oficialidad y el directorio con su clave radial (ej. 42 · Capitán, 204 · Teniente 4°)." />

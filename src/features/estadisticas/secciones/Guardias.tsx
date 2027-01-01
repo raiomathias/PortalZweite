@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useSesion } from '@/auth/sesion';
 import { cubetas, DIAS, sGuardias } from '@/lib/estadisticas';
 import { etiquetasDe, etiquetasFijas, leerBloques, TITULO_GRAN } from '@/lib/estadisticasVistas';
 import { fFecha } from '@/lib/fechas';
@@ -26,6 +28,7 @@ type Ranking = keyof typeof RANKINGS;
 export default function Guardias() {
   const { F, ctx } = useEstadisticas();
   const esc = useEsEscritorio();
+  const { puedeMenuAdmin } = useSesion();
   const [rk, setRk] = useState<Ranking>('g');
   const b = useMemo(() => leerBloques(sGuardias(F, ctx)), [F, ctx]);
   const bk = useMemo(() => cubetas({ partes: [], guardias: F.guardias }, ctx.f.gran), [F, ctx.f.gran]);
@@ -38,6 +41,7 @@ export default function Guardias() {
   return (
     <Hoja>
       <Tramo>
+        {puedeMenuAdmin('guardias') && <Link to="/admin/guardias" className="no-imprimir -mt-1 mb-3 inline-flex min-h-11 items-center text-[13px] font-semibold text-pri no-underline hover:underline lg:min-h-8">Ver el calendario de guardias</Link>}
         <div className="grid gap-x-12 gap-y-6 @[640px]:grid-cols-[auto_1fr] @[640px]:items-end">
           <CifraMayor valor={reg.texto} texto="Guardias registradas" detalle={reg.detalle} />
           <div className="grid grid-cols-3 gap-4 @[640px]:border-l @[640px]:border-linea @[640px]:pl-10">

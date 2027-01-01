@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import * as api from '@/api';
 import { Pagina, Titulo } from '@/components/layout/Pagina';
@@ -12,7 +13,12 @@ import { desdeGuardia, FormularioGuardia, type Base, type FormGuardia, type Tipo
 export default function GuardiaPage() {
   const confirmar = useConfirmar();
   // De madrugada se propone la nocturna que empezó ayer: su fecha es la del día en que empieza.
-  const [momento] = useState(() => guardiaDelMomento(hoyISO(), horaActual()));
+  // Con ?fecha=…&tipo=… (desde «Por revisar») se abre esa guardia.
+  const [params] = useSearchParams();
+  const [momento] = useState((): { fecha: string; tipo: Tipo } => {
+    const f = params.get('fecha'), t = params.get('tipo');
+    return f && /^\d{4}-\d{2}-\d{2}$/.test(f) ? { fecha: f, tipo: t === 'Nocturna' ? 'Nocturna' : 'Diurna' } : guardiaDelMomento(hoyISO(), horaActual());
+  });
   const [fecha, setFecha] = useState(momento.fecha);
   const [tipo, setTipo] = useState<Tipo>(momento.tipo);
   const [reinicioFecha, setReinicioFecha] = useState(0);

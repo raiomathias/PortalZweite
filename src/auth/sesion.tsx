@@ -6,7 +6,6 @@ import type { CargosDatos, DatosIniciales, Directorio, MenuAdmin, Persona, Permi
 import { titularEn, type TramoCargo } from '@/lib/cargos';
 
 export const ROL_ADMIN = 'Administrador de sistema';
-export const MENUS_ADMIN_ORDEN: MenuAdmin[] = ['emergencias', 'guardias', 'estadisticas', 'preselecciones', 'auditoria', 'personal', 'cargos', 'roles'];
 /** Menús exclusivos del Administrador de sistema. */
 const SOLO_ADMIN: MenuAdmin[] = ['personal', 'cargos', 'roles'];
 export const CLAVE_DATOS = ['datos-iniciales'] as const;
@@ -24,7 +23,6 @@ interface Ctx {
   puedeMenuAdmin: (m: MenuAdmin) => boolean;
   /** Permiso de rol o menú suelto (el Administrador de sistema los tiene todos). */
   tienePermiso: (p: PermisoRol) => boolean;
-  primerMenuAdmin: () => MenuAdmin;
   ingresar: (usuario: string, contrasena: string) => Promise<void>;
   /** Entra con un token ya emitido por el servidor (p. ej. al activar la cuenta con una invitación). */
   entrarConToken: (token: string) => Promise<void>;
@@ -87,7 +85,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       estado: !token ? 'fuera' : datos ? 'dentro' : 'cargando',
       sesion, permisos: datos?.permisos_rol ?? null, datos, adminMenus, esAdminSistema,
       tieneAdmin: esAdminSistema || adminMenus.length > 0,
-      puedeMenuAdmin, tienePermiso, primerMenuAdmin: () => MENUS_ADMIN_ORDEN.find(puedeMenuAdmin) ?? 'emergencias',
+      puedeMenuAdmin, tienePermiso,
       ingresar, entrarConToken, salir, refrescarMenus, refrescarDatos,
     };
   }, [token, q.data, adminMenus, permisosRol, ingresar, entrarConToken, salir, refrescarMenus, refrescarDatos]);

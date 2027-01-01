@@ -59,7 +59,7 @@ export default function Inicio() {
           {ranking.isPending ? <Skeleton className="mt-1 h-[14px] w-48" />
             : <span className="text-[12.5px] text-tinta2">{yo ? `${yo.pos}.º en asistencia de ${nombreMes(+hoy.slice(5, 7))} · ${plural(yo.total, 'emergencia', 'emergencias')}` : 'Sin asistencias registradas este mes'}</span>}
         </Acceso>
-        {tieneAdmin && <Acceso a="/admin" icono={<ShieldCheck {...I} />} titulo="Panel admin"><span className="text-[12.5px] text-tinta2">Partes, guardias y estadísticas</span></Acceso>}
+        {tieneAdmin && <Acceso a="/admin" icono={<ShieldCheck {...I} />} titulo="Panel admin"><span className="text-[12.5px] text-tinta2">Por revisar, partes, guardias y personal</span></Acceso>}
       </div>
       <div className="eyebrow">Emergencias de hoy</div>
       {emergencias.isPending ? <Skeleton className="h-[70px] rounded-[14px]" />

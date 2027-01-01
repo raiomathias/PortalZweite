@@ -6,7 +6,7 @@ import * as api from '@/api';
 import type { ParteAdmin } from '@/api/types';
 import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
-import { Badge, Buscador, Button, EmptyState, ErrorState, FechaInput, Field, IconButton, KPI, Kpis, KpisSkeleton, ListaSkeleton, Segmented, TRAZO, usePaginado } from '@/components/ui';
+import { Badge, Buscador, Button, EmptyState, ErrorState, FechaInput, Field, IconButton, ListaSkeleton, Segmented, TRAZO, usePaginado } from '@/components/ui';
 import { fFecha, fHora } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
 import { useEsEscritorio, useRetardo } from '@/lib/hooks';
@@ -48,6 +48,7 @@ export default function EmergenciasPage() {
   const lista = useMemo(() => (tipo === 'todas' ? todos : todos.filter((p) => (tipo === 'pruebas') === !!p.es_prueba)), [todos, tipo]);
   const { visibles, boton } = usePaginado(lista, 20, `${textoQ}|${desde}|${hasta}|${tipo}`);
   const nPrueba = todos.filter((p) => p.es_prueba).length;
+  const conteo = `${plural(lista.length, 'parte', 'partes')}${tipo === 'pruebas' ? ' de prueba' : nPrueba ? ` · ${nPrueba} de prueba${tipo === 'reales' ? ' sin mostrar' : ''}` : ''}`;
   const hayFiltros = !!(texto || desde || hasta || tipo !== 'reales');
   const limpiar = () => { setTexto(''); setDesde(''); setHasta(''); setTipo('reales'); };
 
@@ -68,18 +69,10 @@ export default function EmergenciasPage() {
 
   return (
     <>
-      <Titulo detalle={puedeEditar ? 'Consulta y administra la ficha completa de cada parte.' : 'Consulta de los partes registrados (solo lectura).'}
+      <Titulo detalle={`${q.data ? conteo : 'Cargando…'}${puedeEditar ? '' : ' · solo lectura'}`}
         accion={<IconButton etiqueta="Actualizar" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={19} strokeWidth={TRAZO} className={q.isFetching ? '[animation:pz-spin_.8s_linear_infinite]' : undefined} /></IconButton>}>
         Partes de emergencia
       </Titulo>
-
-      {q.isPending ? <KpisSkeleton /> : q.isError ? null : (
-        <Kpis>
-          <KPI etiqueta="Partes encontrados" valor={lista.length} detalle={TIPOS[tipo]} />
-          <KPI etiqueta="Reales" valor={todos.length - nPrueba} />
-          <KPI etiqueta="De prueba" valor={nPrueba} />
-        </Kpis>
-      )}
 
       <PanelFiltros resumen={<Badge tono="pri">{TIPOS[tipo]}{desde || hasta ? ' · con fechas' : ''}</Badge>}
         fijo={<Buscador value={texto} onChange={setTexto} placeholder="Buscar por código, dirección, acto o reportante" etiqueta="Buscar partes" />}>

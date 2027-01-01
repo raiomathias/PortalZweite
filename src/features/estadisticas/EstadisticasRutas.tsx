@@ -12,7 +12,6 @@ import { DialogoInforme } from './Informe';
 import { useDatosEstadisticas } from './useDatosEstadisticas';
 import Actos from './secciones/Actos';
 import Asistencia from './secciones/Asistencia';
-import Calendario from './secciones/Calendario';
 import { Aspirantes, Canjes } from './secciones/Grupo';
 import Guardias from './secciones/Guardias';
 import Horas from './secciones/Horas';
@@ -24,12 +23,12 @@ import Pdfs from './secciones/Pdfs';
 import Resumen from './secciones/Resumen';
 import Top from './secciones/Top';
 
-/** Vistas que no usan el período general: el calendario tiene sus propios filtros, los llamados se buscan por fecha y el informe personalizado elige el suyo. */
-const SIN_PERIODO = ['calendario', 'llamados', 'informe'];
+/** Vistas que no usan el período general: los llamados se buscan por fecha y el informe personalizado elige el suyo. */
+const SIN_PERIODO = ['llamados', 'informe'];
 const InformePersonalizado = lazyConRecarga(() => import('./personalizado/InformePersonalizado'));
 const PANTALLAS: Record<string, JSX.Element> = {
   resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, horarios: <Horarios />, top: <Top />, asistencia: <Asistencia />,
-  canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, calendario: <Calendario />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
+  canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
 };
 /** Al imprimir: todo visible aunque no se haya desplazado hasta ahí, y sin cortar tarjetas entre páginas. */
 const ESTILOS = `
@@ -60,7 +59,7 @@ function Cargando() {
 export default function EstadisticasRutas() {
   const toast = useToast();
   const { id, titulo } = useVista();
-  const indice = id !== 'calendario' && id !== 'informe';
+  const indice = id !== 'informe';
   const { q, valor } = useDatosEstadisticas(Infinity);
   const [informe, setInforme] = useState(false);
   const actualizar = async () => {
@@ -89,7 +88,7 @@ export default function EstadisticasRutas() {
                 <Route path="informe" element={<Suspense fallback={<Cargando />}><InformePersonalizado /></Suspense>} />
                 <Route path="horas" element={<Horas />} />
                 <Route path="persona/:clave" element={<Persona />} />
-                {SECCIONES.map((s) => <Route key={s.id} path={s.id} element={PANTALLAS[s.id]} />)}
+                {SECCIONES.filter((s) => PANTALLAS[s.id]).map((s) => <Route key={s.id} path={s.id} element={PANTALLAS[s.id]} />)}
                 <Route path="general" element={<Navigate to={`${BASE}/asistencia`} replace />} />
                 <Route path="*" element={<Navigate to={`${BASE}/resumen`} replace />} />
               </Routes>

@@ -1,4 +1,4 @@
-/** Calendario de guardias (Estadísticas › Guardias › Calendario): filtros, períodos y resumen de cada tarjeta. Sin UI. */
+/** Calendario de guardias (Panel admin › Guardias): filtros, períodos y resumen de cada tarjeta. Sin UI. */
 import type { Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
 import { MESES_CORTOS, nombreMes, rangoMes, sumarDias } from '@/lib/fechas';
 import { leerIntegrante } from '@/lib/guardiaEstado';

@@ -11,7 +11,7 @@ import { msgError } from './comunes';
 
 export const ROLES = ['Aspirante', 'Voluntario', 'Encargado de material menor', 'Oficial', ROL_ADMIN];
 /** Menús que se pueden delegar («Personal» no se delega). */
-export const MENUS_DELEGABLES: Array<[MenuAdmin, string]> = [['estadisticas', 'Estadísticas'], ['emergencias', 'Emergencias'], ['guardias', 'Guardias'], ['auditoria', 'Auditoría']];
+export const MENUS_DELEGABLES: Array<[MenuAdmin, string]> = [['estadisticas', 'Estadísticas'], ['emergencias', 'Partes'], ['guardias', 'Guardias'], ['auditoria', 'Historial de cambios']];
 export const ETIQUETA_MENU: Record<string, string> = Object.fromEntries(MENUS_DELEGABLES);
 
 interface Form { usuario: string; nombre: string; contrasena: string; permisos: string; esEncargado: boolean; esConductor: boolean; lista: boolean; rentado: boolean; categoria: string; /** null mientras no se toque: así nunca se guarda un acceso que no se alcanzó a cargar. */ menus: MenuAdmin[] | null }

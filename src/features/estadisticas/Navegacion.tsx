@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/formato';
-import { BASE_ESTADISTICAS, GRUPOS, INDICE, PDFS, PLANTILLAS, TITULOS, type Grupo, type Vista } from '@/lib/seccionesEstadisticas';
+import { BASE_ESTADISTICAS, GRUPOS_NAV as GRUPOS, INDICE, PDFS, PLANTILLAS, TITULOS, type Grupo, type Vista } from '@/lib/seccionesEstadisticas';
 
 export { BASE_ESTADISTICAS, GRUPOS, PDFS };
 
@@ -17,7 +17,7 @@ const ultima: Record<string, string> = {};
 /**
  * Navegación de Estadísticas. En pantallas anchas es un índice fijo a la izquierda con todas las vistas a la vista;
  * en las demás, una fila con los cinco grupos y, debajo, las vistas del grupo abierto (sin deslizar).
- * El calendario de guardias necesita todo el ancho (siete columnas con nombres): ahí se usa siempre la segunda forma.
+ * El informe personalizado necesita todo el ancho: ahí se usa siempre la segunda forma.
  */
 export function NavEstadisticas({ indice }: { indice: boolean }) {
   const { id, grupo } = useVista();
@@ -37,7 +37,7 @@ export function NavEstadisticas({ indice }: { indice: boolean }) {
     <>
       {indice && (
         <nav aria-label="Secciones de estadísticas" className="no-imprimir sticky top-[132px] hidden w-[184px] shrink-0 flex-col gap-4 self-start xl:flex">
-          {INDICE.map((g) => bloque(g.texto, g.vistas))}
+          {INDICE.map((g) => bloque(g.texto, g.vistas.filter((v) => !v.soloInforme)))}
           {bloque('Documentos', [PLANTILLAS, PDFS])}
         </nav>
       )}

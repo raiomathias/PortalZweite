@@ -140,13 +140,13 @@ test('Perfil: podio y ranking por mes y año', async ({ page }) => {
   expect(errores).toEqual([]);
 });
 
-test('Admin: partes paginados, KPI «De prueba» y editor', async ({ page }) => {
+test('Admin: partes paginados, cuántos son de prueba y editor', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'admin');
+  await ir(page, 'admin/emergencias');
   await expect(page.getByText('2026-232').first()).toBeVisible();
   // «De prueba» se cuenta sobre el total aunque el filtro sea «Solo reales».
-  await expect(page.locator('div').filter({ hasText: /^De prueba1$/ }).first()).toBeVisible();
+  await expect(page.getByText('252 partes · 1 de prueba sin mostrar')).toBeVisible();
   await expect(page.getByRole('button', { name: /Cargar 20 más · 20 de 252/ })).toBeVisible();
   await expect(page.getByText('2026-200').first()).toHaveCount(0);
   await ir(page, 'admin/emergencias/1253');
@@ -203,8 +203,8 @@ test('Estadísticas: navegación por grupos sin desbordar y recuerda la vista el
   await ingresar(page);
   await ir(page, 'admin/estadisticas/resumen');
   const nav = page.getByRole('navigation', { name: 'Secciones de estadísticas' });
-  // Celular: cinco grupos. Escritorio: índice con las 15 entradas. En ambos, todo a la vista sin deslizar.
-  await expect(nav.getByRole('link')).toHaveCount(celular ? 5 : 15);
+  // Celular: cinco grupos. Escritorio: índice con las 14 entradas. En ambos, todo a la vista sin deslizar.
+  await expect(nav.getByRole('link')).toHaveCount(celular ? 5 : 14);
   for (const l of await nav.getByRole('link').all()) await expect(l).toBeInViewport();
   if (celular) {
     await nav.getByRole('link', { name: 'Personas' }).click();
@@ -216,8 +216,8 @@ test('Estadísticas: navegación por grupos sin desbordar y recuerda la vista el
   await page.getByRole('button', { name: 'Exportar' }).click();
   await page.getByText('Todos los informes en PDF').click();
   await expect(page.getByRole('heading', { name: 'Informes en PDF' })).toBeVisible();
-  // El calendario usa todo el ancho: ahí la navegación es por grupos en cualquier pantalla y recuerda Canjes.
-  await ir(page, 'admin/estadisticas/calendario');
+  // El informe personalizado usa todo el ancho: ahí la navegación es por grupos en cualquier pantalla y recuerda Canjes.
+  await ir(page, 'admin/estadisticas/informe');
   await expect(nav.getByRole('link')).toHaveCount(5);
   await nav.getByRole('link', { name: 'Personas' }).click();
   await expect(page).toHaveURL(/\/admin\/estadisticas\/canjes$/);
@@ -300,14 +300,16 @@ test('Estadísticas: un filtro que deja sin partes se puede quitar sin perder el
   await expect(page.getByText(/^Del 01-01-2026 al 27-11-2026 · 231 partes/)).toBeVisible();
 });
 
-test('Ficha de una persona: es la misma en Estadísticas y en Personal, cada una con su retorno', async ({ page }) => {
+test('Ficha de una persona: es la misma en Estadísticas y en Personal, cada una con su retorno', async ({ page }, info) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  const total = page.getByText(/^\d+ h$/).first(), panel = page.getByRole('navigation', { name: 'Secciones del panel' });
+  const total = page.getByText(/^\d+ h$/).first(), celular = info.project.name === 'celular';
+  /** Sección abierta: en computador la pestaña activa; en celular el título. */
+  const enSeccion = async (n: string) => { if (celular) await expect(page.getByRole('heading', { name: n, level: 1 })).toBeVisible(); else await expect(page.getByRole('navigation', { name: 'Secciones del panel' }).getByRole('link', { name: n })).toHaveAttribute('aria-current', 'page'); };
   await ir(page, 'admin/estadisticas/persona/226');
   await expect(page.getByRole('heading', { name: 'Felipe Andrade Gallardo' })).toBeVisible();
   const horas = await total.innerText();
-  await expect(panel.getByRole('link', { name: 'Estadísticas' })).toHaveAttribute('aria-current', 'page');
+  await enSeccion('Estadísticas');
   await expect(page.getByRole('link', { name: 'Ficha en Personal' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Registros' }).click();
   await expect(page.getByRole('heading', { name: 'Partes que reportó' })).toBeVisible();
@@ -318,7 +320,7 @@ test('Ficha de una persona: es la misma en Estadísticas y en Personal, cada una
   await ir(page, 'admin/personal/226');
   await expect(page.getByRole('heading', { name: 'Felipe Andrade Gallardo' })).toBeVisible();
   await expect(total).toHaveText(horas);
-  await expect(panel.getByRole('link', { name: 'Personal' })).toHaveAttribute('aria-current', 'page');
+  await enSeccion('Personal');
   await expect(page.getByRole('button', { name: 'Cambiar persona' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Editar', exact: true })).toBeEnabled();
   // El PDF ofrece las horas hombre y se genera con el período elegido.
@@ -496,18 +498,20 @@ test('Estadísticas · Horarios: horas de salida más comunes', async ({ page })
 test('Calendario de guardias: vistas, filtros, detalle y edición que mueve la guardia', async ({ page }, info) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'admin/estadisticas/calendario');
-  const cal = page.getByRole('region', { name: 'Calendario de guardias' });
-  await expect(cal.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
-  await expect(cal.getByRole('button', { name: /^Guardia nocturna del / }).first()).toBeVisible();
-  // Los filtros generales de Estadísticas no aplican aquí.
-  await expect(page.getByRole('button', { name: /Filtros/ })).toHaveCount(0);
-  // Semana y lista.
-  await cal.getByRole('button', { name: 'Semana', exact: true }).click();
-  await expect(cal.getByText('Jefe de guardia').first()).toBeVisible();
-  await cal.getByRole('button', { name: 'Lista', exact: true }).click();
+  await ir(page, 'admin/guardias');
+  const mes = page.getByRole('region', { name: 'Calendario de guardias' });
+  await expect(mes.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
+  await expect(mes.getByRole('button', { name: /^Guardia nocturna del / }).first()).toBeVisible();
+  // Semana y lista. Los filtros parten cerrados.
+  await mes.getByRole('button', { name: 'Semana', exact: true }).click();
+  await expect(mes.getByText('Jefe de guardia').first()).toBeVisible();
+  await page.getByRole('navigation', { name: 'Vistas de Guardias' }).getByRole('link', { name: 'Lista' }).click();
+  const cal = page.getByRole('region', { name: 'Lista de guardias' });
+  await expect(cal.getByLabel('Jefe de guardia', { exact: true })).toHaveCount(0);
+  await cal.getByRole('button', { name: 'Filtros', exact: true }).click();
   await cal.getByRole('button', { name: 'Diurna', exact: true }).click();
   await expect(cal.getByRole('button', { name: /^Guardia nocturna del / })).toHaveCount(0);
+  await expect(cal.getByRole('button', { name: 'Filtros (1)' })).toBeVisible();
   await cal.getByRole('button', { name: 'Todas', exact: true }).click();
   // Abrir una guardia nocturna, editarla (el aviso de mover aparece al cambiar el tipo) y guardar.
   // No se mueve de verdad y cada proyecto edita una guardia distinta: el backend simulado es compartido.
@@ -532,7 +536,7 @@ test('Calendario de guardias: vistas, filtros, detalle y edición que mueve la g
 test('Calendario: turno semanal visible (oficial y responsable), ficha del grupo y alta/baja de turnos', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'admin/estadisticas/calendario');
+  await ir(page, 'admin/guardias');
   const cal = page.getByRole('region', { name: 'Calendario de guardias' });
   await cal.getByRole('button', { name: 'Mes', exact: true }).click();
   await expect(cal.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
@@ -547,10 +551,12 @@ test('Calendario: turno semanal visible (oficial y responsable), ficha del grupo
   await expect(hoja.getByRole('region', { name: 'Integrantes' }).getByText('Camila Rosas')).toBeVisible();
   await expect(hoja.getByText('Viernes')).toBeVisible();
   // Alta de un turno nuevo (semana siguiente a la última cargada) y baja para dejar el backend simulado igual.
-  await hoja.getByRole('button', { name: 'Todos los turnos' }).click();
-  const lista = page.getByRole('dialog', { name: 'Turnos semanales' });
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await cal.getByRole('button', { name: 'Más acciones' }).click();
+  await page.getByRole('menuitem', { name: 'Todos los turnos' }).click();
+  const lista = page.getByRole('region', { name: 'Turnos de la semana' });
   await expect(lista.getByRole('button', { name: /^Turno del 27-12 al 02-01: sin oficial/ })).toBeVisible();
-  await lista.getByRole('button', { name: 'Nuevo turno' }).click();
+  await lista.getByRole('button', { name: 'Turno de la semana', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Nuevo turno semanal' });
   await form.getByLabel('Oficial de turno').selectOption('202');
   await form.getByLabel('Responsable').fill('Prueba Turno');
@@ -567,14 +573,14 @@ test('Calendario: turno semanal visible (oficial y responsable), ficha del grupo
   await page.getByRole('dialog').getByRole('button', { name: 'Eliminar turno' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click();
   await baja;
-  await expect(page.getByRole('dialog', { name: 'Turnos semanales' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(errores).toEqual([]);
 });
 
 test('Calendario: turnos por día (fin de semana y especiales) visibles en el día, ficha y alta/baja', async ({ page }, info) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'admin/estadisticas/calendario');
+  await ir(page, 'admin/guardias');
   const cal = page.getByRole('region', { name: 'Calendario de guardias' });
   await cal.getByRole('button', { name: 'Mes', exact: true }).click();
   await expect(cal.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
@@ -593,8 +599,8 @@ test('Calendario: turnos por día (fin de semana y especiales) visibles en el d�
   await expect(cal.getByRole('button', { name: /^Turno especial fin de año, diurna del .*a cargo Ignacio Grob/ })).toBeVisible();
   // Alta y baja (cada proyecto usa un tipo distinto: el backend simulado es compartido).
   const tipo = info.project.name === 'celular' ? 'Diurno' : 'Nocturno';
-  await cal.getByRole('button', { name: 'Turnos por día' }).click();
-  await page.getByRole('dialog', { name: 'Turnos por día' }).getByRole('button', { name: 'Nuevo turno por día' }).click();
+  await cal.getByRole('button', { name: 'Asignar turno' }).click();
+  await page.getByRole('menuitem', { name: 'Turno de un día' }).click();
   const form = page.getByRole('dialog', { name: 'Nuevo turno por día' });
   await form.getByRole('button', { name: tipo, exact: true }).click();
   await form.getByLabel('Nombre del turno').fill('Turno prueba');
@@ -610,20 +616,22 @@ test('Calendario: turnos por día (fin de semana y especiales) visibles en el d�
   await page.getByRole('dialog').getByRole('button', { name: 'Eliminar turno' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click();
   await baja;
-  await expect(page.getByRole('dialog', { name: 'Turnos por día' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(errores).toEqual([]);
 });
 
 test('Calendario: descarga una imagen PNG de la vista actual (mes, semana y lista)', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'admin/estadisticas/calendario');
-  const cal = page.getByRole('region', { name: 'Calendario de guardias' });
+  await ir(page, 'admin/guardias');
+  const mes = page.getByRole('region', { name: 'Calendario de guardias' });
   for (const [vista, nombre] of [['Mes', /^calendario-guardias-mes-2026-11\.png$/], ['Semana', /^calendario-guardias-semana-2026-11-22\.png$/], ['Lista', /^calendario-guardias-lista-2026-11-01_2026-11-30\.png$/]] as const) {
-    await cal.getByRole('button', { name: vista, exact: true }).click();
+    if (vista === 'Lista') await ir(page, 'admin/guardias/lista'); else await mes.getByRole('button', { name: vista, exact: true }).click();
+    const cal = vista === 'Lista' ? page.getByRole('region', { name: 'Lista de guardias' }) : mes;
     await cal.getByRole('button', { name: 'Hoy' }).click();
+    await cal.getByRole('button', { name: 'Más acciones' }).click();
     const descarga = page.waitForEvent('download');
-    await cal.getByRole('button', { name: 'Descargar imagen' }).click();
+    await page.getByRole('menuitem', { name: 'Descargar imagen' }).click();
     const d = await descarga;
     expect(d.suggestedFilename()).toMatch(nombre);
     const ruta = await d.path();
@@ -641,11 +649,11 @@ test.describe('Archivo de una versión anterior', () => {
   test.use({ serviceWorkers: 'block' });
   test('Si una sección no carga porque se publicó una versión nueva, la página se recarga sola (sin pantalla en blanco)', async ({ page }) => {
     await ingresar(page);
-    // Simula el archivo de Estadísticas de una versión anterior que ya no existe en el servidor (solo la primera vez).
+    // Simula el archivo del calendario de una versión anterior que ya no existe en el servidor (solo la primera vez).
     let bloqueado = 0;
-    await page.route(/\/assets\/EstadisticasRutas-[^/]+\.js$/, (r) => (bloqueado++ === 0 ? r.fulfill({ status: 404, body: 'no existe' }) : r.continue()));
+    await page.route(/\/assets\/Calendario-[^/]+\.js$/, (r) => (bloqueado++ === 0 ? r.fulfill({ status: 404, body: 'no existe' }) : r.continue()));
     const recarga = page.waitForEvent('load');
-    await ir(page, 'admin/estadisticas/calendario');
+    await ir(page, 'admin/guardias');
     await recarga;
     await expect(page.getByRole('region', { name: 'Calendario de guardias' })).toBeVisible();
     expect(bloqueado).toBeGreaterThanOrEqual(2);
@@ -656,7 +664,7 @@ test('Un error al dibujar una pantalla muestra «Recargar» en vez de dejarla en
   await ingresar(page);
   // Respuesta con forma inválida: la pantalla de calendario falla al dibujarse.
   await page.route(/\/rpc\/pd_admin_turnos_dia$/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[{"id":1,"fecha":"2026-11-02","tipo":"Diurna","titulo":"X","integrantes":null}]' }));
-  await ir(page, 'admin/estadisticas/calendario');
+  await ir(page, 'admin/guardias');
   const aviso = page.getByRole('alert').filter({ hasText: 'Algo falló al abrir esta pantalla' });
   await expect(aviso).toBeVisible();
   await expect(aviso.getByRole('button', { name: 'Recargar' })).toBeVisible();
@@ -780,7 +788,7 @@ test('Claves radiales: el próximo período se deja preparado y rige solo desde 
   await expect(linea.getByText(/^Próximo: Andrés Bittner Saldivia \(244\), desde 01-01-2027 hasta 31-12-2028/)).toBeAttached();
   // «Oficial» viene con el cargo: se ve en Roles y en la ficha, sin asignarlo a mano.
   await ir(page, 'admin/roles');
-  await expect(page.locator('[data-rol="oficial"]').getByText(/por su cargo \(Claves radiales\):.*Felipe Andrade Gallardo/)).toBeVisible();
+  await expect(page.locator('[data-rol="oficial"]').getByText(/por su cargo:.*Felipe Andrade Gallardo/)).toBeVisible();
   await ir(page, 'admin/personal');
   await page.getByRole('searchbox', { name: 'Buscar personal' }).fill('Felipe Andrade');
   await page.getByRole('button', { name: 'Editar a Felipe Andrade Gallardo' }).or(page.getByRole('button', { name: /^Felipe Andrade Gallardo Clave 226/ })).first().click();
@@ -799,7 +807,7 @@ test('Claves radiales: el próximo período se deja preparado y rige solo desde 
   expect(errores).toEqual([]);
 });
 
-test('Guardia: de madrugada propone la nocturna de ayer; horario especial y emergencias conservadas', async ({ page }) => {
+test('Guardia: de madrugada propone la nocturna de ayer; horario especial y emergencias conservadas', async ({ page }, info) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
   await page.evaluate(() => localStorage.setItem('pz-reloj-mock', '2026-11-27T01:30:00-03:00'));
@@ -816,7 +824,8 @@ test('Guardia: de madrugada propone la nocturna de ayer; horario especial y emer
   await page.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(page.getByLabel('Hora de egreso')).toHaveValue('09:30');
   // Un enlace del portal también pregunta.
-  await page.evaluate(() => (document.querySelector('a[href="#/perfil"]') as HTMLElement).click());
+  if (info.project.name === 'celular') { await page.getByRole('button', { name: 'Cuenta y ajustes' }).click(); await page.getByRole('menuitem', { name: 'Mi perfil' }).click(); }
+  else await page.evaluate(() => (document.querySelector('a[href="#/perfil"]') as HTMLElement).click());
   await page.getByRole('alertdialog').getByRole('button', { name: 'Salir sin guardar' }).click();
   await expect(page).toHaveURL(/#\/perfil$/);
   expect(errores).toEqual([]);
@@ -877,13 +886,13 @@ test('Atrás con cambios sin guardar pregunta: parte, calendario y preselección
   await pre.getByLabel('Motivo').fill('Prueba');
   await seguirYDescartar(pre, /admin\/preselecciones/);
   await expect(pre).toHaveCount(0);
-  await ir(page, 'admin/estadisticas/calendario');
+  await ir(page, 'admin/guardias');
   const cal = page.getByRole('region', { name: 'Calendario de guardias' });
   await cal.getByRole('button', { name: /^Guardia nocturna del / }).first().click();
   const panel = page.getByRole('dialog', { name: /^Guardia nocturna · / });
   await panel.getByRole('button', { name: 'Editar guardia' }).click();
   await panel.getByLabel('Observaciones generales de la guardia').fill('Cambio');
-  await seguirYDescartar(panel, /calendario/);
+  await seguirYDescartar(panel, /admin\/guardias/);
   await expect(panel.getByRole('button', { name: 'Editar guardia' })).toBeVisible();
 });
 
