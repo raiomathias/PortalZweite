@@ -109,6 +109,21 @@ export interface TurnoDia {
   integrantes: string[]; orden: string | null;
 }
 export type TurnoDiaPayload = Omit<TurnoDia, 'id'> & { id?: number };
+/** Persona de un turno: el nombre tal como sale en la Orden del Día y su clave, si se reconoció. */
+export interface PersonaTurno { nombre: string; clave: string | null }
+export interface CamaPizarra {
+  cama: number; clave: string; nombre: string; estado: 'turno' | 'apoyo' | 'reemplazo'; reemplaza: string | null; reemplaza_nombre: string | null;
+  carros: string[]; llamados: string[]; anotado_en: string; /** Noche en que se anotó (aaaa-mm-dd). */ noche: string;
+}
+export interface TopPizarra { clave: string; nombre: string; n: number }
+/** Pizarra de la guardia nocturna (`sql/pizarra_guardia.sql`). `mando`: puede asignar carros y llamados (no llega en el televisor). */
+export interface Pizarra {
+  fecha: string; aviso: string; /** aaaa-mm */ mes: string; mando?: boolean; camas: CamaPizarra[];
+  turno: { oficial: string | null; grupo: number | null; responsable: string | null; responsable_clave: string | null; orden: string | null; personas: PersonaTurno[] };
+  top_emergencias: TopPizarra[]; top_guardias: TopPizarra[];
+}
+export interface NochePizarra { responsable_clave: string | null; personas: CamaPizarra[] }
+export type RespuestaAnotar = { falta_tipo: true; nombre: string; reemplazables: PersonaTurno[] } | { falta_tipo?: undefined; ok: true; nombre: string; cama: number; cambio: boolean };
 export interface GuardiaPayload {
   fecha: string; tipo: string; observaciones: string; versionBase: string | null;
   /** HH:MM; null = horario habitual. */

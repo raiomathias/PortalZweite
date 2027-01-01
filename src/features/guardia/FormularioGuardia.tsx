@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { CalendarDays, ChevronDown, Copy, ListChecks, RefreshCw, Save, Shield, TriangleAlert, Truck, Undo2, UserPlus, X } from 'lucide-react';
@@ -18,6 +18,8 @@ import { CATEGORIAS, cn, nombreCorto, plural, type Categoria } from '@/lib/forma
 import { escribirIntegrante, leerIntegrante, textoIntegrante } from '@/lib/guardiaEstado';
 import { camasRepetidas, personaDeNombre, personasDelTurno } from '@/lib/sugerenciaGuardia';
 
+import { camasDePieza, nombreApellido, piezaDeCama, prellenarGuardia, type DeLaPizarra } from '@/lib/pizarra';
+
 export type Tipo = 'Diurna' | 'Nocturna';
 /** Integrante en el formulario. Inasistencia, motivo, atraso y comentario se guardan en «de turno» + «observación» (ver `guardiaEstado`). */
 interface Integrante {
@@ -28,9 +30,12 @@ export interface FormGuardia { jefe: Integrante | null; conductor: Integrante | 
 export interface Base { version: number | null; uid: string | null; creadoPor: string | null; vinculadas: Guardia['emergencias'] }
 
 const PIEZAS = ['1', '2', '3'], CAMAS = ['1', '2', '3', '4'];
+/** En la nocturna las camas van de 1 a 11, como en la pizarra; en la diurna, de 1 a 4 por pieza. */
+const EsNocturna = createContext(false);
 const CATS: Categoria[] = ['activos', 'honorarios', 'confederados', 'aspirantes'];
 const SIN_ESTADO = { inasistencia: false, justificada: false, motivo: '', atraso: false, minutos: '', nota: '' };
 const nuevo = (p: Persona): Integrante => ({ clave: p.clave, nombre: p.nombre, foto_url: p.foto_url ?? null, pieza: '', cama: '', deTurno: true, ...SIN_ESTADO });
+const dePizarra = (d: DeLaPizarra): Integrante => ({ ...nuevo(d.persona), pieza: d.pieza, cama: d.cama, deTurno: d.deTurno, nota: d.nota });
 function desdeServidor(deTurno: boolean, observacion: string | null): Pick<Integrante, 'deTurno' | keyof typeof SIN_ESTADO> {
   const d = leerIntegrante(deTurno, observacion);
   const inas = d.estado === 'justificada' || d.estado === 'injustificada';
@@ -88,6 +93,10 @@ const faltanMinutos = (i: Integrante) => i.atraso && !(Number(i.minutos) > 0);
 /** Lo que se cambia solo cuando hace falta: estado, atraso, pieza, cama y observación. */
 function CamposIntegrante({ i, onCambio }: { i: Integrante; onCambio: (p: Partial<Integrante>) => void }) {
   const con = (base: string[], v: string) => (v && !base.includes(v) ? [...base, v] : base);
+  const nocturna = useContext(EsNocturna);
+  const camas = nocturna ? camasDePieza(i.pieza) : CAMAS;
+  const elegirPieza = (v: string) => { const pieza = v === i.pieza ? '' : v; onCambio({ pieza, ...(nocturna && pieza && i.cama && !camasDePieza(pieza).includes(i.cama) ? { cama: '' } : {}) }); };
+  const elegirCama = (v: string) => { const cama = v === i.cama ? '' : v; onCambio({ cama, ...(nocturna && cama && !i.pieza ? { pieza: piezaDeCama(cama) } : {}) }); };
   const id = `gi-${i.clave.replace(/[^\w-]/g, '_')}`;
   const estado = estadoDe(i);
   const minErr = faltanMinutos(i) ? 'Indica los minutos de atraso.' : null;
@@ -116,8 +125,8 @@ function CamposIntegrante({ i, onCambio }: { i: Integrante; onCambio: (p: Partia
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
-            <SelectorNumero etiqueta="Pieza" valor={i.pieza || null} opciones={con(PIEZAS, i.pieza)} onCambio={(v) => onCambio({ pieza: v === i.pieza ? '' : v })} />
-            <SelectorNumero etiqueta="Cama" valor={i.cama || null} opciones={con(CAMAS, i.cama)} onCambio={(v) => onCambio({ cama: v === i.cama ? '' : v })} />
+            <SelectorNumero etiqueta="Pieza" valor={i.pieza || null} opciones={con(PIEZAS, i.pieza)} onCambio={elegirPieza} />
+            <SelectorNumero etiqueta="Cama" valor={i.cama || null} opciones={con(camas, i.cama)} onCambio={elegirCama} />
           </div>
           <Input value={i.nota} aria-label={`Observación de ${i.nombre}`} placeholder="Observación (opcional)" autoComplete="off" onChange={(e) => onCambio({ nota: e.target.value })} />
         </>
@@ -276,6 +285,20 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
   const anterior = sug.data?.anterior ?? null, turno = sug.data?.turno ?? null;
   const delTurno = useMemo(() => (turno ? personasDelTurno(turno.personas, dir.todos) : null), [turno, dir]);
   const conductorTurno = useMemo(() => (turno?.conductor ? personaDeNombre(turno.conductor, [...porClave.values()]) : null), [turno, porClave]);
+  // Nocturna nueva: parte con quienes se anotaron en la pizarra. No cuenta como cambio hasta que alguien la edite o guarde.
+  const pizarra = useQuery({ queryKey: ['pizarra-noche', fecha], queryFn: () => api.pdPizarraDeNoche(fecha), enabled: !enPanel && tipo === 'Nocturna', staleTime: 0, retry: false });
+  const prellenada = useRef(false);
+  useEffect(() => {
+    if (!esNueva || prellenada.current || tocado.current || hayGente || directorio.isPending || !pizarra.isSuccess || pizarra.isFetching) return;
+    prellenada.current = true;
+    if (!pizarra.data.personas.length) return;
+    const r = prellenarGuardia(pizarra.data, porClave);
+    setTraido({ antes: f, texto: `Se llenó con ${plural(pizarra.data.personas.length, 'persona anotada', 'personas anotadas')} en la pizarra. Corrige a quien no se quedó y elige quién conduce.`, sinCalzar: [] });
+    setF0((x) => ({ ...x, jefe: r.jefe && dePizarra(r.jefe), integrantes: r.integrantes.map(dePizarra) }));
+  }, [pizarra.isSuccess, pizarra.isFetching, pizarra.data, directorio.isPending]); // eslint-disable-line
+  // Guardia ya guardada: quienes se anotaron después en la pizarra no se agregan solos, solo se avisa.
+  const enForm = new Set([f.jefe?.clave, f.conductor?.clave, ...f.integrantes.map((i) => i.clave)]);
+  const faltanDePizarra = base.version === null || !pizarra.data ? [] : prellenarGuardia({ ...pizarra.data, responsable_clave: null }, porClave).integrantes.filter((x) => !enForm.has(x.persona.clave));
   const copiarAnterior = () => {
     if (!anterior) return;
     const o = desdeGuardia(anterior).form, falta: string[] = [];
@@ -335,7 +358,7 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
   if (directorio.isError) return <ErrorState titulo="No pudimos cargar la lista de personas" error={directorio.error} onReintentar={() => void directorio.refetch()} />;
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }} className="flex flex-col gap-4">
+    <EsNocturna.Provider value={tipo === 'Nocturna'}><motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }} className="flex flex-col gap-4">
       {base.version !== null
         ? <Aviso tono="info" titulo={`Estás editando una guardia existente (versión ${base.version})`}>{base.creadoPor ? `La creó ${base.creadoPor}. ` : ''}Al guardar se registra una nueva versión.</Aviso>
         : <Aviso tono="info" titulo="Guardia nueva">No hay una guardia registrada para esta fecha y tipo. Se creará al guardar.</Aviso>}
@@ -348,6 +371,12 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
             {turno && !!delTurno?.personas.length && <BotonSugerencia icono={<CalendarDays size={18} strokeWidth={TRAZO} />} titulo={`Traer ${turno.titulo.charAt(0).toLowerCase()}${turno.titulo.slice(1)}`} detalle={`${plural(delTurno.personas.length, 'persona', 'personas')}${conductorTurno ? ' y quien conduce' : ', sin jefe ni conductor'}`} onClick={traerTurno} />}
           </div>
         </section>
+      )}
+      {faltanDePizarra.length > 0 && (
+        <Aviso tono="info" titulo="En la pizarra, pero no en esta guardia">
+          {faltanDePizarra.map((x) => nombreApellido(x.persona.nombre)).join(', ')}.
+          <div className="mt-2"><Button variante="secundario" tam="sm" className="h-11" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setF((x) => ({ ...x, integrantes: [...x.integrantes, ...faltanDePizarra.map(dePizarra)] }))}>Agregar</Button></div>
+        </Aviso>
       )}
       {traido && (
         <Aviso tono="info" titulo="Revisa quiénes estuvieron">
@@ -457,6 +486,6 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
         {faltanPorMarcar.length > 0 && <Button variante="fantasma" tam="sm" className="h-11 self-start" icono={<ListChecks size={16} strokeWidth={TRAZO} />} onClick={seleccionarTodos}>Marcar a todos ({faltanPorMarcar.length} más)</Button>}
         <PersonasMulti grupos={grupos} seleccion={f.integrantes.map((i) => i.clave)} onAlternar={alternarIntegrante} porGrupo={8} />
       </Sheet>
-    </motion.div>
+    </motion.div></EsNocturna.Provider>
   );
 }

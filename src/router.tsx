@@ -12,6 +12,8 @@ import Inicio from '@/pages/Inicio';
 const Emergencia = lazy(() => import('@/features/emergencia/EmergenciaPage'));
 const ParteListo = lazy(() => import('@/features/emergencia/ParteListoPage'));
 const Guardia = lazy(() => import('@/features/guardia/GuardiaPage'));
+const Pizarra = lazy(() => import('@/features/guardia/pizarra/PizarraPage'));
+const PizarraTv = lazy(() => import('@/features/guardia/pizarra/PizarraTv'));
 const Perfil = lazy(() => import('@/features/perfil/PerfilPage'));
 const Inventario = lazy(() => import('@/features/inventario/InventarioRutas'));
 const Admin = lazy(() => import('@/features/admin/AdminRutas'));
@@ -41,11 +43,13 @@ export function Rutas() {
     <Routes>
       <Route path="/ingreso" element={<Login />} />
       <Route path="/activar/:codigo" element={<Activar />} />
+      <Route path="/pizarra-tv/:codigo" element={<Espera><PizarraTv /></Espera>} />
       <Route element={<Protegida />}>
         <Route index element={<Inicio />} />
         <Route path="emergencia" element={<Espera><Emergencia /></Espera>} />
         <Route path="emergencia/listo" element={<Espera><ParteListo /></Espera>} />
         <Route path="guardia" element={<Espera><Guardia /></Espera>} />
+        <Route path="guardia/pizarra" element={<Espera><Pizarra /></Espera>} />
         <Route path="perfil" element={<Espera><Perfil /></Espera>} />
         <Route path="inventario/*" element={<Espera><Inventario /></Espera>} />
         <Route path="admin/*" element={<Espera><SoloAdmin><Admin /></SoloAdmin></Espera>} />

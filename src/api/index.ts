@@ -58,6 +58,20 @@ export const pdResumenAnual = (anio: number, clave: string | null = null) => rpc
 export const pdResumenCia = (anio: number) => rpc<T.ResumenCia>('pd_resumen_cia', { p_anio: anio });
 export const pdSetFotoPerfil = (clave: string, url: string) => rpc<unknown>('pd_set_foto_perfil', { p_clave: clave, p_url: url });
 
+// ── Pizarra de la guardia nocturna ──
+export const pdPizarra = () => rpc<T.Pizarra>('pd_pizarra');
+/** Pantalla de la entrada: sin sesión, con el código de su enlace. */
+export const pdPizarraTv = (codigo: string) => rpc<T.Pizarra>('pd_pizarra_tv', { p_codigo: codigo }, false);
+export const pdPizarraEnlaceTv = (nuevo = false) => rpc<string>('pd_pizarra_enlace_tv', { p_nuevo: nuevo });
+/** Anota a quien se identifica (puede no ser quien tiene la sesión abierta). */
+export const pdPizarraAnotar = (usuario: string, contrasena: string, cama: number, tipo: 'apoyo' | 'reemplazo' | null = null, reemplaza: string | null = null) =>
+  rpc<T.RespuestaAnotar>('pd_pizarra_anotar', { p_usuario: usuario, p_contrasena: contrasena, p_cama: cama, p_tipo: tipo, p_reemplaza: reemplaza });
+export const pdPizarraSalir = (usuario: string, contrasena: string, cama: number) => rpc<{ ok: boolean; nombre: string; cama: number }>('pd_pizarra_salir', { p_usuario: usuario, p_contrasena: contrasena, p_cama: cama });
+export const pdPizarraAsignar = (clave: string, carros: string[], llamados: string[]) => rpc<unknown>('pd_pizarra_asignar', { p_clave: clave, p_carros: carros, p_llamados: llamados });
+export const pdPizarraAviso = (texto: string) => rpc<unknown>('pd_pizarra_aviso', { p_texto: texto });
+/** Quiénes durmieron esa noche según la pizarra, para prellenar el libro de guardia. */
+export const pdPizarraDeNoche = (fecha: string) => rpc<T.NochePizarra>('pd_pizarra_de_noche', { p_fecha: fecha });
+
 // ── Panel admin ──
 export const pdAdminMenusDe = () => rpc<T.MenusAdmin>('pd_admin_menus_de');
 export const pdAdminMenusUsuarios = () => rpc<Record<string, T.MenuAdmin[]>>('pd_admin_menus_usuarios');
@@ -132,3 +146,18 @@ export function escucharInventario(alCambiar: () => void): () => void {
     .subscribe();
   return () => { void supabase.removeChannel(canal); };
 }
+
+/** Aviso «la pizarra cambió» entre equipos, sin datos: cada uno vuelve a pedirla. Si el aviso no llega, se actualiza igual cada pocos segundos. */
+const canalPizarra = () => supabase.channel('pizarra-guardia');
+let canalAbierto: ReturnType<typeof canalPizarra> | null = null;
+const oyentesPizarra = new Set<() => void>();
+export function escucharPizarra(alCambiar: () => void): () => void {
+  if (ES_MOCK) return () => {};
+  oyentesPizarra.add(alCambiar);
+  canalAbierto ??= canalPizarra().on('broadcast', { event: 'cambio' }, () => oyentesPizarra.forEach((f) => f())).subscribe();
+  return () => {
+    oyentesPizarra.delete(alCambiar);
+    if (!oyentesPizarra.size && canalAbierto) { void supabase.removeChannel(canalAbierto); canalAbierto = null; }
+  };
+}
+export function avisarPizarra() { void canalAbierto?.send({ type: 'broadcast', event: 'cambio', payload: {} }); }

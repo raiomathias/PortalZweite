@@ -223,6 +223,27 @@ for (let i = 0, d = '2026-10-03'; d <= '2026-11-29'; i++, d = D.addDays(d, i % 2
     integrantes: GRUPOS[k][2].concat(REF[k]).map(corto), orden: 'OD N°21 – 2026' });
 });
 let TURNO_DIA_N = 200;
+// Pizarra de la guardia nocturna (como sql/pizarra_guardia.sql). El reloj del mock (15:42) muestra la noche de hoy.
+// Cualquier contraseña menos «mala» sirve. Quien usa el mock siempre puede asignar salidas.
+const fila = (cama, usuario, tipo, reemplaza, carros, llamados, noche) => ({ cama, usuario, tipo, reemplaza, carros, llamados, noche: noche || D.HOY });
+const PIZARRA = { aviso: 'Mantener orden y limpieza', codigo: '00000000-0000-4000-8000-0000000000aa', camas: [
+  fila(1, '226', null, null, ['HX-2'], ['Incendio', 'Rescate', 'Mat-Pel', 'Gas', 'Otros']), fila(3, '227', null, null, ['B-2', 'HX-2'], ['Incendio', 'Mat-Pel']),
+  fila(5, '228', null, null, ['H-2'], ['Rescate']), fila(8, '244', 'apoyo', null, ['B-2'], ['Incendio'], D.addDays(D.HOY, -1)), fila(10, '231', 'reemplazo', '230', [], []),
+] };
+const personaDe = n => { const l = PERS().filter(p => plano(n).split(' ').every(w => plano(p[1]).split(' ').includes(w))); return l.length === 1 ? l[0][0] : null; };
+const turnoPizarra = () => { const s = TURNOS.find(t => t.desde <= D.HOY && t.hasta >= D.HOY); return { oficial: s.oficial, grupo: Number(s.oficial.slice(-1)), responsable: s.responsable, responsable_clave: personaDe(s.responsable), orden: s.orden,
+  personas: [s.responsable, ...s.integrantes, s.refuerzo_viernes].map(n => ({ nombre: n, clave: personaDe(n) })) }; };
+const filaPizarra = (c, t) => ({ cama: c.cama, clave: c.usuario, nombre: nombre(c.usuario), estado: t.personas.some(p => p.clave === c.usuario) ? 'turno' : c.tipo || 'apoyo', reemplaza: c.reemplaza, reemplaza_nombre: c.reemplaza && nombre(c.reemplaza),
+  carros: c.carros, llamados: c.llamados, anotado_en: c.noche + 'T20:10:00-03:00', noche: c.noche });
+function pizarra() {
+  const t = turnoPizarra(), mes = D.HOY.slice(0, 7), n = {};
+  D.guardias.filter(g => g.tipo === 'Nocturna' && g.fecha.startsWith(mes)).forEach(g => new Set(g.integrantes.filter(i => i.de_turno).map(i => i.clave)).forEach(c => { n[c] = (n[c] || 0) + 1; }));
+  return { fecha: D.HOY, mes, aviso: PIZARRA.aviso, turno: t, camas: PIZARRA.camas.slice().sort((a, b) => a.cama - b.cama).map(c => filaPizarra(c, t)),
+    top_emergencias: ranking(mes + '-01', mes + '-30').top.slice(0, 3).map(x => ({ clave: x.clave, nombre: x.nombre, n: x.total })),
+    top_guardias: Object.keys(n).map(c => ({ clave: c, nombre: nombre(c), n: n[c] })).sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre)).slice(0, 3) };
+}
+const malo = message => ({ __error: { message, code: 'P0001' } });
+
 
 function handle(name, a) {
   a = a || {};
@@ -315,6 +336,31 @@ function handle(name, a) {
       const g = D.guardias.find(x => x.fecha === a.p_fecha && x.tipo === a.p_tipo);
       return g || null;
     }
+    case 'pd_pizarra': return { ...pizarra(), mando: true };
+    case 'pd_pizarra_tv': return a.p_codigo === PIZARRA.codigo ? pizarra() : malo('Este enlace de la pizarra ya no es válido');
+    case 'pd_pizarra_enlace_tv': return PIZARRA.codigo;
+    case 'pd_pizarra_aviso': PIZARRA.aviso = String(a.p_texto || '').trim(); return { ok: true };
+    case 'pd_pizarra_asignar': {
+      const c = PIZARRA.camas.find(x => x.usuario === a.p_clave);
+      if (!c) return malo('Esa persona ya no está en la pizarra');
+      c.carros = a.p_carros; c.llamados = a.p_llamados; return { ok: true };
+    }
+    case 'pd_pizarra_anotar': case 'pd_pizarra_salir': {
+      const u = String(a.p_usuario || '').trim(), c = PIZARRA.camas.find(x => x.cama === a.p_cama);
+      if (a.p_contrasena === 'mala' || !D.P[u]) return malo('Usuario o contraseña incorrectos');
+      if (name === 'pd_pizarra_salir') {
+        if (!c) return malo('La cama ' + a.p_cama + ' ya está libre');
+        if (c.usuario !== u) return malo('Esta cama es de ' + nombre(c.usuario) + '. Solo esa persona puede eliminarse.');
+        PIZARRA.camas.splice(PIZARRA.camas.indexOf(c), 1); return { ok: true, nombre: nombre(u), cama: a.p_cama };
+      }
+      if (c) return malo('La cama ' + a.p_cama + ' ya la tiene ' + nombre(c.usuario));
+      const t = turnoPizarra(), antes = PIZARRA.camas.find(x => x.usuario === u), deTurno = t.personas.some(p => p.clave === u);
+      const tipo = deTurno ? null : a.p_tipo || (antes && antes.tipo) || null;
+      if (!deTurno && !tipo) return { falta_tipo: true, nombre: nombre(u), reemplazables: t.personas.filter(p => p.clave && !PIZARRA.camas.some(x => x.usuario === p.clave || x.reemplaza === p.clave)) };
+      if (antes) { antes.cama = a.p_cama; } else PIZARRA.camas.push(fila(a.p_cama, u, tipo, tipo === 'reemplazo' ? a.p_reemplaza : null, [], []));
+      return { ok: true, nombre: nombre(u), cama: a.p_cama, cambio: !!antes };
+    }
+    case 'pd_pizarra_de_noche': { const p = pizarra(); return { responsable_clave: p.turno.responsable_clave, personas: a.p_fecha === D.HOY ? p.camas : [] }; }
     case 'pd_sugerencia_guardia': {
       const anterior = D.guardias.filter(x => x.tipo === a.p_tipo && x.fecha < a.p_fecha && x.fecha >= D.addDays(a.p_fecha, -31)).sort((x, y) => (x.fecha < y.fecha ? 1 : -1))[0] || null;
       const d = TURNOS_DIA.find(t => t.fecha === a.p_fecha && t.tipo === a.p_tipo);

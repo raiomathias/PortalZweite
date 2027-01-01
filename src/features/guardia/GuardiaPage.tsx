@@ -5,7 +5,7 @@ import { CalendarSearch, Moon, Sun } from 'lucide-react';
 import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
 import { Pagina, Titulo } from '@/components/layout/Pagina';
-import { Aviso, Button, ErrorState, FechaInput, Field, ListaSkeleton, Segmented, Skeleton, TRAZO, useConfirmar } from '@/components/ui';
+import { Aviso, Button, ErrorState, FechaInput, Field, ListaSkeleton, Segmented, Skeleton, Tabs, TRAZO, useConfirmar } from '@/components/ui';
 import { borrarBorradorGuardia, guardarBorradorGuardia, leerBorradorGuardia } from '@/lib/borradorGuardia';
 import { fFecha, fFechaDia, fFechaHora, horaActual, hoyISO, sumarDias } from '@/lib/fechas';
 import { cn } from '@/lib/formato';
@@ -13,6 +13,9 @@ import { guardiaDelMomento } from '@/lib/guardiaHorario';
 import { useProteccionSalida } from '@/lib/useProteccionSalida';
 import { desdeGuardia, FormularioGuardia, mismaGuardia, type Base, type FormGuardia, type Tipo } from './FormularioGuardia';
 import { useGuardiaPropuesta } from './usePropuesta';
+
+/** Registrar la guardia o ver la pizarra de camas. */
+export const PestanasGuardia = () => <Tabs etiqueta="Guardia" tabs={[{ a: '/guardia', texto: 'Registrar', fin: true }, { a: '/guardia/pizarra', texto: 'Pizarra' }]} />;
 
 interface Momento { fecha: string; tipo: Tipo }
 interface Cargada {
@@ -96,6 +99,7 @@ function Guardia({ inicial }: { inicial: Momento }) {
 
   return (
     <Pagina titulo="Registrar guardia" atras="/" sinNav formulario>
+      <PestanasGuardia />
       <Accesos actual={{ fecha, tipo }} otra={otra} onElegir={(m) => void cambiar(m).then((ok) => { if (ok) setOtra(false); })} onOtra={() => setOtra(true)} />
       {otra && (
         <div className="grid gap-3 sm:grid-cols-2">

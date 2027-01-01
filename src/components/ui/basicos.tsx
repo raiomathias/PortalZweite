@@ -101,7 +101,7 @@ export function SelectorNumero({ etiqueta, valor, opciones, onCambio }: { etique
   return (
     <div className="flex items-center gap-2.5">
       <span className="text-[13px] font-semibold text-tinta2">{etiqueta}</span>
-      <div role="group" aria-label={etiqueta} className="flex gap-1">
+      <div role="group" aria-label={etiqueta} className="flex flex-wrap gap-1">
         {opciones.map((o) => (
           <button key={o} type="button" aria-pressed={valor === o} onClick={() => onCambio(o)}
             className={cn('size-[34px] rounded-lg border text-[13px] font-semibold', valor === o ? 'border-boton bg-boton text-white' : 'border-linea bg-surf')}>{o}</button>

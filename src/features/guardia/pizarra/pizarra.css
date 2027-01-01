@@ -1,0 +1,64 @@
+/* Tablero de la entrada: copia la pizarra física. Siempre claro, y todo en «em» para que crezca con la pantalla. */
+.pzb { container-type: inline-size; width: 100%; color: #111418; }
+.pzb-hoja { background: #fff; font-size: 14px; line-height: 1.35; padding: 1.2em; display: flex; flex-direction: column; gap: 1em; }
+.pzb h2, .pzb h3, .pzb .f { font-family: var(--font-titulo); font-weight: 700; line-height: 1.1; }
+.pzb-cab { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) 3.6em; gap: 0.6em; align-items: center; text-align: center; }
+.pzb-cab img { height: auto !important; width: 100% !important; }
+.pzb-cab h2 { font-size: 1.9em; letter-spacing: 0.03em; }
+.pzb-cab p { font-size: 0.93em; line-height: 1.3; }
+.pzb-ban { height: 0.55em; background: linear-gradient(#111 33.3%, #c81e1e 33.3% 66.6%, #f2c318 66.6%); }
+.pzb-mando { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 1.4em; }
+.pzb-mando div { min-width: 0; border-bottom: 2px solid #111418; padding-bottom: 0.1em; }
+.pzb-mando dt { font-size: 0.93em; color: #465365; }
+.pzb-mando dd { font: 700 1.55em/1.2 var(--font-titulo); color: #b31919; }
+.pzb-zs { display: grid; gap: 1.1em; }
+.pzb-z h3 { font-size: 1.3em; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.3em; }
+.pzb-z h3 small { font: 600 0.8em var(--font-sans); color: #15803d; }
+.pzb-ths { display: none; }
+.pzb-z ul { border: 2px solid #111418; }
+.pzb-z li { position: relative; display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: center; min-height: 3.3em; border-top: 1px solid #7c8794; }
+.pzb-z li:first-child { border-top: 0; }
+.pzb-n { align-self: stretch; grid-row: span 2; display: grid; place-items: center; font-weight: 600; background: #eaf1fa; border-right: 1px solid #7c8794; }
+.pzb-q { min-width: 0; padding: 0.2em 0.5em; line-height: 1.2; text-align: left; }
+.pzb-q b { display: block; font: 700 1.4em/1.1 var(--font-titulo); color: #b31919; overflow-wrap: anywhere; }
+.pzb-q span { font-size: 0.9em; color: #465365; }
+.pzb-libre .pzb-q { color: #15803d; font-weight: 600; }
+/* El botón cubre la fila completa: toda la cama se puede tocar. */
+button.pzb-q::after { content: ''; position: absolute; inset: 0; }
+button.pzb-q:hover::after { background: #1a64b414; }
+.pzb-v { display: flex; gap: 0.25em; padding-right: 0.35em; }
+.pzb-v i { font: 600 0.8em/1 var(--font-titulo); padding: 0.5em 0.3em; border-radius: 0.25em; background: #fff; color: #5e6b7c; border: 1px solid #c3ccd8; }
+.pzb-v i.on { background: #0b2a52; color: #fff; border-color: #0b2a52; }
+.pzb-s { grid-column: 2 / -1; padding: 0 0.5em 0.35em; line-height: 1.2; font-weight: 600; color: #14508f; overflow-wrap: anywhere; }
+.pzb-s.falta { color: #b45309; font-weight: 500; }
+.pzb-nuevo { animation: pzb-nuevo 4s ease-out; }
+@keyframes pzb-nuevo { 0%, 45% { background: #f2c318; } }
+.pzb-info { border: 2px solid #111418; padding: 0.5em 0.7em; }
+.pzb-info span { font-size: 0.93em; color: #465365; }
+.pzb-info p { min-height: 1.25em; font: 600 1.35em/1.25 var(--font-titulo); color: #14508f; overflow-wrap: anywhere; }
+.pzb-tops { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; }
+.pzb-tops section { min-width: 0; background: #0b2a52; color: #fff; padding: 0.8em 0.9em; border-radius: 0.3em; }
+.pzb-tops h3 { font-size: 1.3em; }
+.pzb-tops ol { margin-top: 0.4em; }
+.pzb-tops li { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) auto; gap: 0.5em; align-items: baseline; padding: 0.28em 0; border-top: 1px solid #ffffff2e; font-weight: 500; }
+.pzb-tops li b { font: 700 1.35em/1.1 var(--font-titulo); color: #f2c318; }
+.pzb-tops p { margin-top: 0.4em; color: #c4d8f0; }
+.pzb-lema { text-align: center; font-style: italic; font-size: 0.95em; }
+@container (min-width: 540px) {
+  .pzb-hoja { font-size: clamp(12px, 2.1cqw, 40px); }
+  .pzb-cab { grid-template-columns: 4.6em minmax(0, 1fr) 5em; gap: 1em; }
+  .pzb-cab h2 { font-size: 2.5em; }
+  .pzb-mando { grid-template-columns: 1.25fr 1.25fr 0.8fr 1.25fr; }
+  .pzb-z li, .pzb-ths { grid-template-columns: 2.6em minmax(0, 1.15fr) 8.6em minmax(0, 1fr); }
+  .pzb-ths { display: grid; font-size: 0.9em; color: #465365; }
+  .pzb-ths span:nth-child(2), .pzb-ths span:last-child { padding-left: 0.5em; }
+  .pzb-n { grid-row: auto; }
+  .pzb-s { grid-column: auto; padding: 0.2em 0.5em; border-left: 1px solid #c3ccd8; }
+}
+/* Televisor vertical: llena la pantalla sin barras. `--an` y `--al` son el ancho y alto ya girados. */
+.pzb-tv { position: fixed; inset: 0; overflow: hidden; background: #fff; cursor: none; }
+.pzb-marco { --an: 100vw; --al: 100vh; position: absolute; top: 50%; left: 50%; width: min(var(--an), calc(var(--al) * 0.62)); height: var(--al); transform: translate(-50%, -50%); }
+.pzb-marco[data-giro='90'] { --an: 100vh; --al: 100vw; transform: translate(-50%, -50%) rotate(90deg); }
+.pzb-marco[data-giro='270'] { --an: 100vh; --al: 100vw; transform: translate(-50%, -50%) rotate(270deg); }
+.pzb-marco .pzb-hoja { min-height: var(--al); justify-content: space-between; font-size: min(calc(var(--an) * 0.021), calc(var(--al) * 0.0119)); }
+@media (prefers-reduced-motion: reduce) { .pzb-nuevo { animation: none; } }
