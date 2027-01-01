@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import * as api from '@/api';
 import type { AsignacionCargo, Cargo, CargosDatos, Persona } from '@/api/types';
-import { Aviso, Button, Card, FechaInput, Field, PersonaPicker, Select, Sheet, TRAZO, useToast } from '@/components/ui';
-import { titularEn, type TramoCargo } from '@/lib/cargos';
-import { diasEntre, fFecha, sumarDias } from '@/lib/fechas';
+import { Aviso, Button, Card, FechaInput, Field, HoraInput, PersonaPicker, Select, Sheet, TRAZO, useToast } from '@/components/ui';
+import { estadoTramo, fFechaCargo, titularEn, type TramoCargo } from '@/lib/cargos';
+import { diasEntre, esHora, fFecha, horaActual, sumarDias } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
 import { msgError } from './comunes';
 
@@ -12,14 +12,16 @@ type Decision = '' | 'mantiene' | 'cambia' | 'vacante';
 interface Fila { decision: Decision; persona: Persona | null }
 interface Props { datos: CargosDatos; tramos: TramoCargo[]; hoy: string; nombreDe: (u: string, n?: string | null) => string }
 
+const estado = (a: AsignacionCargo) => estadoTramo({ desde: a.desde, hasta: a.hasta, desdeHora: a.desde_hora, hastaHora: a.hasta_hora });
+
 /** Mismo día N años después, menos un día: 01-01-2027 → 31-12-2028. */
 const finDe = (desde: string, anios = 2) => sumarDias(`${Number(desde.slice(0, 4)) + anios}${desde.slice(4) === '-02-29' ? '-03-01' : desde.slice(4)}`, -1);
 
 /** Inicio propuesto: lo ya preparado; si no, el día después del último «hasta» vigente; si no, el próximo 1 de enero. */
 function inicioPropuesto(asignaciones: AsignacionCargo[], hoy: string): string {
-  const futuras = asignaciones.filter((a) => a.desde > hoy).map((a) => a.desde).sort();
+  const futuras = asignaciones.filter((a) => estado(a) === 'proximo').map((a) => a.desde).sort();
   if (futuras.length) return futuras[0];
-  const fines = asignaciones.filter((a) => a.desde <= hoy && a.hasta && a.hasta >= hoy).map((a) => a.hasta!).sort();
+  const fines = asignaciones.filter((a) => estado(a) === 'vigente' && a.hasta).map((a) => a.hasta!).sort();
   return fines.length ? sumarDias(fines[fines.length - 1], 1) : `${Number(hoy.slice(0, 4)) + 1}-01-01`;
 }
 
@@ -27,18 +29,19 @@ function inicioPropuesto(asignaciones: AsignacionCargo[], hoy: string): string {
 export function HojaPeriodo({ abierto, onCerrar, onGuardado, datos, tramos, hoy, nombreDe, personas }: Props & { abierto: boolean; onCerrar: () => void; onGuardado: () => Promise<unknown>; personas: Persona[] }) {
   const toast = useToast();
   const [desde, setDesde] = useState('');
+  const [hora, setHora] = useState('00:00');
   const [hasta, setHasta] = useState('');
   const [filas, setFilas] = useState<Record<string, Fila>>({});
   const [ocupado, setOcupado] = useState(false);
-  const preparadas = datos.asignaciones.filter((a) => a.desde > hoy);
-  const titular = (c: Cargo) => titularEn(tramos, c.clave, hoy);
+  const preparadas = datos.asignaciones.filter((a) => estado(a) === 'proximo');
+  const titular = (c: Cargo) => titularEn(tramos, c.clave);
   const persona = (u: string, n?: string | null): Persona => personas.find((p) => p.clave === u) ?? { clave: u, nombre: nombreDe(u, n) };
 
   useEffect(() => {
     if (!abierto) return;
     const d = inicioPropuesto(datos.asignaciones, hoy);
     const previa = preparadas.find((a) => a.desde === d);
-    setDesde(d); setHasta(previa ? previa.hasta ?? '' : finDe(d));
+    setDesde(d); setHora(previa?.desde_hora || '00:00'); setHasta(previa ? previa.hasta ?? '' : finDe(d));
     setFilas(Object.fromEntries(datos.cargos.map((c): [string, Fila] => {
       const t = titular(c), a = preparadas.filter((x) => x.cargo === c.clave).sort((x, y) => x.desde.localeCompare(y.desde))[0];
       if (a) return [c.clave, a.usuario === t ? { decision: 'mantiene', persona: null } : { decision: 'cambia', persona: persona(a.usuario, a.nombre) }];
@@ -53,12 +56,17 @@ export function HojaPeriodo({ abierto, onCerrar, onGuardado, datos, tramos, hoy,
   // Una persona en dos cargos a la vez es posible, pero suele ser un error.
   const repetidas = useMemo(() => {
     const m = new Map<string, string[]>();
-    datos.cargos.forEach((c) => { const f = filas[c.clave]; const u = f?.decision === 'mantiene' ? titularEn(tramos, c.clave, hoy) : f?.decision === 'cambia' ? f.persona?.clave : null; if (u) m.set(u, [...(m.get(u) ?? []), c.nombre]); });
+    datos.cargos.forEach((c) => { const f = filas[c.clave]; const u = f?.decision === 'mantiene' ? titularEn(tramos, c.clave) : f?.decision === 'cambia' ? f.persona?.clave : null; if (u) m.set(u, [...(m.get(u) ?? []), c.nombre]); });
     return Array.from(m.entries()).filter(([, l]) => l.length > 1);
-  }, [filas, datos, tramos, hoy]);
+  }, [filas, datos, tramos]);
+
+  const conHora = !!hora && hora !== '00:00';
+  const yaRige = desde === hoy && conHora && hora <= horaActual();
 
   const guardar = async () => {
-    if (!desde || desde <= hoy) { toast.error('El próximo período debe empezar después de hoy.'); return; }
+    if (!desde || desde < hoy) { toast.error('El período debe empezar hoy o después.'); return; }
+    if (hora && !esHora(hora)) { toast.error('Escribe la hora como HH:MM (24 horas).'); return; }
+    if (desde === hoy && (!hora || hora === '00:00')) { toast.error('Para un cambio de hoy, indica la hora.'); return; }
     if (hasta && hasta < desde) { toast.error('«Hasta» no puede ser anterior a «Desde».'); return; }
     const sinPersona = datos.cargos.find((c) => filas[c.clave]?.decision === 'cambia' && !filas[c.clave].persona);
     if (sinPersona) { toast.error(`Elige quién asume como ${sinPersona.nombre}.`); return; }
@@ -68,18 +76,19 @@ export function HojaPeriodo({ abierto, onCerrar, onGuardado, datos, tramos, hoy,
     });
     if (!lista.length) { toast.error('Define al menos un cargo.'); return; }
     setOcupado(true);
-    try { await api.pdAdminPeriodoGuardar(desde, hasta || null, lista); toast.ok(`Período preparado: entra en vigencia el ${fFecha(desde)} a las 00:00.`); await onGuardado(); onCerrar(); }
+    try { await api.pdAdminPeriodoGuardar(desde, hasta || null, lista, hora); toast.ok(yaRige ? `Cambio guardado: rige desde hoy a las ${hora}.` : `Período preparado: entra en vigencia el ${fFecha(desde)} a las ${hora || '00:00'}.`); await onGuardado(); onCerrar(); }
     catch (e) { toast.error(msgError(e)); } finally { setOcupado(false); }
   };
 
   return (
-    <Sheet abierto={abierto} onCerrar={() => { if (!ocupado) onCerrar(); }} ancho="lg" completa titulo="Próximo período" descripcion="Entra en vigencia solo, a las 00:00 del día de inicio."
+    <Sheet abierto={abierto} onCerrar={() => { if (!ocupado) onCerrar(); }} ancho="lg" completa titulo="Próximo período" descripcion="Entra en vigencia solo, en la fecha y hora de inicio (hora de Chile). Sirve también para un cambio hecho hoy."
       pie={<><Button variante="secundario" disabled={ocupado} onClick={onCerrar}>Cancelar</Button><Button cargando={ocupado} onClick={() => void guardar()}>Guardar período</Button></>}>
-      <div className="grid grid-cols-2 gap-3">
-        <Field etiqueta="Desde" htmlFor="pp-desde"><FechaInput id="pp-desde" value={desde} min={sumarDias(hoy, 1)} onChange={(v) => { if (v === desde) return; if (v && hasta === (desde ? finDe(desde) : '')) setHasta(finDe(v)); setDesde(v); }} /></Field>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Field etiqueta="Desde" htmlFor="pp-desde"><FechaInput id="pp-desde" value={desde} min={hoy} onChange={(v) => { if (v === desde) return; if (v && hasta === (desde ? finDe(desde) : '')) setHasta(finDe(v)); setDesde(v); }} /></Field>
+        <Field etiqueta="Hora de inicio" htmlFor="pp-hora"><HoraInput id="pp-hora" value={hora} onChange={setHora} /></Field>
         <Field etiqueta="Hasta" htmlFor="pp-hasta" opcional><FechaInput id="pp-hasta" value={hasta} onChange={setHasta} /></Field>
       </div>
-      {desde > hoy && <p className="text-[12.5px] text-tinta2">En los cargos que definas, el titular de hoy sigue hasta el {fFecha(sumarDias(desde, -1))}.</p>}
+      {desde && (desde > hoy || conHora) && <p className="text-[12.5px] text-tinta2">En los cargos que definas, el titular actual sigue hasta el {conHora ? fFechaCargo(desde, hora) : fFecha(sumarDias(desde, -1))}.</p>}
       {preparadas.length > 0 && <Aviso tono="info">Ya hay un período preparado. Al guardar se reemplaza en los cargos que definas aquí.</Aviso>}
       <div className="flex flex-col gap-2.5">
         {datos.cargos.map((c) => {
@@ -134,8 +143,8 @@ export function LineaTiempo({ datos, hoy, nombreDe }: Omit<Props, 'tramos'>) {
               <span className="w-[128px] shrink-0 pr-2 text-[12.5px] leading-tight"><b>{c.clave}</b> {c.nombre}</span>
               <div className="relative h-8 flex-1">
                 {l.filter((a) => a.cargo === c.clave && (a.hasta ?? '9999') >= ini).map((a) => {
-                  const izq = x(a.desde), der = a.hasta ? x(sumarDias(a.hasta, 1)) : 100, futura = a.desde > hoy, vigente = !futura && (!a.hasta || a.hasta >= hoy);
-                  const txt = `${nombreDe(a.usuario, a.nombre)} (${a.usuario}), desde ${fFecha(a.desde)}${a.hasta ? ` hasta ${fFecha(a.hasta)}` : ', sin término'}`;
+                  const izq = x(a.desde), der = a.hasta ? x(a.hasta_hora ? a.hasta : sumarDias(a.hasta, 1)) : 100, futura = estado(a) === 'proximo', vigente = estado(a) === 'vigente';
+                  const txt = `${nombreDe(a.usuario, a.nombre)} (${a.usuario}), desde ${fFechaCargo(a.desde, a.desde_hora)}${a.hasta ? ` hasta ${fFechaCargo(a.hasta, a.hasta_hora)}` : ', sin término'}`;
                   return (
                     <div key={a.id} title={txt} className={cn('absolute inset-y-0.5 flex items-center overflow-hidden rounded-[7px] border px-1.5 text-[12px]',
                       vigente ? 'border-boton bg-boton font-medium text-white' : futura ? 'border-dashed border-boton bg-pri-soft text-pri-ink' : 'border-linea bg-surf2 text-tinta2')} style={{ left: `${izq}%`, width: `calc(${Math.max(der - izq, 0.6)}% - 2px)` }}>

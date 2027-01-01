@@ -38,7 +38,7 @@ export function SeccionUnidades({ form, set }: { form: ParteForm; set: (c: Parti
   const [nueva, setNueva] = useState('');
   const base = dir.conductores.length ? dir.conductores : dir.todos;
   // Claves radiales de los cargos (si quien lo tenía en la fecha del parte es conductor).
-  const cargos = cargosPara(form.fecha_inicio, base);
+  const cargos = cargosPara(form.fecha_inicio, form.hora_inicio, base);
   const conductores = [...cargos, ...base];
   const personaDe = (clave: string): Persona => cargos.find((p) => p.clave === clave) ?? porClave.get(clave) ?? { clave, nombre: clave };
   const agregar = () => {

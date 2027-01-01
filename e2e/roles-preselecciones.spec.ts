@@ -8,7 +8,7 @@ test('Roles: editar permisos del Ayudante y asignar personas', async ({ page }) 
   const ayudante = page.locator('[data-rol="ayudante"]');
   await expect(ayudante.getByRole('heading', { name: 'Ayudante' })).toBeVisible();
   await expect(page.locator('[data-rol="oficial"]')).toBeVisible();
-  await ayudante.getByRole('switch', { name: 'Ver Guardias (Ayudante)' }).click();
+  await ayudante.getByRole('switch', { name: 'Guardias (Ayudante)' }).click();
   await ayudante.getByRole('button', { name: 'Asignar personas' }).click();
   await page.getByRole('dialog').getByLabel('Buscar personas').fill('227');
   await page.getByRole('dialog').getByRole('checkbox').first().click();

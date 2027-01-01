@@ -8,11 +8,12 @@ import type { Guardia, GuardiaPayload, Persona } from '@/api/types';
 import { useDirectorio } from '@/auth/sesion';
 import { BarraAcciones } from '@/components/layout/Pagina';
 import {
-  Aviso, Avatar, Badge, Button, Card, ErrorState, Field, IconButton, Input, ListaSkeleton, Marca, PersonaPicker, PersonasMulti, SelectorNumero,
+  Aviso, Avatar, Badge, Button, Card, ErrorState, Field, HoraInput, IconButton, Input, ListaSkeleton, Marca, PersonaPicker, PersonasMulti, SelectorNumero,
   Sheet, Skeleton, Switch, TRAZO, Textarea, useToast, type GrupoPersonas,
 } from '@/components/ui';
-import { fFecha, fHora, sumarDias } from '@/lib/fechas';
-import { seleccionarEmergenciasGuardia } from '@/lib/guardiaEmergencias';
+import { esHora, fFecha, fHora } from '@/lib/fechas';
+import { diasDeGuardia, seleccionarEmergenciasGuardia, type EmergenciaGuardia } from '@/lib/guardiaEmergencias';
+import { horarioHabitual, intervaloGuardia } from '@/lib/guardiaHorario';
 import { CATEGORIAS, cn, plural, type Categoria } from '@/lib/formato';
 import { escribirIntegrante, leerIntegrante } from '@/lib/guardiaEstado';
 
@@ -22,8 +23,8 @@ interface Integrante {
   clave: string; nombre: string; foto_url?: string | null; pieza: string; cama: string; deTurno: boolean;
   inasistencia: boolean; justificada: boolean; motivo: string; atraso: boolean; minutos: string; nota: string;
 }
-export interface FormGuardia { jefe: Integrante | null; conductor: Integrante | null; integrantes: Integrante[]; observaciones: string; partes: number[] }
-export interface Base { version: number | null; uid: string | null; creadoPor: string | null; vinculadas: number[] }
+export interface FormGuardia { jefe: Integrante | null; conductor: Integrante | null; integrantes: Integrante[]; observaciones: string; partes: number[]; /** Horas propias; null = la habitual. */ ingreso: string | null; egreso: string | null }
+export interface Base { version: number | null; uid: string | null; creadoPor: string | null; vinculadas: Guardia['emergencias'] }
 
 const PIEZAS = ['1', '2', '3'], CAMAS = ['1', '2', '3', '4'];
 const CATS: Categoria[] = ['activos', 'honorarios', 'confederados', 'aspirantes'];
@@ -38,17 +39,17 @@ const hacia = (i: Integrante) => escribirIntegrante({ deTurno: i.deTurno, inasis
 
 /** Guardia del servidor → formulario (como `cargarGuardiaExistente`). Si el jefe también es conductor, queda en ambos roles. */
 export function desdeGuardia(g: Guardia | null): { form: FormGuardia; base: Base } {
-  const form: FormGuardia = { jefe: null, conductor: null, integrantes: [], observaciones: g?.observaciones || '', partes: (g?.emergencias ?? []).map((e) => e.parte_id) };
+  const form: FormGuardia = { jefe: null, conductor: null, integrantes: [], observaciones: g?.observaciones || '', partes: (g?.emergencias ?? []).map((e) => e.parte_id), ingreso: g?.hora_ingreso?.slice(0, 5) || null, egreso: g?.hora_egreso?.slice(0, 5) || null };
   for (const i of g?.integrantes ?? []) {
     const d: Integrante = { clave: i.clave, nombre: i.nombre, foto_url: i.foto_url ?? null, pieza: i.pieza || '', cama: i.cama || '', ...desdeServidor(i.de_turno, i.observacion) };
     if (i.es_jefe) form.jefe = d;
     if (i.es_conductor) form.conductor = i.es_jefe ? { ...d } : d;
     if (!i.es_jefe && !i.es_conductor) form.integrantes.push(d);
   }
-  return { form, base: { version: g ? g.version : null, uid: g?.uid ?? null, creadoPor: g?.creado_por ?? null, vinculadas: form.partes.slice() } };
+  return { form, base: { version: g ? g.version : null, uid: g?.uid ?? null, creadoPor: g?.creado_por ?? null, vinculadas: g?.emergencias ?? [] } };
 }
 /** Payload de `pd_guardar_guardia`, idéntico al de la app anterior (incluye `versionBase` y el caso jefe = conductor). */
-function construirPayload(fecha: string, tipo: Tipo, f: FormGuardia, base: Base, parteIds: string[]): GuardiaPayload {
+function construirPayload(fecha: string, tipo: Tipo, f: FormGuardia, base: Base): GuardiaPayload {
   const jefe = f.jefe!, conductor = f.conductor!;
   const mismaClave = jefe.clave === conductor.clave;
   const final = [{ ...jefe, esJefe: true, esConductor: mismaClave }];
@@ -58,7 +59,8 @@ function construirPayload(fecha: string, tipo: Tipo, f: FormGuardia, base: Base,
     fecha, tipo, observaciones: f.observaciones,
     versionBase: base.version === null ? null : String(base.version),
     integrantes: final.map((i) => { const g = hacia(i); return { clave: i.clave, esJefe: i.esJefe, esConductor: i.esConductor, pieza: i.pieza, cama: i.cama, observacion: g.observacion, deTurno: g.deTurno }; }),
-    parteIds,
+    horaIngreso: f.ingreso, horaEgreso: f.egreso,
+    parteIds: f.partes.map(String),
   };
 }
 
@@ -153,16 +155,30 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
   const ocupado = useRef(false);
   const [agregando, setAgregando] = useState(false);
 
+  // Horario: se guarda solo si es distinto del habitual, así cambia solo al mover la guardia de día o de tipo.
+  const habitual = horarioHabitual(tipo, fecha);
+  const ingreso = f.ingreso ?? habitual.ingreso, egreso = f.egreso ?? habitual.egreso;
+  const horasOk = esHora(ingreso) && esHora(egreso) && ingreso !== egreso;
+  const especial = horasOk && (f.ingreso !== null || f.egreso !== null) ? { ingreso, egreso } : undefined;
+  const cambiarHora = (k: 'ingreso' | 'egreso', v: string) => setF((x) => ({ ...x, [k]: v === habitual[k] ? null : v }));
+  const intervalo = horasOk ? intervaloGuardia(tipo, fecha, { ingreso, egreso }) : null;
+  const errHora = (h: string) => (intentado && !esHora(h) ? 'Escribe la hora como HH:MM.' : null);
+
   const emergencias = useQuery({
-    queryKey: ['emergencias-guardia', fecha, tipo],
+    queryKey: ['emergencias-guardia', fecha, tipo, especial ? `${ingreso}-${egreso}` : ''],
     queryFn: async () => {
-      const fechas = tipo === 'Nocturna' ? [fecha, sumarDias(fecha, 1)] : [fecha];
-      const lotes = await Promise.all(fechas.map(async (dia) =>
+      const lotes = await Promise.all(diasDeGuardia(tipo, fecha, especial).map(async (dia) =>
         (await api.pdEmergenciasDelDia(dia)).map((e) => ({ ...e, fecha: dia })),
       ));
-      return seleccionarEmergenciasGuardia(tipo, fecha, lotes.flat());
+      return seleccionarEmergenciasGuardia(tipo, fecha, lotes.flat(), especial);
     },
   });
+  // Las que ya estaban en la guardia (o se marcaron) y no caen en el horario se siguen mostrando: nunca se quitan solas.
+  const conocidas = useRef(new Map<number, { codigo: string; e?: EmergenciaGuardia }>());
+  base.vinculadas.forEach((v) => { if (!conocidas.current.has(v.parte_id)) conocidas.current.set(v.parte_id, { codigo: v.codigo }); });
+  emergencias.data?.forEach((e) => conocidas.current.set(e.parte_id, { codigo: e.codigo, e }));
+  const enHorario = new Set((emergencias.data ?? []).map((e) => e.parte_id));
+  const fuera = Array.from(new Set([...base.vinculadas.map((v) => v.parte_id), ...f.partes])).filter((id) => !enHorario.has(id));
 
   // Todo el personal se puede elegir en ambos roles (como antes); primero se sugieren oficiales o conductores.
   const primero = (lista: Persona[]) => { const s = new Set(lista.map((p) => p.clave)); return [...lista, ...dir.todos.filter((p) => !s.has(p.clave))]; };
@@ -195,13 +211,16 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
       document.getElementById(!f.jefe ? 'gu-jefe' : 'gu-conductor')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
+    if (!horasOk) {
+      toast.error(ingreso === egreso ? 'La hora de egreso debe ser distinta de la de ingreso.' : 'Revisa las horas de ingreso y egreso (HH:MM).');
+      document.getElementById('gu-ingreso')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     const sinMinutos = [f.jefe, f.conductor, ...f.integrantes].find((i) => i && i.atraso && !(Number(i.minutos) > 0));
     if (sinMinutos) { toast.error(`Indica los minutos de atraso de ${sinMinutos.nombre}.`); return; }
-    // Emergencias marcadas de la guardia; si la lista no cargó, se conservan las que ya estaban vinculadas.
-    const parteIds = emergencias.isSuccess ? emergencias.data.filter((e) => f.partes.includes(e.parte_id)).map((e) => String(e.parte_id)) : base.vinculadas.map(String);
     ocupado.current = true; setGuardando(true);
     try {
-      const r = await (guardarFn ?? api.pdGuardarGuardia)(construirPayload(fecha, tipo, f, base, parteIds));
+      const r = await (guardarFn ?? api.pdGuardarGuardia)(construirPayload(fecha, tipo, f, base));
       setBase((b) => ({ ...b, version: r.version, uid: r.uid }));
       toast.ok(`Guardia ${r.uid} guardada (versión ${r.version}).`);
       void qc.invalidateQueries({ queryKey: ['guardia', fecha, tipo] });
@@ -225,6 +244,18 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
         ? <Aviso tono="info" titulo={`Estás editando una guardia existente (versión ${base.version})`}>{base.creadoPor ? `La creó ${base.creadoPor}. ` : ''}Al guardar se registra una nueva versión.</Aviso>
         : <Aviso tono="info" titulo="Guardia nueva">No hay una guardia registrada para esta fecha y tipo. Se creará al guardar.</Aviso>}
 
+      <section aria-labelledby="gu-t-ho" className="flex flex-col gap-2">
+        <h3 id="gu-t-ho" className="eyebrow">Horario de la guardia</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <Field etiqueta="Hora de ingreso" htmlFor="gu-ingreso" error={errHora(ingreso)}><HoraInput id="gu-ingreso" value={ingreso} invalido={!!errHora(ingreso)} onChange={(v) => cambiarHora('ingreso', v)} /></Field>
+          <Field etiqueta="Hora de egreso" htmlFor="gu-egreso" error={errHora(egreso)}><HoraInput id="gu-egreso" value={egreso} invalido={!!errHora(egreso)} onChange={(v) => cambiarHora('egreso', v)} /></Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 text-[12.5px] text-tinta2">
+          <p className="min-w-0 flex-1 basis-[200px]">{f.ingreso === null && f.egreso === null ? 'Horario habitual. Cámbialo solo si esta guardia fue especial.' : 'Horario especial.'}{intervalo && intervalo.fin.slice(0, 10) !== fecha && ` Termina el ${fFecha(intervalo.fin)}.`}</p>
+          {(f.ingreso !== null || f.egreso !== null) && <Button variante="fantasma" tam="sm" className="h-11" onClick={() => setF((x) => ({ ...x, ingreso: null, egreso: null }))}>Volver al habitual ({habitual.ingreso}–{habitual.egreso})</Button>}
+        </div>
+      </section>
+
       <section aria-labelledby="gu-t-em" className="flex flex-col gap-2">
         <h3 id="gu-t-em" className="eyebrow">Emergencias de la guardia</h3>
         {emergencias.isPending ? <Skeleton className="h-[62px] rounded-[14px]" />
@@ -237,12 +268,25 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
                 return (
                   <button key={e.parte_id} type="button" role="checkbox" aria-checked={on} onClick={() => alternarParte(e.parte_id)} className="flex min-h-[56px] w-full items-center gap-3 border-b border-linea px-3 py-2.5 text-left last:border-b-0 hover:bg-surf2">
                     <Marca activa={on} />
-                    <span className="min-w-0 flex-1"><b>{e.codigo}</b> · {e.tipo_acto}<span className="block truncate text-[12.5px] text-tinta2"><span className="tabular-nums">{e.fecha !== fecha ? `${fFecha(e.fecha)} · ` : ''}{fHora(e.hora_inicio)}</span> · Mando: {nombreDe(e.mando, e.fecha)}{nombreDe(e.mando, e.fecha) !== e.mando && ` (${e.mando})`}</span></span>
+                    <span className="min-w-0 flex-1"><b>{e.codigo}</b> · {e.tipo_acto}<span className="block truncate text-[12.5px] text-tinta2"><span className="tabular-nums">{e.fecha !== fecha ? `${fFecha(e.fecha)} · ` : ''}{fHora(e.hora_inicio)}</span> · Mando: {nombreDe(e.mando, e.fecha, e.hora_inicio)}{nombreDe(e.mando, e.fecha, e.hora_inicio) !== e.mando && ` (${e.mando})`}</span></span>
                   </button>
                 );
               })}
             </div>
           ) : <Card className="text-[13.5px] text-tinta2">No hay emergencias registradas en el horario de esta guardia.</Card>}
+        {!emergencias.isPending && fuera.length > 0 && (
+          <div role="group" aria-label="Otras emergencias de esta guardia" className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+            {fuera.map((id) => {
+              const on = f.partes.includes(id), c = conocidas.current.get(id);
+              return (
+                <button key={id} type="button" role="checkbox" aria-checked={on} onClick={() => alternarParte(id)} className="flex min-h-[56px] w-full items-center gap-3 border-b border-linea px-3 py-2.5 text-left last:border-b-0 hover:bg-surf2">
+                  <Marca activa={on} />
+                  <span className="min-w-0 flex-1"><b>{c?.codigo ?? `Parte ${id}`}</b>{c?.e && ` · ${c.e.tipo_acto}`}<span className="block text-[12.5px] text-tinta2">{emergencias.isSuccess ? 'Fuera del horario de esta guardia; se mantiene si no la desmarcas.' : 'Ya estaba en esta guardia.'}</span></span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {emergencias.isSuccess && emergencias.data.length > 0 && <p className="text-xs text-tinta3">Marca las emergencias que ocurrieron durante esta guardia.</p>}
       </section>
 

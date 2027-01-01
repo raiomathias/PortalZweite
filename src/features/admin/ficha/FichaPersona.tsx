@@ -126,7 +126,7 @@ export function FichaPersona({ clave, nivel, accion }: { clave: string; /** Nive
 
   // Solo el administrador puede editar: necesita la ficha completa del usuario y sus menús.
   const usuarios = useQuery({ queryKey: ['admin', 'personal'], queryFn: api.listarUsuarios, enabled: esAdminSistema });
-  const menus = useQuery({ queryKey: ['admin', 'menus-usuarios'], enabled: esAdminSistema, queryFn: async () => { try { return (await api.pdAdminMenusUsuarios()) ?? {}; } catch { return {} as Record<string, MenuAdmin[]>; } } });
+  const menus = useQuery({ queryKey: ['admin', 'menus-usuarios'], enabled: esAdminSistema, queryFn: async (): Promise<Record<string, MenuAdmin[]>> => (await api.pdAdminMenusUsuarios()) ?? {} });
   const usuario: Usuario | undefined = (Array.isArray(usuarios.data) ? usuarios.data : []).find((u) => u.usuario === clave);
 
   const l = useMemo(() => {
@@ -171,7 +171,7 @@ export function FichaPersona({ clave, nivel, accion }: { clave: string; /** Nive
       </Hoja>
       {partePanel}
       <DialogoPdfFicha abierto={pdf} onCerrar={() => setPdf(false)} datos={datos} F={oficial.F} clave={clave} rango={oficial.rango} conRegistros={conRegistros} />
-      {esAdminSistema && <EditorPersona objetivo={editar && usuario ? { modo: 'editar', persona: usuario } : null} menusActuales={menus.data?.[clave] ?? []} onCerrar={() => setEditar(false)} />}
+      {esAdminSistema && <EditorPersona objetivo={editar && usuario ? { modo: 'editar', persona: usuario } : null} menusActuales={menus.isSuccess ? menus.data[clave] ?? [] : undefined} onCerrar={() => setEditar(false)} />}
     </>
   );
 }

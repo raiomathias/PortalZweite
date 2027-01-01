@@ -5,9 +5,9 @@ import * as api from '@/api';
 import type { AsignacionCargo, Cargo, CategoriaCargo, Persona } from '@/api/types';
 import { useCargos, useDirectorio } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
-import { Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, Input, ListaSkeleton, PersonaPicker, Select, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
-import { titularEn } from '@/lib/cargos';
-import { fFecha, hoyISO, sumarDias } from '@/lib/fechas';
+import { Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, HoraInput, IconButton, Input, ListaSkeleton, PersonaPicker, Select, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { estadoTramo, fFechaCargo, inicioTramo, titularEn } from '@/lib/cargos';
+import { esHora, fFecha, hoyISO, sumarDias } from '@/lib/fechas';
 import { msgError } from './comunes';
 import { HojaPeriodo, IconoPeriodo, LineaTiempo } from './PeriodoCargos';
 
@@ -17,7 +17,9 @@ const CATEGORIAS: Array<{ id: CategoriaCargo; titulo: string; singular: string }
   { id: 'operativo', titulo: 'Operativos', singular: 'Operativo' },
   { id: 'administrativo', titulo: 'Administrativos', singular: 'Administrativo' },
 ];
-type EditAsig = { id: number | null; cargo: Cargo; persona: Persona | null; desde: string; hasta: string };
+type EditAsig = { id: number | null; cargo: Cargo; persona: Persona | null; desde: string; hasta: string; desdeHora: string; hastaHora: string };
+/** Datos de la asignación con los nombres que usa `lib/cargos`. */
+const tramo = (a: AsignacionCargo) => ({ desde: a.desde, hasta: a.hasta, desdeHora: a.desde_hora, hastaHora: a.hasta_hora });
 
 /** Claves radiales de los cargos (Capitán 42, Teniente 4° 204…) y quién los tiene en cada período. Solo Administrador de sistema. */
 export default function CargosPage() {
@@ -51,11 +53,12 @@ export default function CargosPage() {
     if (!asig) return;
     if (!asig.persona) { toast.error('Elige a la persona.'); return; }
     if (!asig.desde) { toast.error('Indica desde qué fecha tiene el cargo.'); return; }
-    if (asig.hasta && asig.hasta < asig.desde) { toast.error('«Hasta» no puede ser anterior a «Desde».'); return; }
+    if ((asig.desdeHora && !esHora(asig.desdeHora)) || (asig.hasta && asig.hastaHora && !esHora(asig.hastaHora))) { toast.error('Escribe la hora como HH:MM (24 horas).'); return; }
+    if (asig.hasta && (asig.hasta < asig.desde || (asig.hasta === asig.desde && asig.hastaHora && asig.hastaHora <= (asig.desdeHora || '00:00')))) { toast.error('«Hasta» debe ser posterior a «Desde».'); return; }
     setOcupado(true);
     try {
-      // Al asignar un titular nuevo sin «hasta», la base cierra el período vigente anterior el día antes (todo o nada).
-      await api.pdAdminAsignacionGuardar(asig.id, asig.cargo.clave, asig.persona.clave, asig.desde, asig.hasta || null);
+      // Al asignar un titular nuevo sin «hasta», la base cierra el período abierto anterior justo cuando asume el nuevo (todo o nada).
+      await api.pdAdminAsignacionGuardar(asig.id, asig.cargo.clave, asig.persona.clave, asig.desde, asig.hasta || null, asig.desdeHora, asig.hasta ? asig.hastaHora : '');
       toast.ok('Asignación guardada.'); await refrescar(); setAsig(null);
     } catch (e) { toast.error(msgError(e)); await refrescar(); } finally { setOcupado(false); }
   };
@@ -66,7 +69,7 @@ export default function CargosPage() {
 
   return (
     <>
-      <Titulo detalle="Cada cargo tiene su clave radial. Asigna quién lo tiene y desde cuándo: en estadísticas y PDF, lo registrado con la clave del cargo (mando, conductor) se suma a la clave de voluntario de quien lo tenía en esa fecha. Los titulares operativos tienen los permisos de «Oficial» mientras dura su cargo."
+      <Titulo detalle="Cada cargo tiene su clave radial. Asigna quién lo tiene y desde cuándo: en estadísticas y PDF, lo registrado con la clave del cargo (mando, conductor) se suma a la clave de voluntario de quien lo tenía en esa fecha y hora. Los titulares operativos tienen los permisos de «Oficial» mientras dura su cargo."
         accion={<Button tam="sm" icono={<Plus size={16} strokeWidth={TRAZO} />} onClick={() => setCargo({ original: null, clave: '', nombre: '', orden: String((q.datos.cargos.at(-1)?.orden ?? 0) + 1), categoria: 'operativo' })}>Nuevo cargo</Button>}>Claves radiales</Titulo>
       {q.isPending ? <ListaSkeleton filas={4} />
         : q.isError ? <ErrorState titulo="No se pudieron cargar los cargos" error={q.error} onReintentar={() => void q.refetch()} />
@@ -74,10 +77,10 @@ export default function CargosPage() {
         : <>
         <div className="flex flex-wrap items-center gap-2.5 rounded-[14px] border border-linea bg-surf p-3.5">
           <p className="min-w-0 flex-1 basis-[220px] text-[13.5px]">{(() => {
-            const f = q.datos.asignaciones.filter((a) => a.desde > hoy);
-            return f.length ? <><b>Próximo período preparado:</b> {f.length === 1 ? '1 cargo' : `${f.length} cargos`} desde el {fFecha(f.map((a) => a.desde).sort()[0])} a las 00:00.</> : <>Deja lista la próxima oficialidad: entra en vigencia sola en la fecha que indiques.</>;
+            const f = q.datos.asignaciones.filter((a) => estadoTramo(tramo(a)) === 'proximo').sort((a, b) => inicioTramo(tramo(a)).localeCompare(inicioTramo(tramo(b))));
+            return f.length ? <><b>Próximo período preparado:</b> {f.length === 1 ? '1 cargo' : `${f.length} cargos`} desde el {fFecha(f[0].desde)} a las {f[0].desde_hora || '00:00'}.</> : <>Deja lista la próxima oficialidad: entra en vigencia sola en la fecha y hora que indiques.</>;
           })()}</p>
-          <Button tam="sm" variante="secundario" icono={IconoPeriodo} onClick={() => setPeriodo(true)}>{q.datos.asignaciones.some((a) => a.desde > hoy) ? 'Editar próximo período' : 'Preparar próximo período'}</Button>
+          <Button tam="sm" variante="secundario" icono={IconoPeriodo} onClick={() => setPeriodo(true)}>{q.datos.asignaciones.some((a) => estadoTramo(tramo(a)) === 'proximo') ? 'Editar próximo período' : 'Preparar próximo período'}</Button>
         </div>
         <LineaTiempo datos={q.datos} hoy={hoy} nombreDe={nombreDe} />
         {CATEGORIAS.map((cat) => {
@@ -88,8 +91,8 @@ export default function CargosPage() {
           {!cargos.length && <p className="text-[13px] text-tinta2">No hay cargos en esta categoría.</p>}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {cargos.map((c) => {
-              const lista = q.datos.asignaciones.filter((a) => a.cargo === c.clave).sort((a, b) => b.desde.localeCompare(a.desde));
-              const titular = titularEn(q.tramos, c.clave, hoy);
+              const lista = q.datos.asignaciones.filter((a) => a.cargo === c.clave).sort((a, b) => inicioTramo(tramo(b)).localeCompare(inicioTramo(tramo(a))));
+              const titular = titularEn(q.tramos, c.clave);
               return (
                 <Card key={c.clave} className="flex min-w-0 flex-col gap-3" data-cargo={c.clave}>
                   <div className="flex items-start gap-2">
@@ -106,16 +109,16 @@ export default function CargosPage() {
                       <div key={a.id} className="flex items-center gap-2 border-b border-linea px-3 py-2 last:border-b-0">
                         <div className="min-w-0 flex-1">
                           <b className="block truncate font-medium">{nombreDe(a.usuario, a.nombre)} <span className="font-normal text-tinta2">({a.usuario})</span></b>
-                          <span className="text-[12.5px] text-tinta2">Desde {fFecha(a.desde)}{a.hasta ? ` hasta ${fFecha(a.hasta)}` : ''}</span>
+                          <span className="text-[12.5px] text-tinta2">Desde {fFechaCargo(a.desde, a.desde_hora)}{a.hasta ? ` hasta ${fFechaCargo(a.hasta, a.hasta_hora)}` : ''}</span>
                         </div>
-                        {!a.hasta || a.hasta >= hoy ? (a.desde <= hoy ? <Badge tono="pri">Vigente</Badge> : <Badge>Próximo</Badge>) : null}
-                        <IconButton etiqueta={`Editar la asignación de ${nombreDe(a.usuario, a.nombre)} en ${c.nombre}`} onClick={() => setAsig({ id: a.id, cargo: c, persona: porClave.get(a.usuario) ?? { clave: a.usuario, nombre: a.nombre ?? a.usuario }, desde: a.desde, hasta: a.hasta ?? '' })}><Pencil {...I} /></IconButton>
+                        {{ vigente: <Badge tono="pri">Vigente</Badge>, proximo: <Badge>Próximo</Badge>, anterior: null }[estadoTramo(tramo(a))]}
+                        <IconButton etiqueta={`Editar la asignación de ${nombreDe(a.usuario, a.nombre)} en ${c.nombre}`} onClick={() => setAsig({ id: a.id, cargo: c, persona: porClave.get(a.usuario) ?? { clave: a.usuario, nombre: a.nombre ?? a.usuario }, desde: a.desde, hasta: a.hasta ?? '', desdeHora: a.desde_hora ?? '00:00', hastaHora: a.hasta_hora ?? '' })}><Pencil {...I} /></IconButton>
                         <IconButton etiqueta={`Quitar a ${nombreDe(a.usuario, a.nombre)} de ${c.nombre}`} className="text-peligro" onClick={() => void quitarAsig(a, c)}><Trash2 {...I} /></IconButton>
                       </div>
                     ))}
                     {!lista.length && <p className="px-3 py-3 text-[13px] text-tinta2">Nadie asignado todavía.</p>}
                   </div>
-                  <Button tam="sm" variante="secundario" className="self-start" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setAsig({ id: null, cargo: c, persona: null, desde: hoy, hasta: '' })}>Asignar persona</Button>
+                  <Button tam="sm" variante="secundario" className="self-start" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setAsig({ id: null, cargo: c, persona: null, desde: hoy, hasta: '', desdeHora: '00:00', hastaHora: '' })}>Asignar persona</Button>
                 </Card>
               );
             })}
@@ -149,11 +152,13 @@ export default function CargosPage() {
             <PersonaPicker etiqueta="Persona" valor={asig.persona} onCambio={(persona) => setAsig({ ...asig, persona })} personas={todos} max={4} />
             <div className="grid grid-cols-2 gap-3">
               <Field etiqueta="Desde" htmlFor="as-desde"><FechaInput id="as-desde" value={asig.desde} onChange={(desde) => setAsig({ ...asig, desde })} /></Field>
+              <Field etiqueta="Hora de inicio" htmlFor="as-desde-hora"><HoraInput id="as-desde-hora" value={asig.desdeHora} onChange={(desdeHora) => setAsig({ ...asig, desdeHora })} /></Field>
               <Field etiqueta="Hasta" htmlFor="as-hasta" opcional><FechaInput id="as-hasta" value={asig.hasta} onChange={(hasta) => setAsig({ ...asig, hasta })} /></Field>
+              <Field etiqueta="Hora de término" htmlFor="as-hasta-hora" opcional><HoraInput id="as-hasta-hora" value={asig.hastaHora} disabled={!asig.hasta} onChange={(hastaHora) => setAsig({ ...asig, hastaHora })} /></Field>
             </div>
-            <p className="text-xs text-tinta3">Deja «Hasta» vacío si sigue en el cargo.</p>
-            {asig.id == null && !asig.hasta && q.datos.asignaciones.some((a) => a.cargo === asig.cargo.clave && !a.hasta && a.desde < asig.desde) && (
-              <Aviso tono="info">El período vigente de {nombreDe(q.datos.asignaciones.find((a) => a.cargo === asig.cargo.clave && !a.hasta)!.usuario)} se cerrará el {fFecha(sumarDias(asig.desde, -1))}.</Aviso>
+            <p className="text-xs text-tinta3">Deja «Hasta» vacío si sigue en el cargo. Sin hora de término, el último día va completo.</p>
+            {asig.id == null && !asig.hasta && q.datos.asignaciones.some((a) => a.cargo === asig.cargo.clave && !a.hasta && inicioTramo(tramo(a)) < inicioTramo(asig)) && (
+              <Aviso tono="info">El período vigente de {nombreDe(q.datos.asignaciones.find((a) => a.cargo === asig.cargo.clave && !a.hasta)!.usuario)} se cerrará el {asig.desdeHora && asig.desdeHora !== '00:00' ? fFechaCargo(asig.desde, asig.desdeHora) : fFecha(sumarDias(asig.desde, -1))}.</Aviso>
             )}
           </div>
         )}

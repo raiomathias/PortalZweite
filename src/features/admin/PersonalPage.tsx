@@ -36,7 +36,7 @@ function PersonalAdmin() {
   const [objetivo, setObjetivo] = useState<ObjetivoPersona | null>(null);
   const q = useQuery({ queryKey: ['admin', 'personal'], queryFn: api.listarUsuarios });
   // Si falla la consulta de menús, la lista se muestra igual (sin accesos), como en la app anterior.
-  const menus = useQuery({ queryKey: ['admin', 'menus-usuarios'], queryFn: async () => { try { return (await api.pdAdminMenusUsuarios()) ?? {}; } catch { return {} as Record<string, MenuAdmin[]>; } } });
+  const menus = useQuery({ queryKey: ['admin', 'menus-usuarios'], queryFn: async (): Promise<Record<string, MenuAdmin[]>> => (await api.pdAdminMenusUsuarios()) ?? {} });
   const invit = useQuery({ queryKey: ['admin', 'invitaciones'], queryFn: async () => { try { return (await api.pdAdminInvitaciones()) ?? {}; } catch { return {} as Record<string, EstadoInvitacion>; } } });
   const [invitar, setInvitar] = useState<string[] | null>(null);
   const rolesQ = useQuery({ queryKey: ['admin', 'roles-usuarios'], queryFn: async () => { try { return (await api.pdAdminRolesUsuarios()) ?? {}; } catch { return {} as Record<string, string[]>; } } });
@@ -122,7 +122,7 @@ function PersonalAdmin() {
         )}
       {!q.isPending && !q.isError && lista.length > 0 && <div className="flex flex-col items-stretch lg:items-center">{boton}</div>}
       <Invitaciones abierto={!!invitar} inicial={invitar ?? []} onCerrar={() => setInvitar(null)} personas={todos} estados={invit.data ?? {}} />
-      <EditorPersona objetivo={objetivo} menusActuales={objetivo?.modo === 'editar' ? menusDe(objetivo.persona.usuario) : []} onCerrar={() => setObjetivo(null)} />
+      <EditorPersona objetivo={objetivo} menusActuales={objetivo?.modo === 'editar' ? (menus.isSuccess ? menusDe(objetivo.persona.usuario) : undefined) : []} onCerrar={() => setObjetivo(null)} />
     </>
   );
 }

@@ -7,13 +7,13 @@ import { Titulo } from '@/components/layout/Pagina';
 import { Avatar, Aviso, Badge, Buscador, Button, Consulta, DataTable, EmptyState, Field, Input, Select, Sheet, TRAZO, useToast, type Columna } from '@/components/ui';
 import { plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
-import { Entrada, I, msgError, PieHoja, useInv } from './comunes';
+import { Entrada, I, msgError, PieHoja } from './comunes';
 import { coincide, plano } from '@/lib/buscar';
 
 const CLAVE = ['inv-usuarios'] as const;
 const ROLES = ['Aspirante', 'Voluntario', 'Encargado de material menor', 'Oficial', 'Administrador de sistema'];
 
-/** Contraseña oculta por defecto, con botón para verla. Solo se muestra si el rol tiene permiso y el servidor la envía. */
+/** Contraseña oculta por defecto, con botón para verla. Solo se muestra si el servidor la envía. */
 function Contrasena({ u, visible, alternar }: { u: Usuario; visible: boolean; alternar: () => void }) {
   return (
     <span className="inline-flex items-center gap-1">
@@ -27,21 +27,22 @@ function Contrasena({ u, visible, alternar }: { u: Usuario; visible: boolean; al
 }
 
 export default function Usuarios() {
-  const { permisos } = useInv();
   const esc = useEsEscritorio();
   const q = useQuery({ queryKey: CLAVE, queryFn: api.listarUsuarios });
   const [visibles, setVisibles] = useState<Set<string>>(new Set());
   const [texto, setTexto] = useState('');
   const [nuevo, setNuevo] = useState(false);
   const alternar = (usuario: string) => setVisibles((s) => { const n = new Set(s); if (n.has(usuario)) n.delete(usuario); else n.add(usuario); return n; });
-  const verClaves = (u: Usuario) => permisos.puede_ver_contrasenas === true && u.contrasena != null;
+  // El servidor las envía solo al usuario 214 (`sql/contrasenas_solo_214.sql`); a los demás no les llega ninguna.
+  const hayClaves = (q.data ?? []).some((u) => u.contrasena != null);
+  const verClaves = (u: Usuario) => u.contrasena != null;
 
   const columnas = useMemo<Columna<Usuario>[]>(() => [
     { k: 'nombre', t: 'Nombre', render: (u) => <span className="flex items-center gap-2.5"><Avatar nombre={u.nombre} clave={u.usuario} foto={u.foto_url} tam="sm" /><b className="font-semibold">{u.nombre}</b></span> },
     { k: 'usuario', t: 'Usuario' },
     { k: 'permisos', t: 'Permisos', render: (u) => <Badge tono={u.permisos === 'Administrador de sistema' ? 'pri' : 'neutro'}>{u.permisos}</Badge> },
-    ...(permisos.puede_ver_contrasenas ? [{ k: 'contrasena', t: 'Contraseña', sinOrden: true, valor: () => '', render: (u: Usuario) => (verClaves(u) ? <Contrasena u={u} visible={visibles.has(u.usuario)} alternar={() => alternar(u.usuario)} /> : <span className="text-tinta3">—</span>) }] : []),
-  ], [permisos.puede_ver_contrasenas, visibles]); // eslint-disable-line
+    ...(hayClaves ? [{ k: 'contrasena', t: 'Contraseña', sinOrden: true, valor: () => '', render: (u: Usuario) => (verClaves(u) ? <Contrasena u={u} visible={visibles.has(u.usuario)} alternar={() => alternar(u.usuario)} /> : <span className="text-tinta3">—</span>) }] : []),
+  ], [hayClaves, visibles]); // eslint-disable-line
 
   return (
     <>

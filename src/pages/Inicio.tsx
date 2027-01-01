@@ -8,6 +8,7 @@ import { Pagina } from '@/components/layout/Pagina';
 import { Badge, Skeleton, TRAZO } from '@/components/ui';
 import { fFechaLarga, fHora, horaActual, hoyISO, nombreMes, rangoMes } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
+import { guardiaDelMomento } from '@/lib/guardiaHorario';
 import { cargasVencidas } from '@/lib/inventario';
 import { resumenEnInicio, TarjetaAnual } from '@/features/perfil/resumen/TarjetaAnual';
 import { TarjetaCia, useVeResumenCia } from '@/features/compania/TarjetaCia';
@@ -26,8 +27,8 @@ function Acceso({ a, icono, titulo, children }: { a: string; icono: ReactNode; t
 export default function Inicio() {
   const { sesion, datos, tieneAdmin } = useSesion();
   const hoy = hoyISO();
-  const tipo = (() => { const h = horaActual(); return h >= '08:00' && h < '20:00' ? 'Diurna' : 'Nocturna'; })();
-  const guardia = useQuery({ queryKey: ['guardia', hoy, tipo], queryFn: () => api.pdObtenerGuardia(hoy, tipo) });
+  const { fecha: fechaGuardia, tipo } = guardiaDelMomento(hoy, horaActual());
+  const guardia = useQuery({ queryKey: ['guardia', fechaGuardia, tipo], queryFn: () => api.pdObtenerGuardia(fechaGuardia, tipo) });
   const emergencias = useQuery({ queryKey: ['emergencias-dia', hoy], queryFn: () => api.pdEmergenciasDelDia(hoy) });
   const mes = rangoMes(hoy);
   const ranking = useQuery({ queryKey: ['ranking', mes.desde, mes.hasta], queryFn: () => api.pdRankingAsistencia(mes.desde, mes.hasta) });
@@ -46,7 +47,7 @@ export default function Inicio() {
         <ChevronRight {...I} />
       </Link>
       <div className="grid gap-3 md:grid-cols-2">
-        <Acceso a="/guardia" icono={<BedDouble {...I} />} titulo="Guardia de hoy">
+        <Acceso a="/guardia" icono={<BedDouble {...I} />} titulo={fechaGuardia === hoy ? 'Guardia de hoy' : 'Guardia de anoche'}>
           {guardia.isPending ? <Skeleton className="mt-1 h-[18px] w-40" />
             : guardia.data ? <Badge tono="exito" className="h-auto! min-h-[22px] max-w-full py-0.5 whitespace-normal!"><Check size={13} strokeWidth={2.5} className="shrink-0" />{tipo} · creada por {nombreCorto(guardia.data.creado_por)}</Badge>
             : <span className="text-[12.5px] text-tinta2">Aún no se registra la guardia {tipo.toLowerCase()}</span>}

@@ -14,12 +14,12 @@ export const ROLES = ['Aspirante', 'Voluntario', 'Encargado de material menor', 
 export const MENUS_DELEGABLES: Array<[MenuAdmin, string]> = [['estadisticas', 'Estadísticas'], ['emergencias', 'Emergencias'], ['guardias', 'Guardias'], ['auditoria', 'Auditoría']];
 export const ETIQUETA_MENU: Record<string, string> = Object.fromEntries(MENUS_DELEGABLES);
 
-interface Form { usuario: string; nombre: string; contrasena: string; permisos: string; esEncargado: boolean; esConductor: boolean; lista: boolean; rentado: boolean; categoria: string; menus: MenuAdmin[] }
-const VACIO: Form = { usuario: '', nombre: '', contrasena: '', permisos: 'Aspirante', esEncargado: false, esConductor: false, lista: true, rentado: false, categoria: 'activos', menus: [] };
+interface Form { usuario: string; nombre: string; contrasena: string; permisos: string; esEncargado: boolean; esConductor: boolean; lista: boolean; rentado: boolean; categoria: string; /** null mientras no se toque: así nunca se guarda un acceso que no se alcanzó a cargar. */ menus: MenuAdmin[] | null }
+const VACIO: Form = { usuario: '', nombre: '', contrasena: '', permisos: 'Aspirante', esEncargado: false, esConductor: false, lista: true, rentado: false, categoria: 'activos', menus: null };
 export type ObjetivoPersona = { modo: 'nuevo' } | { modo: 'editar'; persona: Usuario };
 
 /** Crear o editar una persona (mismos datos que la app anterior) y delegar menús del panel. */
-export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo: ObjetivoPersona | null; menusActuales: MenuAdmin[]; onCerrar: () => void }) {
+export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo: ObjetivoPersona | null; /** undefined mientras cargan (o si fallan). */ menusActuales: MenuAdmin[] | undefined; onCerrar: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const confirmar = useConfirmar();
@@ -37,8 +37,10 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
     setErr({}); setVer(false);
     if (objetivo.modo === 'nuevo') { setF(VACIO); return; }
     const p = objetivo.persona;
-    setF({ usuario: p.usuario, nombre: p.nombre_persona || p.nombre || '', contrasena: '', permisos: p.permisos, esEncargado: p.es_encargado === true, esConductor: p.es_conductor === true, lista: p.lista !== false, rentado: p.conductor_rentado === true, categoria: p.categoria || 'activos', menus: menusActuales.filter((m) => m !== 'personal') });
-  }, [objetivo]); // eslint-disable-line react-hooks/exhaustive-deps
+    setF({ usuario: p.usuario, nombre: p.nombre_persona || p.nombre || '', contrasena: '', permisos: p.permisos, esEncargado: p.es_encargado === true, esConductor: p.es_conductor === true, lista: p.lista !== false, rentado: p.conductor_rentado === true, categoria: p.categoria || 'activos', menus: null });
+  }, [objetivo]);
+  const previos = editando ? menusActuales?.filter((m) => m !== 'personal') : [];
+  const menus = f.menus ?? previos ?? [];
 
   const set = (c: Partial<Form>) => { setF((x) => ({ ...x, ...c })); setErr((e) => { const n = { ...e }; Object.keys(c).forEach((k) => delete n[k as keyof typeof n]); return n; }); };
   const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: ['admin', 'personal'] }), qc.invalidateQueries({ queryKey: ['admin', 'menus-usuarios'] }), qc.invalidateQueries({ queryKey: ['directorio'] })]);
@@ -63,8 +65,8 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
         catch (ex) { toast.error('Los datos se guardaron, pero no se pudo guardar «Conductor rentado»: ' + msgError(ex)); await refrescar(); return; }
       }
       // Acceso por menú al panel administrador (solo si cambió).
-      const nuevos = f.menus.slice().sort(), previos = (editando ? menusActuales : []).slice().sort();
-      if (nuevos.join(',') !== previos.join(',')) {
+      const nuevos = f.menus?.slice().sort();
+      if (nuevos && nuevos.join(',') !== (previos ?? []).slice().sort().join(',')) {
         try { await api.pdAdminSetMenus(usuario, nuevos); }
         catch (ex) { toast.error('Los datos se guardaron, pero no se pudo guardar el acceso al panel: ' + msgError(ex)); await refrescar(); return; }
       }
@@ -80,7 +82,7 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
     try { await api.eliminarUsuario(editando.usuario); toast.ok('Persona eliminada.'); await refrescar(); onCerrar(); }
     catch (ex) { toast.error(msgError(ex)); } finally { setOcupado(null); }
   };
-  const alternarMenu = (m: MenuAdmin) => set({ menus: f.menus.includes(m) ? f.menus.filter((x) => x !== m) : [...f.menus, m] });
+  const alternarMenu = (m: MenuAdmin) => set({ menus: menus.includes(m) ? menus.filter((x) => x !== m) : [...menus, m] });
 
   return (
     <Sheet abierto={!!objetivo} onCerrar={() => { if (!ocupado) onCerrar(); }} ancho="lg" completa titulo={editando ? 'Editar persona' : 'Agregar persona'} descripcion={editando ? `Usuario ${editando.usuario}` : 'Quedará disponible para ingresar y en las listas de asistencia.'}
@@ -120,15 +122,16 @@ export function EditorPersona({ objetivo, menusActuales, onCerrar }: { objetivo:
         </div>
         {f.rentado && f.lista && <Aviso tono="info">Un conductor rentado normalmente va sin lista: así no aparece en asistencia, guardias como integrante ni rankings.</Aviso>}
         <fieldset className="flex flex-col gap-2 rounded-[14px] border border-linea p-3.5">
-          <legend className="px-1 text-[13px] font-semibold text-tinta2">Acceso al Panel admin (solo lectura)</legend>
+          <legend className="px-1 text-[13px] font-semibold text-tinta2">Acceso al Panel admin</legend>
           <div className="grid grid-cols-2 gap-2">
             {MENUS_DELEGABLES.map(([m, t]) => (
-              <button key={m} type="button" role="checkbox" aria-checked={f.menus.includes(m)} onClick={() => alternarMenu(m)} className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-linea px-3 text-left hover:bg-surf2">
-                <Marca activa={f.menus.includes(m)} /><span>{t}</span>
+              <button key={m} type="button" role="checkbox" aria-checked={menus.includes(m)} disabled={!previos} onClick={() => alternarMenu(m)} className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-linea px-3 text-left hover:bg-surf2 disabled:opacity-60">
+                <Marca activa={menus.includes(m)} /><span>{t}</span>
               </button>
             ))}
           </div>
-          <p className="text-xs text-tinta3">Solo pueden ver y generar informes; no editan ni eliminan. «Personal» no se puede delegar.</p>
+          {!previos && <p role="status" className="text-xs text-tinta2">Aún no se carga el acceso actual. Puedes guardar lo demás: el acceso no cambiará.</p>}
+          <p className="text-xs text-tinta3">«Guardias» permite editar guardias y turnos. Los demás son solo para ver y generar informes. «Personal» no se puede delegar.</p>
           {f.permisos === ROL_ADMIN && <Aviso tono="info">El Administrador de sistema ya tiene acceso a todo el panel.</Aviso>}
         </fieldset>
       </form>

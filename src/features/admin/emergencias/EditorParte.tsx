@@ -6,6 +6,7 @@ import type { FichaParte, Persona } from '@/api/types';
 import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Badge, Button, ErrorState, FechaInput, Field, HoraInput, Input, Kv, PersonaPicker, Sheet, Skeleton, Switch, Textarea, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha, fFechaHora } from '@/lib/fechas';
+import { useProteccionSalida } from '@/lib/useProteccionSalida';
 import { MenuMas, msgError, Seccion } from '../comunes';
 import { useAccionesParte } from './acciones';
 import { aFormulario, aPayload, validar, type ErroresParte, type ParteForm } from './modelo';
@@ -39,7 +40,7 @@ function Documentos({ ficha }: { ficha: FichaParte }) {
 function Formulario({ form, set, err }: { form: ParteForm; set: (c: Partial<ParteForm>) => void; err: ErroresParte }) {
   const { dir, porClave, cargosPara } = useDirectorio();
   // Claves radiales de los cargos según quién los tenía en la fecha del parte.
-  const cargos = cargosPara(form.fecha_inicio);
+  const cargos = cargosPara(form.fecha_inicio, form.hora_inicio);
   const mando: Persona | null = form.mando_compania ? cargos.find((p) => p.clave === form.mando_compania) ?? porClave.get(form.mando_compania) ?? { clave: form.mando_compania, nombre: form.mando_compania } : null;
   const txt = (k: 'mando_cbpm' | 'tipo_acto' | 'direccion' | 'ciudad' | 'propietario_rut' | 'encargado_rut' | 'contacto' | 'codigo' | 'anio' | 'numero' | 'reportado_por' | 'reportado_por_nombre', etiqueta: string, extra: { opcional?: boolean; num?: boolean } = {}) => (
     <Field etiqueta={etiqueta} htmlFor={`ed-${k}`} error={err[k]} opcional={extra.opcional}>
@@ -123,9 +124,11 @@ export function EditorParte({ id, onCerrar }: { id: number | null; onCerrar: () 
     setForm((f) => (f ? { ...f, ...c } : f));
     setErr((e) => { const k = Object.keys(c).filter((x) => x in e); if (!k.length) return e; const n = { ...e }; k.forEach((x) => delete n[x as keyof ErroresParte]); return n; });
   };
+  const descartar = () => confirmar({ titulo: '¿Salir sin guardar?', texto: 'Los cambios que hiciste en este parte se perderán.', accion: 'Salir sin guardar', cancelar: 'Seguir editando', destructivo: true });
+  useProteccionSalida(id != null && sucio && !guardando, descartar, onCerrar);
   const cerrar = async () => {
     if (guardando) return;
-    if (sucio && !(await confirmar({ titulo: '¿Salir sin guardar?', texto: 'Los cambios que hiciste en este parte se perderán.', accion: 'Salir sin guardar', cancelar: 'Seguir editando', destructivo: true }))) return;
+    if (sucio && !(await descartar())) return;
     onCerrar();
   };
   const guardar = async () => {

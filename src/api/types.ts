@@ -89,6 +89,8 @@ export interface IntegranteGuardia {
 }
 export interface Guardia {
   id: number; uid: string; fecha: string; tipo: 'Diurna' | 'Nocturna'; version: number; creado_por: string; observaciones: string | null;
+  /** HH:MM, desde `guardia_horas.sql`; null = horario habitual. */
+  hora_ingreso?: string | null; hora_egreso?: string | null;
   integrantes: IntegranteGuardia[]; emergencias: Array<{ parte_id: number; codigo: string }>;
 }
 /** Turno semanal de la Orden del Día: oficial (201–204 o null), responsable, integrantes y refuerzos (texto tal cual). Fechas YYYY-MM-DD. */
@@ -105,6 +107,8 @@ export interface TurnoDia {
 export type TurnoDiaPayload = Omit<TurnoDia, 'id'> & { id?: number };
 export interface GuardiaPayload {
   fecha: string; tipo: string; observaciones: string; versionBase: string | null;
+  /** HH:MM; null = horario habitual. */
+  horaIngreso: string | null; horaEgreso: string | null;
   integrantes: Array<{ clave: string; esJefe: boolean; esConductor: boolean; pieza: string | null; cama: string | null; observacion: string | null; deTurno: boolean }>;
   parteIds: Array<string | number>;
 }
@@ -150,8 +154,8 @@ export interface StatsDatos {
     /** Máquinas que salieron y su conductor: [unidad, clave del conductor] (desde `conductor_rentado.sql`). */ u?: Array<[string, string | null]> }>;
   guardias: Array<{ id: number; f: string; t: string; x: boolean;
     /** Nombre de quien creó la guardia (desde `ficha_persona.sql`). */ cp?: string | null; i: Array<[string, boolean, string | null, boolean, boolean]> }>;
-  /** Personas en cargos con clave radial: [clave del cargo, clave de voluntario, desde, hasta] (desde `cargos_radiales.sql`). */
-  cargos?: Array<[string, string, string, string | null]>;
+  /** Personas en cargos con clave radial: [clave del cargo, clave de voluntario, desde, hasta, desde_hora, hasta_hora] (horas desde `cargos_hora.sql`). */
+  cargos?: Array<[string, string, string, string | null, (string | null)?, (string | null)?]>;
   /** [clave, nombre, categoría, lista, permisos, conductor rentado (desde `conductor_rentado.sql`)]. */
   personas: Array<[string, string, string, boolean, string] | [string, string, string, boolean, string, boolean]>;
 }
@@ -161,7 +165,11 @@ export interface PlantillaInforme { id: number; nombre: string; config: Record<s
 export type CategoriaCargo = 'operativo' | 'administrativo';
 export interface Cargo { clave: string; nombre: string; orden: number; /** Desde `cargos_categorias.sql`. */ categoria?: CategoriaCargo }
 /** Persona en un cargo durante un período (`hasta` null = vigente). */
-export interface AsignacionCargo { id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null }
+export interface AsignacionCargo {
+  id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null;
+  /** HH:MM, desde `cargos_hora.sql`. Sin `hasta_hora`, el día «hasta» va completo. */
+  desde_hora?: string | null; hasta_hora?: string | null;
+}
 export interface CargosDatos { cargos: Cargo[]; asignaciones: AsignacionCargo[] }
 /** Payload para el PDF del parte (`pd_payload_pdf`); se pasa tal cual al generador. */
 export type PayloadPdf = Record<string, unknown> & { idParte: string };

@@ -107,7 +107,7 @@ const CARGOS_VACIO: CargosDatos = { cargos: [], asignaciones: [] };
 export function useCargos() {
   const q = useQuery({ queryKey: ['cargos'], queryFn: api.pdCargos, staleTime: 10 * 60_000, retry: 1 });
   const datos = q.data ?? CARGOS_VACIO;
-  const tramos = useMemo<TramoCargo[]>(() => datos.asignaciones.map((a) => ({ cargo: a.cargo, usuario: a.usuario, desde: a.desde, hasta: a.hasta })), [datos]);
+  const tramos = useMemo<TramoCargo[]>(() => datos.asignaciones.map((a) => ({ cargo: a.cargo, usuario: a.usuario, desde: a.desde, hasta: a.hasta, desdeHora: a.desde_hora, hastaHora: a.hasta_hora })), [datos]);
   return { ...q, datos, tramos };
 }
 
@@ -118,20 +118,20 @@ export function useDirectorio() {
   const dir = q.data ?? DIR_VACIO;
   // Incluye a los conductores rentados (no están en `todos`) para mostrar su nombre donde figuren como conductor.
   const personas = useMemo(() => new Map([...(dir.rentados ?? []), ...dir.conductores, ...dir.todos].map((p) => [p.clave, p])), [dir]);
-  /** Claves de cargo con titular en la fecha (sin fecha: hoy), como «Capitán · Nombre». Con `entre`, solo si el titular está en esa lista. */
-  const cargosPara = useCallback((fecha?: string | null, entre?: Persona[]): Persona[] => {
+  /** Claves de cargo con titular en la fecha (sin fecha: ahora), como «Capitán · Nombre». Con `entre`, solo si el titular está en esa lista. */
+  const cargosPara = useCallback((fecha?: string | null, hora?: string | null, entre?: Persona[]): Persona[] => {
     const ok = entre ? new Set(entre.map((p) => p.clave)) : null;
     return cargos.cargos.flatMap((c) => {
-      const u = titularEn(tramos, c.clave, fecha);
+      const u = titularEn(tramos, c.clave, fecha, hora);
       const p = u ? personas.get(u) : undefined;
       return u && (!ok || ok.has(u)) ? [{ clave: c.clave, nombre: `${c.nombre} · ${p?.nombre ?? u}`, foto_url: p?.foto_url ?? null }] : [];
     });
   }, [cargos, tramos, personas]);
   const porClave = useMemo(() => { const m = new Map(personas); cargosPara().forEach((p) => { if (!m.has(p.clave)) m.set(p.clave, p); }); return m; }, [personas, cargosPara]);
-  /** Nombre de la persona; con clave de cargo, el de quien lo tenía en `fecha` (sin fecha: hoy). */
-  const nombreDe = useCallback((clave?: string | null, fecha?: string | null) => {
+  /** Nombre de la persona; con clave de cargo, el de quien lo tenía en `fecha` y `hora` (sin fecha: ahora). */
+  const nombreDe = useCallback((clave?: string | null, fecha?: string | null, hora?: string | null) => {
     if (!clave) return '—';
-    const u = cargos.cargos.length ? titularEn(tramos, clave, fecha) : null;
+    const u = cargos.cargos.length ? titularEn(tramos, clave, fecha, hora) : null;
     return (u ? personas.get(u)?.nombre ?? u : porClave.get(clave)?.nombre) ?? clave;
   }, [cargos, tramos, personas, porClave]);
   const fotoDe = useCallback((clave?: string | null) => (clave ? porClave.get(clave)?.foto_url ?? null : null), [porClave]);

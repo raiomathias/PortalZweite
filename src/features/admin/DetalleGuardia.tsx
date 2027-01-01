@@ -3,6 +3,7 @@ import type { Guardia, IntegranteGuardia } from '@/api/types';
 import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Avatar, Badge, Kv } from '@/components/ui';
 import { fFecha, fFechaLarga } from '@/lib/fechas';
+import { horarioDe } from '@/lib/guardiaHorario';
 import { ETIQUETA_ESTADO, leerIntegrante } from '@/lib/guardiaEstado';
 
 const orden = (i: IntegranteGuardia) => (i.es_jefe ? 0 : i.es_conductor ? 1 : 2);
@@ -12,10 +13,11 @@ export function DetalleGuardia({ g }: { g: Guardia }) {
   const { fotoDe } = useDirectorio();
   const { esAdminSistema } = useSesion();
   const integrantes = (g.integrantes || []).slice().sort((a, b) => orden(a) - orden(b) || a.nombre.localeCompare(b.nombre, 'es'));
+  const h = horarioDe(g);
   return (
     <>
       <Kv filas={[
-        ['Fecha', /^\d{4}-\d{2}-\d{2}/.test(g.fecha) ? fFechaLarga(g.fecha.slice(0, 10)) : fFecha(g.fecha)], ['Tipo', g.tipo], ['Versión', `v${g.version}`], ['Creada por', g.creado_por || '—'],
+        ['Fecha', /^\d{4}-\d{2}-\d{2}/.test(g.fecha) ? fFechaLarga(g.fecha.slice(0, 10)) : fFecha(g.fecha)], ['Tipo', g.tipo], ['Horario', `${h.ingreso} a ${h.egreso}${g.hora_ingreso || g.hora_egreso ? ' (especial)' : ' (habitual)'}`], ['Versión', `v${g.version}`], ['Creada por', g.creado_por || '—'],
         ['Observaciones', g.observaciones || 'Sin observaciones'],
       ]} />
       <div className="eyebrow">Integrantes · {integrantes.length}</div>

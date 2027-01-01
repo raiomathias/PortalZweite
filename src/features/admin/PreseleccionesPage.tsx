@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import * as api from '@/api';
@@ -9,6 +9,7 @@ import {
   Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, HoraInput, IconButton, Input, ListaSkeleton, PersonaChip, PersonasMulti,
   Segmented, Sheet, Switch, TRAZO, useConfirmar, useToast,
 } from '@/components/ui';
+import { useProteccionSalida } from '@/lib/useProteccionSalida';
 import { fFecha, fFechaHora, hoyISO } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
 import { configVacia, resumenConfig, sincronizarDias, tramosDe, validarConfig, type ConfigPreseleccion, type ModoPreseleccion } from '@/lib/preseleccion';
@@ -91,19 +92,26 @@ function EditorPreseleccion({ objetivo, onCerrar }: { objetivo: Preseleccion | '
   const [err, setErr] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const editando = objetivo && objetivo !== 'nueva' ? objetivo : null;
+  const confirmar = useConfirmar();
+  const inicial = useRef('');
+  const abrir = (x: Form) => { inicial.current = JSON.stringify(x); setF(x); };
+  const sucio = !!objetivo && !!inicial.current && JSON.stringify(f) !== inicial.current;
+  const descartar = () => confirmar({ titulo: '¿Salir sin guardar?', texto: 'Los cambios que hiciste en esta preselección se perderán.', accion: 'Salir sin guardar', cancelar: 'Seguir editando', destructivo: true });
+  useProteccionSalida(sucio && !guardando, descartar, onCerrar);
+  const cerrar = async () => { if (!guardando && (!sucio || (await descartar()))) onCerrar(); };
 
   useEffect(() => {
-    if (!objetivo) return;
+    if (!objetivo) { inicial.current = ''; return; }
     setErr(null);
-    if (objetivo === 'nueva') { setF({ motivo: '', personas: [], c: configVacia(hoyISO()) }); return; }
+    if (objetivo === 'nueva') { abrir({ motivo: '', personas: [], c: configVacia(hoyISO()) }); return; }
     const c = { ...configVacia(hoyISO()), ...(objetivo.config as Partial<ConfigPreseleccion>) };
     // Sin configuración guardada (no debería pasar): se abre como bloque continuo con su primer y último tramo.
     if (!(objetivo.config as Partial<ConfigPreseleccion>)?.modo && objetivo.tramos.length) {
       const a = objetivo.tramos[0].inicio, b = objetivo.tramos[objetivo.tramos.length - 1].fin;
       Object.assign(c, { modo: 'bloque', desde: a.slice(0, 10), hi: a.slice(11), hasta: b.slice(0, 10), ht: b.slice(11) });
     }
-    setF({ motivo: objetivo.motivo, personas: objetivo.personas.map((p) => p.clave), c });
-  }, [objetivo]);
+    abrir({ motivo: objetivo.motivo, personas: objetivo.personas.map((p) => p.clave), c });
+  }, [objetivo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setC = (cambio: Partial<ConfigPreseleccion>) => setF((x) => {
     const c = { ...x.c, ...cambio };
@@ -137,9 +145,9 @@ function EditorPreseleccion({ objetivo, onCerrar }: { objetivo: Preseleccion | '
 
   const c = f.c;
   return (
-    <Sheet abierto={!!objetivo} onCerrar={onCerrar} ancho="lg" titulo={editando ? 'Editar preselección' : 'Nueva preselección'}
+    <Sheet abierto={!!objetivo} onCerrar={() => void cerrar()} ancho="lg" titulo={editando ? 'Editar preselección' : 'Nueva preselección'}
       descripcion="Las personas elegidas recibirán lista, cubriendo cuartel, en todo parte cuyo horario se cruce con este."
-      pie={<div className="flex gap-2"><Button variante="secundario" className="flex-1" onClick={onCerrar}>Cancelar</Button><Button className="flex-1" cargando={guardando} onClick={() => void guardar()}>Guardar</Button></div>}>
+      pie={<div className="flex gap-2"><Button variante="secundario" className="flex-1" onClick={() => void cerrar()}>Cancelar</Button><Button className="flex-1" cargando={guardando} onClick={() => void guardar()}>Guardar</Button></div>}>
       <div className="flex flex-col gap-4">
         <Field etiqueta="Motivo" htmlFor="ps-motivo"><Input id="ps-motivo" value={f.motivo} maxLength={160} placeholder="Ej.: Capacitación de rescate vehicular" onChange={(e) => setF((x) => ({ ...x, motivo: e.target.value }))} /></Field>
 

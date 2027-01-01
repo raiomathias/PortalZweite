@@ -31,9 +31,9 @@ const descActo = (a: string) => ACTOS_NOMBRE[a] || ACTOS_NOMBRE[a.replace(/\s.*$
 const porFecha = (a: { f: string; hi?: string }, b: { f: string; hi?: string }) => a.f.localeCompare(b.f) || String(a.hi || '').localeCompare(String(b.hi || ''));
 const cat = (d: DatosStats, c: string) => (d.P[c] && d.P[c].cat) || '';
 /** Clave de voluntario de quien usaba la clave (de cargo o propia) en esa fecha. */
-const persona = (d: DatosStats, c: string, f: string) => (d.cargos?.length ? claveDePersona(d.cargos, c, f) : c);
+const persona = (d: DatosStats, c: string, f: string, h?: string | null) => (d.cargos?.length ? claveDePersona(d.cargos, c, f, h) : c);
 /** «Nombre (clave)»; con clave de cargo, el nombre de quien lo tenía en esa fecha. */
-const nombreYClave = (d: DatosStats, c: string, f: string) => { const n = nombre(d, persona(d, c, f)); return n === c ? c : n + ' (' + c + ')'; };
+const nombreYClave = (d: DatosStats, c: string, f: string, h?: string | null) => { const n = nombre(d, persona(d, c, f, h)); return n === c ? c : n + ' (' + c + ')'; };
 
 /** Horas hombre de una persona: totales del período y detalle por mes (minutos → horas solo al escribir). */
 function seccionHoras(h: Hoja, d: DatosStats, F: Filtrado, clave: string, o: OpcionesReporte, titulo: () => void) {
@@ -168,7 +168,7 @@ export function pdfLibroPartes(libs: Libs, d: DatosStats, F: Filtrado, extra: Ma
     const e = extra?.get(p.id);
     const dir = [p.d, e?.ciudad].filter(Boolean).join(', ');
     const base: Array<string | number> = [p.c, fechaCorta(p.f), (p.hi || '') + (p.ht ? '–' + p.ht : ''), p.acto, dir, p.mq.join(', ') || '—', p.na];
-    if (conMando) base.splice(5, 0, e?.mando ? nombreYClave(d, e.mando, p.f) : '—');
+    if (conMando) base.splice(5, 0, e?.mando ? nombreYClave(d, e.mando, p.f, p.hi) : '—');
     return base;
   };
   const head = ['Parte', 'Fecha', 'Horario', 'Acto', 'Dirección', 'Máquinas', 'Asist.'];
@@ -191,7 +191,7 @@ export function kmRecorridos(salida: string | null | undefined, regreso: string 
 export function pdfMovimientoMaquinas(libs: Libs, d: DatosStats, partes: ParteAdmin[], o: OpcionesReporte & { conRentado?: boolean }) {
   const h = crearHoja(libs, { fechaTexto: o.fechaTexto, titulo: tit(o, 'Movimiento de Máquinas periodo ' + periodoTexto(o.desde, o.hasta)) });
   // La clave de un cargo (ej. 42) se suma a quien lo tenía en la fecha del parte.
-  const sal = partes.flatMap((p) => (p.unidades || []).map((u) => ({ p, u: u.conductor ? { ...u, conductor: persona(d, u.conductor, p.fecha_inicio) } : u, cond: u.conductor, km: kmRecorridos(u.km_salida, u.km_regreso) })));
+  const sal = partes.flatMap((p) => (p.unidades || []).map((u) => ({ p, u: u.conductor ? { ...u, conductor: persona(d, u.conductor, p.fecha_inicio, p.hora_inicio) } : u, cond: u.conductor, km: kmRecorridos(u.km_salida, u.km_regreso) })));
   const maqs = [...MAQS, ...Array.from(new Set(sal.map((s) => s.u.unidad))).filter((m) => !MAQS.includes(m)).sort()];
   const totKm = sal.reduce((s, x) => s + (x.km || 0), 0);
   h.parrafo('El movimiento de material en actos de servicio ' + rango(o) + ' fue de ' + palabras(sal.length) + ' (' + sal.length + ') salidas, con un total de ' +
@@ -224,7 +224,7 @@ export function pdfMovimientoMaquinas(libs: Libs, d: DatosStats, partes: ParteAd
     if (!s.length) return;
     h.subtitulo('MÁQUINA ' + m + ' (' + s.length + ' salidas)');
     h.tabla({ head: ['Parte', 'Fecha', 'Acto', 'Conductor', 'Km salida', 'Km regreso', 'Recorrido'], tam: 7.5,
-      body: s.map((x) => [x.p.codigo, fechaCorta(x.p.fecha_inicio), x.p.tipo_acto, x.cond ? nombreYClave(d, x.cond, x.p.fecha_inicio) : '—', x.u.km_salida || '—', x.u.km_regreso || '—', x.km == null ? '—' : x.km.toLocaleString('es-CL', { maximumFractionDigits: 1 })]),
+      body: s.map((x) => [x.p.codigo, fechaCorta(x.p.fecha_inicio), x.p.tipo_acto, x.cond ? nombreYClave(d, x.cond, x.p.fecha_inicio, x.p.hora_inicio) : '—', x.u.km_salida || '—', x.u.km_regreso || '—', x.km == null ? '—' : x.km.toLocaleString('es-CL', { maximumFractionDigits: 1 })]),
       columnStyles: { 0: { cellWidth: 52 }, 1: { halign: 'center', cellWidth: 54 }, 2: { cellWidth: 66 }, 3: { cellWidth: 122 }, 4: { halign: 'right', cellWidth: 52 }, 5: { halign: 'right', cellWidth: 52 }, 6: { halign: 'right', cellWidth: 46 } } });
   });
   return h.cerrar(o.firmas);

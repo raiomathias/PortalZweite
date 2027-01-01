@@ -798,3 +798,120 @@ test('Claves radiales: el próximo período se deja preparado y rige solo desde 
   await expect(page.getByRole('button', { name: /Capitán · Andrés Bittner Saldivia/ })).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('Guardia: de madrugada propone la nocturna de ayer; horario especial y emergencias conservadas', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await ingresar(page);
+  await page.evaluate(() => localStorage.setItem('pz-reloj-mock', '2026-11-27T01:30:00-03:00'));
+  await ir(page, 'guardia'); await page.reload();
+  await expect(page.getByRole('heading', { name: 'Guardia del 26-11-2026' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nocturna', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Hora de ingreso')).toHaveValue('20:00');
+  await expect(page.getByLabel('Hora de egreso')).toHaveValue('07:00');
+  // «Atrás» con cambios pregunta y permite seguir editando.
+  await page.getByLabel('Hora de egreso').fill('0930');
+  await expect(page.getByText(/Horario especial\. Termina el 27-11-2026/)).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(page.getByRole('alertdialog', { name: '¿Salir sin guardar?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Seguir editando' }).click();
+  await expect(page.getByLabel('Hora de egreso')).toHaveValue('09:30');
+  // Un enlace del portal también pregunta.
+  await page.evaluate(() => (document.querySelector('a[href="#/perfil"]') as HTMLElement).click());
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(page).toHaveURL(/#\/perfil$/);
+  expect(errores).toEqual([]);
+});
+
+test('Guardia: una emergencia ya vinculada fuera del horario se muestra y no se pierde al guardar', async ({ page }) => {
+  await ingresar(page);
+  await page.route('**/rpc/pd_obtener_guardia', async (r) => {
+    const resp = await r.fetch(), g = await resp.json();
+    g.emergencias = [...(g.emergencias ?? []), { parte_id: 987654, codigo: '2026-FUERA' }]; g.hora_egreso = '21:00';
+    await r.fulfill({ response: resp, json: g });
+  });
+  await ir(page, 'guardia');
+  const otra = page.getByRole('checkbox', { name: /2026-FUERA/ });
+  await expect(otra).toHaveAttribute('aria-checked', 'true');
+  await expect(otra).toContainText('se mantiene si no la desmarcas');
+  const pedido = page.waitForRequest((r) => r.url().includes('/rpc/pd_guardar_guardia'));
+  await page.getByRole('button', { name: 'Guardar guardia' }).click();
+  const d = (await pedido).postDataJSON().p_datos;
+  expect(d.parteIds).toContain('987654');
+  expect(d).toMatchObject({ horaIngreso: null, horaEgreso: '21:00' });
+});
+
+test('Personal: editar antes de que carguen los accesos no los borra', async ({ page }) => {
+  await ingresar(page);
+  let soltar = () => {};
+  const espera = new Promise<void>((ok) => { soltar = ok; });
+  await page.route('**/rpc/pd_admin_menus_usuarios', async (r) => { await espera; await r.fulfill({ json: { 226: ['estadisticas'] } }); });
+  const llamadas: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/rpc/pd_admin_set_menus')) llamadas.push(r.postData() ?? ''); });
+  await ir(page, 'admin/personal');
+  await page.getByRole('searchbox', { name: 'Buscar personal' }).fill('Felipe Andrade');
+  await page.getByRole('button', { name: 'Editar a Felipe Andrade Gallardo' }).or(page.getByRole('button', { name: /^Felipe Andrade Gallardo Clave 226/ })).first().click();
+  const hoja = page.getByRole('dialog', { name: 'Editar persona' });
+  await expect(hoja.getByText(/Aún no se carga el acceso actual/)).toBeVisible();
+  soltar();
+  await expect(hoja.getByRole('checkbox', { name: 'Estadísticas' })).toHaveAttribute('aria-checked', 'true');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(hoja).toHaveCount(0);
+  expect(llamadas).toEqual([]);
+});
+
+test('Atrás con cambios sin guardar pregunta: parte, calendario y preselección', async ({ page }) => {
+  await ingresar(page);
+  const seguirYDescartar = async (hoja: ReturnType<typeof page.getByRole>, url: RegExp) => {
+    await page.evaluate(() => window.history.back());
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Seguir editando' }).click();
+    await expect(hoja).toBeVisible();
+    await page.evaluate(() => window.history.back());
+    await page.getByRole('alertdialog').getByRole('button', { name: /Salir sin guardar|Descartar/ }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(page).toHaveURL(url);
+  };
+  await ir(page, 'admin/preselecciones');
+  await page.getByRole('button', { name: /Nueva/ }).first().click();
+  const pre = page.getByRole('dialog', { name: 'Nueva preselección' });
+  await pre.getByLabel('Motivo').fill('Prueba');
+  await seguirYDescartar(pre, /admin\/preselecciones/);
+  await expect(pre).toHaveCount(0);
+  await ir(page, 'admin/estadisticas/calendario');
+  const cal = page.getByRole('region', { name: 'Calendario de guardias' });
+  await cal.getByRole('button', { name: /^Guardia nocturna del / }).first().click();
+  const panel = page.getByRole('dialog', { name: /^Guardia nocturna · / });
+  await panel.getByRole('button', { name: 'Editar guardia' }).click();
+  await panel.getByLabel('Observaciones generales de la guardia').fill('Cambio');
+  await seguirYDescartar(panel, /calendario/);
+  await expect(panel.getByRole('button', { name: 'Editar guardia' })).toBeVisible();
+});
+
+test('Claves radiales: un cambio de hoy lleva hora y rige desde ella', async ({ page }) => {
+  await ingresar(page);
+  await ir(page, 'admin/cargos');
+  await page.getByRole('button', { name: /(Preparar|Editar) próximo período/ }).click();
+  const hoja = page.getByRole('dialog', { name: 'Próximo período' });
+  await hoja.getByLabel('Desde').fill('27-11-2026');
+  await hoja.getByLabel('Próximo período de Teniente 4°').selectOption('mantiene');
+  await hoja.getByRole('button', { name: 'Guardar período' }).click();
+  await expect(page.getByText('Para un cambio de hoy, indica la hora.')).toBeVisible();
+  await hoja.getByLabel('Hora de inicio').fill('1500');
+  await expect(hoja.getByText(/sigue hasta el 27-11-2026 a las 15:00/)).toBeVisible();
+  // No se guarda de verdad: el backend simulado es compartido con las demás pruebas.
+  await page.route('**/rpc/pd_admin_periodo_guardar', (r) => r.fulfill({ json: { ok: true } }));
+  const pedido = page.waitForRequest((r) => r.url().includes('/rpc/pd_admin_periodo_guardar'));
+  await hoja.getByRole('button', { name: 'Guardar período' }).click();
+  expect((await pedido).postDataJSON()).toMatchObject({ p_desde: '2026-11-27', p_desde_hora: '15:00' });
+  await expect(page.getByText('Cambio guardado: rige desde hoy a las 15:00.')).toBeVisible();
+});
+
+test('Guardia: después de guardar, «atrás» vuelve a la página anterior de una vez', async ({ page }) => {
+  await ingresar(page);
+  await ir(page, 'perfil');
+  await ir(page, 'guardia');
+  await page.getByLabel('Observaciones generales de la guardia').fill('Cambio');
+  await page.getByRole('button', { name: 'Guardar guardia' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /guardada/ })).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(page).toHaveURL(/#\/perfil$/);
+});

@@ -152,7 +152,7 @@ function statsDatos() {
   return {
     partes: D.partes.map(p => ({ id: p.id, c: p.codigo, f: p.fecha_inicio, hi: p.hora_inicio.slice(0, 5), ht: p.hora_termino.slice(0, 5), t: p.tipo_acto, d: p.direccion, m: p.material_mayor, p: p.es_prueba, x: !!(p.legacy && p.legacy.origen === 'excel_2026'), r: p.reportado_por, a: D.asistencia.filter(s => s.parte_id === p.id).map(s => [s.clave, s.categoria, !!s.cuartel]), u: D.unidades.filter(u => u.parte_id === p.id).sort((a, b) => a.id - b.id).map(u => [u.unidad, u.conductor || null]) })),
     guardias: D.guardias.map(g => ({ id: g.id, f: g.fecha, t: g.tipo, x: g.creado_por === 'Importación Excel', cp: g.creado_por, i: g.integrantes.map(i => [i.clave, i.de_turno, i.observacion, i.es_jefe, i.es_conductor]) })),
-    cargos: D.ASIGNACIONES.map(x => [x.cargo, x.usuario, x.desde, x.hasta]),
+    cargos: D.ASIGNACIONES.map(x => [x.cargo, x.usuario, x.desde, x.hasta, x.desde_hora || '00:00', x.hasta_hora || null]),
     personas: D.PERSONAS.map(p => [p[0], p[1], p[2], p[0] !== '251', p[3], false]).concat([[D.RENTADO.clave, D.RENTADO.nombre, 'activos', false, 'Voluntario', D.RENTADO.rentado !== false]]).sort((a, b) => a[1].localeCompare(b[1], 'es'))
   };
 }
@@ -166,7 +166,11 @@ const ESTADOS = [
 const opts = { failPerfil: false };
 
 // Titulares de cargos operativos: tienen «Oficial» por su cargo.
-const oficiales = () => D.ASIGNACIONES.filter(x => x.desde <= D.HOY && (!x.hasta || x.hasta >= D.HOY) && D.CARGOS.some(c => c.clave === x.cargo && c.categoria === 'operativo')).map(x => x.usuario);
+// Períodos con hora (como `sql/cargos_hora.sql`): incluye el inicio y no el término. El reloj del mock es 15:42.
+const iniCargo = x => x.desde + 'T' + (x.desde_hora || '00:00');
+const finCargo = x => (!x.hasta ? '9999' : x.hasta_hora ? x.hasta + 'T' + x.hasta_hora : D.addDays(x.hasta, 1) + 'T00:00');
+const cerrarCargo = (x, n) => { const conHora = (n.desde_hora || '00:00') !== '00:00'; x.hasta = conHora ? n.desde : D.addDays(n.desde, -1); x.hasta_hora = conHora ? n.desde_hora : null; };
+const oficiales = () => D.ASIGNACIONES.filter(x => iniCargo(x) <= D.HOY + 'T15:42' && finCargo(x) > D.HOY + 'T15:42' && D.CARGOS.some(c => c.clave === x.cargo && c.categoria === 'operativo')).map(x => x.usuario);
 // Roles y preselecciones (en memoria).
 const PERMISOS = ['emergencias', 'emergencias_editar', 'guardias', 'estadisticas', 'auditoria', 'tarjeta_cia', 'preselecciones', 'preselecciones_todas'];
 const ROLES = [
@@ -244,7 +248,7 @@ function handle(name, a) {
       return { ok: true, id };
     }
     case 'pd_informe_plantilla_eliminar': { const l = D.PLANTILLAS = D.PLANTILLAS || [], i = l.findIndex(x => x.id === a.p_id); if (i < 0) return { __error: { message: 'La plantilla ya no existe', code: 'P0001' } }; l.splice(i, 1); return { ok: true }; }
-    case 'pd_cargos': return { cargos: D.CARGOS.slice().sort((x, y) => x.orden - y.orden || x.clave.localeCompare(y.clave)), asignaciones: D.ASIGNACIONES.map(x => ({ ...x, nombre: nombre(x.usuario) })) };
+    case 'pd_cargos': return { cargos: D.CARGOS.slice().sort((x, y) => x.orden - y.orden || x.clave.localeCompare(y.clave)), asignaciones: D.ASIGNACIONES.map(x => ({ desde_hora: '00:00', hasta_hora: null, ...x, nombre: nombre(x.usuario) })) };
     case 'pd_admin_cargo_guardar': {
       const clave = String(a.p_clave || '').trim(), nom = String(a.p_nombre || '').trim();
       if (!clave || !nom) return { __error: { message: 'Escribe la clave y el nombre del cargo', code: 'P0001' } };
@@ -258,20 +262,21 @@ function handle(name, a) {
     case 'pd_admin_cargo_eliminar': { const i = D.CARGOS.findIndex(c => c.clave === a.p_clave); if (i < 0) return { __error: { message: 'No existe el cargo', code: 'P0001' } }; D.CARGOS.splice(i, 1); for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (D.ASIGNACIONES[j].cargo === a.p_clave) D.ASIGNACIONES.splice(j, 1); return { ok: true }; }
     case 'pd_admin_asignacion_guardar': {
       if (!a.p_desde) return { __error: { message: 'Indica desde qué fecha tiene el cargo', code: 'P0001' } };
-      const hasta = a.p_hasta || null;
-      if (a.p_id == null && !hasta) D.ASIGNACIONES.forEach(x => { if (x.cargo === a.p_cargo && !x.hasta && x.desde < a.p_desde) x.hasta = D.addDays(a.p_desde, -1); });
-      const choque = D.ASIGNACIONES.find(x => x.cargo === a.p_cargo && x.id !== a.p_id && x.desde <= (hasta || '9999-12-31') && (x.hasta || '9999-12-31') >= a.p_desde);
+      const hasta = a.p_hasta || null, n = { cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta, desde_hora: a.p_desde_hora || '00:00', hasta_hora: (hasta && a.p_hasta_hora) || null };
+      if (a.p_id == null && !hasta) D.ASIGNACIONES.forEach(x => { if (x.cargo === a.p_cargo && !x.hasta && iniCargo(x) < iniCargo(n)) cerrarCargo(x, n); });
+      const choque = D.ASIGNACIONES.find(x => x.cargo === a.p_cargo && x.id !== a.p_id && iniCargo(x) < finCargo(n) && finCargo(x) > iniCargo(n));
       if (choque) return { __error: { message: 'Ese período se cruza con el de ' + nombre(choque.usuario), code: 'P0001' } };
-      if (a.p_id != null) Object.assign(D.ASIGNACIONES.find(x => x.id === a.p_id), { cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
-      else D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: a.p_cargo, usuario: a.p_usuario, desde: a.p_desde, hasta });
+      if (a.p_id != null) Object.assign(D.ASIGNACIONES.find(x => x.id === a.p_id), n);
+      else D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, ...n });
       return { ok: true };
     }
     case 'pd_admin_periodo_guardar': {
       const hoy = D.HOY, lista = a.p_titulares || [], cs = lista.map(t => t.cargo);
-      if (!a.p_desde || a.p_desde <= hoy) return { __error: { message: 'El próximo período debe empezar después de hoy', code: 'P0001' } };
-      for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (cs.includes(D.ASIGNACIONES[j].cargo) && D.ASIGNACIONES[j].desde > hoy) D.ASIGNACIONES.splice(j, 1);
-      D.ASIGNACIONES.forEach(x => { if (cs.includes(x.cargo) && (!x.hasta || x.hasta >= hoy)) x.hasta = D.addDays(a.p_desde, -1); });
-      lista.filter(t => t.usuario).forEach(t => D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: t.cargo, usuario: t.usuario, desde: a.p_desde, hasta: a.p_hasta || null }));
+      if (!a.p_desde || a.p_desde < hoy) return { __error: { message: 'El período debe empezar hoy o después', code: 'P0001' } };
+      const n = { desde: a.p_desde, desde_hora: a.p_desde_hora || '00:00' }, corte = [iniCargo(n), hoy + 'T15:42'].sort()[0];
+      for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (cs.includes(D.ASIGNACIONES[j].cargo) && iniCargo(D.ASIGNACIONES[j]) >= corte) D.ASIGNACIONES.splice(j, 1);
+      D.ASIGNACIONES.forEach(x => { if (cs.includes(x.cargo) && finCargo(x) >= corte) cerrarCargo(x, n); });
+      lista.filter(t => t.usuario).forEach(t => D.ASIGNACIONES.push({ id: Math.max(0, ...D.ASIGNACIONES.map(x => x.id)) + 1, cargo: t.cargo, usuario: t.usuario, ...n, hasta: a.p_hasta || null, hasta_hora: null }));
       return { ok: true };
     }
     case 'pd_admin_asignacion_eliminar': { const i = D.ASIGNACIONES.findIndex(x => x.id === a.p_id); if (i >= 0) D.ASIGNACIONES.splice(i, 1); return { ok: true }; }
@@ -343,7 +348,7 @@ function handle(name, a) {
       if (D.guardias.some(x => x.id !== g.id && x.fecha === d.fecha && x.tipo === d.tipo)) return { __error: { message: 'Ya existe una guardia ' + d.tipo.toLowerCase() + ' el ' + d.fecha.split('-').reverse().join('-') + '. Ábrela y edítala ahí.' } };
       const nombreDe = c => (D.guardias.flatMap(x => x.integrantes).find(i => i.clave === c) || {}).nombre || c;
       Object.assign(g, {
-        fecha: d.fecha, tipo: d.tipo, uid: 'G-' + d.fecha.replace(/-/g, '') + '-' + d.tipo[0], version: g.version + 1, observaciones: d.observaciones || '',
+        fecha: d.fecha, tipo: d.tipo, uid: 'G-' + d.fecha.replace(/-/g, '') + '-' + d.tipo[0], version: g.version + 1, observaciones: d.observaciones || '', hora_ingreso: d.horaIngreso || null, hora_egreso: d.horaEgreso || null,
         integrantes: (d.integrantes || []).map(i => ({ clave: i.clave, nombre: nombreDe(i.clave), pieza: i.pieza || null, cama: i.cama || null, observacion: i.observacion || null, de_turno: i.deTurno !== false, es_jefe: !!i.esJefe, es_conductor: !!i.esConductor })),
         emergencias: (d.parteIds || []).map(Number).map(id => ({ parte_id: id, codigo: (D.partes.find(p => p.id === id) || {}).codigo || String(id) }))
       });

@@ -15,7 +15,7 @@ export const PERMISOS_ROL: Array<{ p: PermisoRol; titulo: string; detalle: strin
   { p: 'preselecciones_todas', titulo: 'Gestionar todas las preselecciones', detalle: 'Editar o borrar también las que crearon otras personas.' },
   { p: 'emergencias', titulo: 'Ver Emergencias', detalle: 'Menú Emergencias del panel, solo lectura.' },
   { p: 'emergencias_editar', titulo: 'Editar partes', detalle: 'Corregir partes y quitar a un preseleccionado de un parte. Incluye ver Emergencias.' },
-  { p: 'guardias', titulo: 'Ver Guardias', detalle: 'Menú Guardias del panel, solo lectura.' },
+  { p: 'guardias', titulo: 'Guardias', detalle: 'Menú Guardias del panel: ver y editar guardias y turnos.' },
   { p: 'estadisticas', titulo: 'Ver Estadísticas', detalle: 'Menú Estadísticas del panel.' },
   { p: 'auditoria', titulo: 'Ver Auditoría', detalle: 'Registro de cambios del panel.' },
   { p: 'tarjeta_cia', titulo: 'Tarjeta «La Segunda en el año»', detalle: 'Resumen anual de la compañía en Inicio (diciembre y enero).' },

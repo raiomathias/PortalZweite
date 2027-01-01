@@ -6,6 +6,7 @@ import type { Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
 import {
   Aviso, Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, IconButton, KpisSkeleton, Segmented, Select, Sheet, Skeleton, TRAZO, useConfirmar, useToast,
 } from '@/components/ui';
+import { useProteccionSalida } from '@/lib/useProteccionSalida';
 import { DetalleGuardia } from '@/features/admin/DetalleGuardia';
 import { desdeGuardia, FormularioGuardia, type Tipo } from '@/features/guardia/FormularioGuardia';
 import {
@@ -99,16 +100,18 @@ function PanelGuardia({ g, onCerrar, onRecargar }: { g: Guardia | null; onCerrar
   const [editando, setEditando] = useState(false);
   const [destino, setDestino] = useState<{ fecha: string; tipo: Tipo }>({ fecha: '', tipo: 'Diurna' });
   const [reinicio, setReinicio] = useState(0);
-  const sucio = useRef(false);
+  const [sucio, setSucio] = useState(false);
   const [ultima, setUltima] = useState<Guardia | null>(g);
   if (g && g !== ultima) setUltima(g);
   const m = g ?? ultima;
   const inicial = useMemo(() => (m ? desdeGuardia(m) : null), [m?.id, m?.version, reinicio]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const empezar = () => { if (!m) return; sucio.current = false; setDestino({ fecha: fechaDe(m), tipo: m.tipo }); setReinicio((n) => n + 1); setEditando(true); };
+  const empezar = () => { if (!m) return; setSucio(false); setDestino({ fecha: fechaDe(m), tipo: m.tipo }); setReinicio((n) => n + 1); setEditando(true); };
+  const descartar = () => confirmar({ titulo: '¿Descartar los cambios?', texto: 'Hay cambios sin guardar en esta guardia.', accion: 'Descartar', cancelar: 'Seguir editando', destructivo: true });
+  useProteccionSalida(!!g && editando && sucio, descartar, () => { setSucio(false); setEditando(false); });
   const salir = async (cerrar: boolean) => {
-    if (editando && sucio.current && !(await confirmar({ titulo: '¿Descartar los cambios?', texto: 'Hay cambios sin guardar en esta guardia.', accion: 'Descartar', cancelar: 'Seguir editando', destructivo: true }))) return;
-    sucio.current = false; setEditando(false);
+    if (editando && sucio && !(await descartar())) return;
+    setSucio(false); setEditando(false);
     if (cerrar) onCerrar();
   };
   const movida = !!m && (destino.fecha !== fechaDe(m) || destino.tipo !== m.tipo);
@@ -131,17 +134,17 @@ function PanelGuardia({ g, onCerrar, onRecargar }: { g: Guardia | null; onCerrar
         <>
           <Button variante="fantasma" tam="sm" className="h-11 self-start" icono={<ArrowLeft size={16} strokeWidth={TRAZO} />} onClick={() => void salir(false)}>Volver al detalle</Button>
           <div className={cn('grid gap-3', esc ? 'grid-cols-2' : 'grid-cols-1')}>
-            <Field etiqueta="Fecha" htmlFor="cal-fecha"><FechaInput id="cal-fecha" value={destino.fecha} onChange={(v) => { if (v && v !== destino.fecha) { sucio.current = true; setDestino((d) => ({ ...d, fecha: v })); } }} /></Field>
+            <Field etiqueta="Fecha" htmlFor="cal-fecha"><FechaInput id="cal-fecha" value={destino.fecha} onChange={(v) => { if (v && v !== destino.fecha) { setSucio(true); setDestino((d) => ({ ...d, fecha: v })); } }} /></Field>
             <div className="flex flex-col gap-[5px]">
               <span className="text-[13px] font-semibold text-tinta2">Tipo de guardia</span>
-              <Segmented etiqueta="Tipo de guardia" valor={destino.tipo} onCambio={(t) => { sucio.current = true; setDestino((d) => ({ ...d, tipo: t })); }} className="h-[46px]"
+              <Segmented etiqueta="Tipo de guardia" valor={destino.tipo} onCambio={(t) => { setSucio(true); setDestino((d) => ({ ...d, tipo: t })); }} className="h-[46px]"
                 opciones={[{ valor: 'Diurna', texto: 'Diurna', icono: <Sun size={16} strokeWidth={TRAZO} /> }, { valor: 'Nocturna', texto: 'Nocturna', icono: <Moon size={16} strokeWidth={TRAZO} /> }]} />
             </div>
           </div>
-          {movida && <Aviso tono="info" titulo="Se moverá la guardia">Quedará como guardia {destino.tipo.toLowerCase()} del {fFecha(destino.fecha)}. Revisa las emergencias marcadas: solo se listan las de ese horario.</Aviso>}
+          {movida && <Aviso tono="info" titulo="Se moverá la guardia">Quedará como guardia {destino.tipo.toLowerCase()} del {fFecha(destino.fecha)}. Revisa las emergencias: las que ya estaban se mantienen aunque queden fuera de ese horario.</Aviso>}
           <FormularioGuardia key={`${m.id}|${reinicio}`} enPanel fecha={destino.fecha} tipo={destino.tipo} inicial={inicial.form} base={inicial.base}
-            alEnsuciar={() => { sucio.current = true; }} onRecargar={() => { onRecargar(); setEditando(false); }}
-            guardar={(p) => api.pdAdminEditarGuardia(m.id, p)} onGuardado={() => { sucio.current = false; setEditando(false); }} />
+            alEnsuciar={() => { setSucio(true); }} onRecargar={() => { onRecargar(); setEditando(false); }}
+            guardar={(p) => api.pdAdminEditarGuardia(m.id, p)} onGuardado={() => { setSucio(false); setEditando(false); }} />
         </>
       )}
     </Sheet>

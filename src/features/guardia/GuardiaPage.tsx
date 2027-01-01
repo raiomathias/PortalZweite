@@ -1,32 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Moon, Sun } from 'lucide-react';
 import * as api from '@/api';
 import { Pagina, Titulo } from '@/components/layout/Pagina';
 import { ErrorState, FechaInput, Field, ListaSkeleton, Segmented, Skeleton, TRAZO, useConfirmar } from '@/components/ui';
 import { fFecha, horaActual, hoyISO } from '@/lib/fechas';
+import { guardiaDelMomento } from '@/lib/guardiaHorario';
+import { useProteccionSalida } from '@/lib/useProteccionSalida';
 import { desdeGuardia, FormularioGuardia, type Base, type FormGuardia, type Tipo } from './FormularioGuardia';
 
 export default function GuardiaPage() {
   const confirmar = useConfirmar();
-  const [fecha, setFecha] = useState(hoyISO);
-  const [tipo, setTipo] = useState<Tipo>(() => { const h = horaActual(); return h >= '08:00' && h < '20:00' ? 'Diurna' : 'Nocturna'; });
+  // De madrugada se propone la nocturna que empezó ayer: su fecha es la del día en que empieza.
+  const [momento] = useState(() => guardiaDelMomento(hoyISO(), horaActual()));
+  const [fecha, setFecha] = useState(momento.fecha);
+  const [tipo, setTipo] = useState<Tipo>(momento.tipo);
   const [reinicioFecha, setReinicioFecha] = useState(0);
-  const sucio = useRef(false);
+  const [sucio, setSucio] = useState(false);
+  useProteccionSalida(sucio, () => confirmar({ titulo: '¿Salir sin guardar?', texto: 'Hay cambios sin guardar en esta guardia. Si sales se perderán.', accion: 'Salir sin guardar', cancelar: 'Seguir editando', destructivo: true }));
 
   // Siempre se pide la versión más reciente al entrar; no se refresca sola para no pisar lo que se está editando.
   const q = useQuery({ queryKey: ['guardia', fecha, tipo], queryFn: () => api.pdObtenerGuardia(fecha, tipo), staleTime: 0, refetchOnReconnect: false, refetchOnWindowFocus: false });
   const clave = `${fecha}|${tipo}|${q.dataUpdatedAt}`;
   const [cargada, setCargada] = useState<{ clave: string; form: FormGuardia; base: Base } | null>(null);
   useEffect(() => {
-    if (q.isSuccess && !q.isFetching && cargada?.clave !== clave) { sucio.current = false; setCargada({ clave, ...desdeGuardia(q.data) }); }
+    if (q.isSuccess && !q.isFetching && cargada?.clave !== clave) { setSucio(false); setCargada({ clave, ...desdeGuardia(q.data) }); }
   }, [q.isSuccess, q.isFetching, q.data, clave, cargada?.clave]);
   const lista = !q.isFetching && !q.isError && cargada?.clave === clave;
 
   const cambiar = async (f: string, t: Tipo) => {
     if (f === fecha && t === tipo) return;
-    if (sucio.current && !(await confirmar({ titulo: '¿Cambiar de guardia?', texto: 'Hay cambios sin guardar en esta guardia. Si cambias la fecha o el tipo se perderán.', accion: 'Cambiar sin guardar', cancelar: 'Seguir editando', destructivo: true }))) { setReinicioFecha((n) => n + 1); return; }
-    sucio.current = false; setFecha(f); setTipo(t);
+    if (sucio && !(await confirmar({ titulo: '¿Cambiar de guardia?', texto: 'Hay cambios sin guardar en esta guardia. Si cambias la fecha o el tipo se perderán.', accion: 'Cambiar sin guardar', cancelar: 'Seguir editando', destructivo: true }))) { setReinicioFecha((n) => n + 1); return; }
+    setSucio(false); setFecha(f); setTipo(t);
   };
 
   return (
@@ -40,7 +45,7 @@ export default function GuardiaPage() {
             opciones={[{ valor: 'Diurna', texto: 'Diurna', icono: <Sun size={16} strokeWidth={TRAZO} /> }, { valor: 'Nocturna', texto: 'Nocturna', icono: <Moon size={16} strokeWidth={TRAZO} /> }]} />
         </div>
       </div>
-      {lista ? <FormularioGuardia key={cargada.clave} fecha={fecha} tipo={tipo} inicial={cargada.form} base={cargada.base} alEnsuciar={() => { sucio.current = true; }} onRecargar={() => void q.refetch()} />
+      {lista ? <FormularioGuardia key={cargada.clave} fecha={fecha} tipo={tipo} inicial={cargada.form} base={cargada.base} alEnsuciar={() => setSucio(true)} onGuardado={() => setSucio(false)} onRecargar={() => void q.refetch()} />
         : q.isError && !q.isFetching ? <ErrorState titulo="No pudimos cargar la guardia" error={q.error} onReintentar={() => void q.refetch()} />
         : <div aria-busy className="flex flex-col gap-3"><span className="sr-only">Cargando la guardia…</span><Skeleton className="h-[64px] rounded-xl" /><Skeleton className="h-[62px] rounded-[14px]" /><ListaSkeleton filas={3} /></div>}
     </Pagina>
