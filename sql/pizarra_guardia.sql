@@ -5,6 +5,7 @@
 -- · Oficial, responsable, grupo y quién está «de turno» salen de la Orden del Día (turnos_semanales y turnos_dia).
 -- · Solo el oficial de turno o el responsable asignan carros y tipos de llamado, y escriben el aviso.
 -- · Al salir, la fila no se borra: queda con «hasta», para prellenar el libro de guardia a la mañana siguiente.
+-- Todo UPDATE lleva WHERE: la API pública rechaza los que no («UPDATE requires a WHERE clause»).
 -- No modifica tablas existentes. Requiere: cargos_hora.sql, turnos_semanales.sql, turnos_dia.sql.
 
 CREATE TABLE IF NOT EXISTS public.pizarra_camas (
@@ -164,10 +165,10 @@ BEGIN
   IF c.pin_fallos_desde IS NULL OR c.pin_fallos_desde < now() - interval '10 minutes' THEN c.pin_fallos := 0; c.pin_fallos_desde := now(); END IF;
   IF c.pin_fallos >= 10 THEN RETURN jsonb_build_object('error', 'Demasiados intentos. Espera 10 minutos.'); END IF;
   IF c.tv_pin IS NULL OR btrim(coalesce(p_pin, '')) <> c.tv_pin THEN
-    UPDATE pizarra_config SET pin_fallos = c.pin_fallos + 1, pin_fallos_desde = c.pin_fallos_desde;
+    UPDATE pizarra_config SET pin_fallos = c.pin_fallos + 1, pin_fallos_desde = c.pin_fallos_desde WHERE unica;
     RETURN jsonb_build_object('error', 'PIN incorrecto');
   END IF;
-  UPDATE pizarra_config SET pin_fallos = 0, pin_fallos_desde = NULL;
+  UPDATE pizarra_config SET pin_fallos = 0, pin_fallos_desde = NULL WHERE unica;
   RETURN jsonb_build_object('codigo', c.tv_codigo);
 END $$;
 
@@ -181,7 +182,7 @@ BEGIN
   PERFORM _pd_exigir_menu(p_token, 'guardias');
   IF p_pin IS NOT NULL THEN
     IF p_pin !~ '^[0-9]{4,8}$' THEN RAISE EXCEPTION 'El PIN debe tener entre 4 y 8 números'; END IF;
-    UPDATE pizarra_config SET tv_pin = p_pin, tv_codigo = gen_random_uuid(), pin_fallos = 0, pin_fallos_desde = NULL;
+    UPDATE pizarra_config SET tv_pin = p_pin, tv_codigo = gen_random_uuid(), pin_fallos = 0, pin_fallos_desde = NULL WHERE unica;
   END IF;
   SELECT tv_pin INTO v FROM pizarra_config;
   RETURN v;
@@ -285,7 +286,7 @@ AS $$
 DECLARE a jsonb := _pd_actor(p_token);
 BEGIN
   IF NOT _pd_pizarra_mando(a->>'clave') THEN RAISE EXCEPTION 'Solo el oficial de turno o el responsable de la guardia pueden cambiar el aviso'; END IF;
-  UPDATE pizarra_config SET aviso = left(btrim(coalesce(p_texto, '')), 120);
+  UPDATE pizarra_config SET aviso = left(btrim(coalesce(p_texto, '')), 120) WHERE unica;
   RETURN jsonb_build_object('ok', true);
 END $$;
 
