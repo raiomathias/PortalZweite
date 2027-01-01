@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { feriadosDe } from './feriados';
 import { diasDeGuardia, seleccionarEmergenciasGuardia } from './guardiaEmergencias';
-import { guardiaDelMomento, horarioDe, horarioHabitual, intervaloGuardia } from './guardiaHorario';
+import { cubreMomento, guardiaDelMomento, guardiaPropuesta, horarioDe, horarioHabitual, intervaloGuardia } from './guardiaHorario';
 
 describe('horario de las guardias', () => {
   it('la nocturna termina a las 07:00, o a las 11:00 si la mañana es de fin de semana o feriado', () => {
@@ -25,6 +25,19 @@ describe('horario de las guardias', () => {
     expect(guardiaDelMomento('2026-11-14', '10:59')).toEqual({ fecha: '2026-11-13', tipo: 'Nocturna' });
     expect(guardiaDelMomento('2026-11-14', '11:00')).toEqual({ fecha: '2026-11-14', tipo: 'Diurna' });
     expect(guardiaDelMomento('2026-11-12', '20:00')).toEqual({ fecha: '2026-11-12', tipo: 'Nocturna' });
+  });
+  it('propone la noche anterior mientras falte registrarla, hasta las 20:00', () => {
+    expect(guardiaPropuesta('2026-11-12', '10:30', true)).toEqual({ fecha: '2026-11-11', tipo: 'Nocturna' });
+    expect(guardiaPropuesta('2026-11-12', '19:59', true)).toEqual({ fecha: '2026-11-11', tipo: 'Nocturna' });
+    expect(guardiaPropuesta('2026-11-12', '10:30', false)).toEqual({ fecha: '2026-11-12', tipo: 'Diurna' });
+    expect(guardiaPropuesta('2026-11-12', '20:00', true)).toEqual({ fecha: '2026-11-12', tipo: 'Nocturna' });
+    expect(guardiaPropuesta('2026-11-12', '02:00', false)).toEqual({ fecha: '2026-11-11', tipo: 'Nocturna' });
+  });
+  it('reconoce la guardia en curso a una hora, también con horario especial', () => {
+    expect(cubreMomento({ tipo: 'Nocturna', fecha: '2026-11-11' }, '2026-11-12', '02:10')).toBe(true);
+    expect(cubreMomento({ tipo: 'Nocturna', fecha: '2026-11-11' }, '2026-11-12', '07:00')).toBe(false);
+    expect(cubreMomento({ tipo: 'Nocturna', fecha: '2026-11-11', hora_egreso: '09:30' }, '2026-11-12', '07:00')).toBe(true);
+    expect(cubreMomento({ tipo: 'Diurna', fecha: '2026-11-12' }, '2026-11-12', '20:00')).toBe(false);
   });
   it('un horario especial suma los partes de ese rango', () => {
     const e = (fecha: string, hora_inicio: string, parte_id: number) => ({ fecha, hora_inicio, parte_id, codigo: '', tipo_acto: '', mando: '' });

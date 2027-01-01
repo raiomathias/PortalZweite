@@ -31,3 +31,16 @@ export function guardiaDelMomento(hoy: string, hora: string): { fecha: string; t
   if (hora < (egreso > '08:00' ? egreso : '08:00')) return { fecha: ayer, tipo: 'Nocturna' };
   return { fecha: hoy, tipo: hora < '20:00' ? 'Diurna' : 'Nocturna' };
 }
+/** ¿La propuesta depende de si ya se registró la noche anterior? (después de que termina y hasta las 20:00). */
+export const nocheAnterior = (hoy: string, hora: string): string | null => (guardiaDelMomento(hoy, hora).tipo === 'Diurna' ? sumarDias(hoy, -1) : null);
+/** Mientras falte registrar la noche anterior se propone esa (muchas se registran a la mañana siguiente); si no, la del momento. */
+export function guardiaPropuesta(hoy: string, hora: string, faltaAnoche: boolean): { fecha: string; tipo: TipoGuardia } {
+  const anoche = nocheAnterior(hoy, hora);
+  return anoche && faltaAnoche ? { fecha: anoche, tipo: 'Nocturna' } : guardiaDelMomento(hoy, hora);
+}
+/** Guardias que podrían estar en curso en ese momento; se confirma con el horario de cada una. */
+export const guardiasPosibles = (fecha: string): { fecha: string; tipo: TipoGuardia }[] => [{ fecha: sumarDias(fecha, -1), tipo: 'Nocturna' }, { fecha, tipo: 'Diurna' }, { fecha, tipo: 'Nocturna' }];
+export function cubreMomento(g: { tipo: TipoGuardia; fecha: string; hora_ingreso?: string | null; hora_egreso?: string | null }, fecha: string, hora: string): boolean {
+  const i = intervaloGuardia(g.tipo, g.fecha.slice(0, 10), horarioDe(g)), m = `${fecha}T${hora}`;
+  return m >= i.inicio && m < i.fin;
+}

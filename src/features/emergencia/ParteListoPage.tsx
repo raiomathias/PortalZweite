@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Eye, FileText, House, LogOut } from 'lucide-react';
-import { useSesion } from '@/auth/sesion';
 import { Pagina } from '@/components/layout/Pagina';
+import { useCerrarSesion } from '@/components/layout/useCerrarSesion';
 import { Aviso, Button, Card, TRAZO } from '@/components/ui';
 import { VisorPdf } from '@/features/admin/emergencias/VisorPdf';
 import { CascoCheck, Confeti } from '@/illustrations';
@@ -15,8 +15,7 @@ const esResultado = (x: unknown): x is ResultadoParte => !!x && typeof (x as Res
 
 export default function ParteListoPage() {
   const { state } = useLocation();
-  const navigate = useNavigate();
-  const { salir } = useSesion();
+  const cerrar = useCerrarSesion();
   // El estado de navegación manda; sessionStorage es el respaldo si se recarga la página.
   const [r] = useState<ResultadoParte | null>(() => (esResultado(state) ? state : leerResultado()));
   const [visor, setVisor] = useState(false);
@@ -27,9 +26,7 @@ export default function ParteListoPage() {
 
   const cerrarSesion = async () => {
     setSaliendo(true);
-    guardarResultado(null);
-    await salir();
-    navigate('/ingreso', { replace: true });
+    if (await cerrar(false)) guardarResultado(null); else setSaliendo(false);
   };
 
   return (

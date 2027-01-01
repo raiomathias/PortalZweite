@@ -5,12 +5,13 @@ import { DropdownMenu } from 'radix-ui';
 import { motion } from 'motion/react';
 import { BedDouble, ChevronLeft, House, Info, KeyRound, LogOut, Monitor, Moon, Package, ShieldCheck, Siren, Sun, User } from 'lucide-react';
 import { useSesion, useDirectorio } from '@/auth/sesion';
-import { Avatar, BannerSinConexion, Segmented, TRAZO, useConfirmar } from '@/components/ui';
+import { Avatar, BannerSinConexion, Segmented, TRAZO } from '@/components/ui';
 import { Escudo } from '@/illustrations';
 import { cn, nombreCorto } from '@/lib/formato';
 import { useEsEscritorio, useMovimientoReducido, useTema, type Tema } from '@/lib/hooks';
 import { MetaCtx, type MetaPagina } from './Pagina';
 import { Ajustes } from './Ajustes';
+import { useCerrarSesion } from './useCerrarSesion';
 
 const I = { size: 20, strokeWidth: TRAZO };
 type Destino = { a: string; texto: string; icono: ReactNode; base: string };
@@ -24,14 +25,14 @@ const PANEL: Destino = { a: '/admin', texto: 'Panel', icono: <ShieldCheck {...I}
 const activo = (ruta: string, base: string) => (base === '/' ? ruta === '/' : ruta.startsWith(base));
 
 export function AppShell() {
-  const { sesion, tieneAdmin, salir } = useSesion();
+  const { sesion, tieneAdmin } = useSesion();
+  const cerrarSesion = useCerrarSesion();
   const { fotoDe } = useDirectorio();
   const loc = useLocation();
   const nav = useNavigate();
   const tipoNav = useNavigationType();
   const esc = useEsEscritorio();
   const reducido = useMovimientoReducido();
-  const confirmar = useConfirmar();
   const [tema, setTema] = useTema();
   const [meta, setMeta0] = useState<MetaPagina>({ titulo: 'Portal Zweite' });
   const setMeta = useCallback((m: MetaPagina) => setMeta0((p) => (p.titulo === m.titulo && p.atras === m.atras && p.sinNav === m.sinNav ? p : m)), []);
@@ -43,7 +44,6 @@ export function AppShell() {
   // Celular: quien usa el Panel admin lo tiene abajo en lugar de Perfil, que queda en el menú de la foto y en Inicio.
   const abajo = tieneAdmin ? [...DESTINOS.slice(0, 3), PANEL] : DESTINOS;
 
-  const cerrarSesion = async () => { if (await confirmar({ titulo: '¿Cerrar sesión?', texto: 'Tendrás que ingresar de nuevo con tu clave y contraseña.', accion: 'Cerrar sesión' })) { await salir(); nav('/ingreso', { replace: true }); } };
   const volver = () => { if (tipoNav !== 'POP' && window.history.length > 1 && loc.key !== 'default') nav(-1); else nav(meta.atras || '/'); };
 
   const menuCuenta = (
@@ -62,7 +62,7 @@ export function AppShell() {
           {!esc && tieneAdmin && <DropdownMenu.Item asChild><Link to="/perfil" className="flex h-11 items-center gap-2.5 rounded-[10px] px-2.5 font-medium text-inherit no-underline outline-none data-[highlighted]:bg-surf2"><User {...I} />Mi perfil</Link></DropdownMenu.Item>}
           <ItemMenu onSelect={() => setAjustes(true)} icono={<KeyRound {...I} />}>Ajustes y contraseña</ItemMenu>
           <ItemMenu onSelect={() => setAjustes(true)} icono={<Info {...I} />}>Acerca de · v{__APP_VERSION__}</ItemMenu>
-          <ItemMenu onSelect={cerrarSesion} icono={<LogOut {...I} />} className="text-peligro">Cerrar sesión</ItemMenu>
+          <ItemMenu onSelect={() => void cerrarSesion(true)} icono={<LogOut {...I} />} className="text-peligro">Cerrar sesión</ItemMenu>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

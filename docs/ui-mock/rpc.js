@@ -312,6 +312,15 @@ function handle(name, a) {
       const g = D.guardias.find(x => x.fecha === a.p_fecha && x.tipo === a.p_tipo);
       return g || null;
     }
+    case 'pd_sugerencia_guardia': {
+      const anterior = D.guardias.filter(x => x.tipo === a.p_tipo && x.fecha < a.p_fecha && x.fecha >= D.addDays(a.p_fecha, -31)).sort((x, y) => (x.fecha < y.fecha ? 1 : -1))[0] || null;
+      const d = TURNOS_DIA.find(t => t.fecha === a.p_fecha && t.tipo === a.p_tipo);
+      const s = a.p_tipo === 'Nocturna' && TURNOS.find(t => t.desde <= a.p_fecha && t.hasta >= a.p_fecha);
+      const dow = new Date(a.p_fecha + 'T12:00:00Z').getUTCDay();
+      const turno = d ? { titulo: d.titulo, conductor: d.conductor, personas: [d.a_cargo, ...d.integrantes].filter(Boolean) }
+        : s ? { titulo: 'Turno de la semana', conductor: null, personas: [s.responsable, ...s.integrantes, dow === 5 ? s.refuerzo_viernes : dow === 6 ? s.refuerzo_sabado : null].filter(Boolean) } : null;
+      return { anterior, turno };
+    }
     case 'obtener_todas_las_bitacoras':
       return D.bitacoras.filter(b => (!a.p_maquina || b.maquina === a.p_maquina) && (!a.p_fecha_inicio || b.fecha_registro >= a.p_fecha_inicio) && (!a.p_fecha_fin || b.fecha_registro <= a.p_fecha_fin));
     case 'obtener_historial_bitacora': {

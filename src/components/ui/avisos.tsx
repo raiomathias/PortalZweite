@@ -13,7 +13,7 @@ const ToastCtx = createContext<ToastApi | null>(null);
 export function useToast(): ToastApi { const c = useContext(ToastCtx); if (!c) throw new Error('useToast fuera de ProveedorAvisos'); return c; }
 
 // ── Confirmación (reemplaza a confirm) ──
-export interface OpcionesConfirmar { titulo: string; texto?: ReactNode; accion?: string; cancelar?: string; destructivo?: boolean }
+export interface OpcionesConfirmar { titulo: string; texto?: ReactNode; accion?: string; cancelar?: string; destructivo?: boolean; /** Tercera opción: ejecuta `alElegir` y sigue como aceptada. */ alternativa?: { texto: string; alElegir: () => void } }
 const ConfirmCtx = createContext<((o: OpcionesConfirmar) => Promise<boolean>) | null>(null);
 /** `if (await confirmar({ titulo, texto, accion: 'Eliminar', destructivo: true })) …` */
 export function useConfirmar() { const c = useContext(ConfirmCtx); if (!c) throw new Error('useConfirmar fuera de ProveedorAvisos'); return c; }
@@ -53,8 +53,9 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
             <AlertDialog.Content className="fixed top-1/2 left-1/2 z-[61] flex w-[min(380px,calc(100vw-40px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-[18px] bg-surf p-5 sombra outline-none">
               <AlertDialog.Title className="titulo text-[19px] leading-tight">{conf?.titulo}</AlertDialog.Title>
               <AlertDialog.Description asChild><div className="text-tinta2">{conf?.texto}</div></AlertDialog.Description>
-              <div className="mt-1 flex justify-end gap-2">
+              <div className={cn('mt-1 flex gap-2', conf?.alternativa ? 'flex-col-reverse [&>button]:h-11' : 'justify-end')}>
                 <AlertDialog.Cancel asChild><Button variante="secundario" tam="sm">{conf?.cancelar ?? 'Cancelar'}</Button></AlertDialog.Cancel>
+                {conf?.alternativa && <Button variante="secundario" tam="sm" className="text-peligro!" onClick={() => { conf.alternativa!.alElegir(); cerrar(true); }}>{conf.alternativa.texto}</Button>}
                 <Button variante={conf?.destructivo ? 'peligro' : 'primario'} tam="sm" onClick={() => cerrar(true)}>{conf?.accion ?? 'Aceptar'}</Button>
               </div>
             </AlertDialog.Content>

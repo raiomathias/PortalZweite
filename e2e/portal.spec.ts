@@ -102,10 +102,13 @@ test('Emergencia: se llena en cualquier orden y llega a «Parte registrado»', a
 test('Guardia: carga la existente y guarda', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'guardia');
+  await ir(page, 'guardia?fecha=2026-11-27&tipo=Diurna');
   await expect(page.getByText(/Estás editando una guardia existente/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Emergencias de la guardia' })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Pieza' }).first()).toBeVisible();
+  // Cada persona es una línea; pieza y cama aparecen al tocarla.
+  await expect(page.getByRole('group', { name: 'Pieza' })).toHaveCount(0);
+  await page.locator('[data-integrante] button[aria-expanded]').first().click();
+  await expect(page.getByRole('group', { name: 'Pieza' })).toBeVisible();
   await page.getByRole('button', { name: 'Guardar guardia' }).click();
   await expect(page.getByRole('status').filter({ hasText: /guardada/ })).toBeVisible();
   expect(errores).toEqual([]);
@@ -408,18 +411,19 @@ test('Ficha de una persona: sin ser Administrador de sistema no aparece «Editar
 test('Guardia: inasistencia justificada con motivo y atraso en minutos; se ven en Estadísticas', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
-  await ir(page, 'guardia');
+  await ir(page, 'guardia?fecha=2026-11-27&tipo=Diurna');
   await expect(page.getByText(/Estás editando una guardia existente/)).toBeVisible();
-  // Se marca tocando el texto de cada casilla, como lo haría una persona.
-  const noAsistio = page.locator('label', { hasText: 'No asistió' });
-  const llego = page.locator('label', { hasText: 'Llegó atrasado' });
-  // Primer integrante del resto: inasistencia justificada con motivo. Segundo: atraso de 25 minutos.
-  const n = await noAsistio.count();
-  await noAsistio.nth(n - 2).click();
-  await page.locator('label', { hasText: /^Justificado$/ }).first().click();
-  await expect(page.getByText('Inasistencia justificada', { exact: true }).first()).toBeVisible();
-  await page.getByLabel(/Motivo de la inasistencia/).first().fill('Trabajo');
-  await llego.nth(n - 1).click();
+  // Dos integrantes que no son jefe ni conductor: una inasistencia justificada con motivo y un atraso de 25 minutos.
+  const filas = page.getByRole('region', { name: 'Resto de integrantes' }).locator('[data-integrante]');
+  const falta = filas.nth(0), tarde = filas.nth(1);
+  await falta.getByRole('button').first().click();
+  await falta.getByRole('button', { name: 'No asistió' }).click();
+  await falta.locator('label', { hasText: /^Justificado$/ }).click();
+  await falta.getByLabel(/Motivo de la inasistencia/).fill('Trabajo');
+  await expect(falta.getByText('Inasistencia justificada (Trabajo)')).toBeVisible();
+  await tarde.getByRole('button').first().click();
+  await tarde.getByRole('button', { name: 'Presente', exact: true }).click();
+  await tarde.locator('label', { hasText: 'Llegó atrasado' }).click();
   const pedido = page.waitForRequest((r) => r.url().includes('/rpc/pd_guardar_guardia'));
   await page.getByRole('button', { name: 'Guardar guardia' }).click();
   await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: /minutos de atraso/ }).first()).toBeVisible();
@@ -870,21 +874,21 @@ test('Guardia: de madrugada propone la nocturna de ayer; horario especial y emer
   await ingresar(page);
   await page.evaluate(() => localStorage.setItem('pz-reloj-mock', '2026-11-27T01:30:00-03:00'));
   await ir(page, 'guardia'); await page.reload();
-  await expect(page.getByRole('heading', { name: 'Guardia del 26-11-2026' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Nocturna', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Nocturna del 26-11-2026' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'En curso' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Hora de ingreso')).toHaveValue('20:00');
   await expect(page.getByLabel('Hora de egreso')).toHaveValue('07:00');
   // «Atrás» con cambios pregunta y permite seguir editando.
   await page.getByLabel('Hora de egreso').fill('0930');
   await expect(page.getByText(/Horario especial\. Termina el 27-11-2026/)).toBeVisible();
   await page.evaluate(() => window.history.back());
-  await expect(page.getByRole('alertdialog', { name: '¿Salir sin guardar?' })).toBeVisible();
+  await expect(page.getByRole('alertdialog', { name: 'La guardia aún no se guarda' })).toBeVisible();
   await page.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(page.getByLabel('Hora de egreso')).toHaveValue('09:30');
   // Un enlace del portal también pregunta.
   if (info.project.name === 'celular') { await page.getByRole('button', { name: 'Cuenta y ajustes' }).click(); await page.getByRole('menuitem', { name: 'Mi perfil' }).click(); }
   else await page.evaluate(() => (document.querySelector('a[href="#/perfil"]') as HTMLElement).click());
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Salir sin guardar' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Salir' }).click();
   await expect(page).toHaveURL(/#\/perfil$/);
   expect(errores).toEqual([]);
 });
@@ -896,7 +900,7 @@ test('Guardia: una emergencia ya vinculada fuera del horario se muestra y no se 
     g.emergencias = [...(g.emergencias ?? []), { parte_id: 987654, codigo: '2026-FUERA' }]; g.hora_egreso = '21:00';
     await r.fulfill({ response: resp, json: g });
   });
-  await ir(page, 'guardia');
+  await ir(page, 'guardia?fecha=2026-11-27&tipo=Diurna');
   const otra = page.getByRole('checkbox', { name: /2026-FUERA/ });
   await expect(otra).toHaveAttribute('aria-checked', 'true');
   await expect(otra).toContainText('se mantiene si no la desmarcas');
@@ -976,7 +980,7 @@ test('Claves radiales: un cambio de hoy lleva hora y rige desde ella', async ({ 
 test('Guardia: después de guardar, «atrás» vuelve a la página anterior de una vez', async ({ page }) => {
   await ingresar(page);
   await ir(page, 'perfil');
-  await ir(page, 'guardia');
+  await ir(page, 'guardia?fecha=2026-11-27&tipo=Diurna');
   await page.getByLabel('Observaciones generales de la guardia').fill('Cambio');
   await page.getByRole('button', { name: 'Guardar guardia' }).click();
   await expect(page.getByRole('status').filter({ hasText: /guardada/ })).toBeVisible();

@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { BatteryWarning, BedDouble, Check, ChevronRight, Flame, Package, ShieldCheck, Siren, Trophy } from 'lucide-react';
@@ -6,9 +6,11 @@ import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
 import { Pagina } from '@/components/layout/Pagina';
 import { Badge, Skeleton, TRAZO } from '@/components/ui';
-import { fFechaLarga, fHora, horaActual, hoyISO, nombreMes, rangoMes } from '@/lib/fechas';
+import { fFecha, fFechaDia, fFechaLarga, fHora, hoyISO, nombreMes, rangoMes } from '@/lib/fechas';
 import { nombreCorto, plural } from '@/lib/formato';
-import { guardiaDelMomento } from '@/lib/guardiaHorario';
+import { useGuardiaPropuesta } from '@/features/guardia/usePropuesta';
+import { borradoresGuardia } from '@/lib/borradorGuardia';
+import { leerBorrador } from '@/features/emergencia/modelo';
 import { cargasVencidas } from '@/lib/inventario';
 import { resumenEnInicio, TarjetaAnual } from '@/features/perfil/resumen/TarjetaAnual';
 import { TarjetaCia, useVeResumenCia } from '@/features/compania/TarjetaCia';
@@ -24,11 +26,18 @@ function Acceso({ a, icono, titulo, children }: { a: string; icono: ReactNode; t
   );
 }
 
+const Pendiente = ({ a, titulo, detalle }: { a: string; titulo: string; detalle: string }) => (
+  <Link to={a} className="flex min-h-[54px] items-center gap-3 border-t border-linea px-3.5 py-2 text-inherit no-underline hover:bg-surf2"><span className="min-w-0 flex-1 leading-tight"><b className="block">{titulo}</b><span className="block truncate text-[12.5px] text-tinta2">{detalle}</span></span><span className="shrink-0 text-[13.5px] font-semibold text-pri">Continuar</span></Link>
+);
+
 export default function Inicio() {
   const { sesion, datos, tieneAdmin } = useSesion();
   const hoy = hoyISO();
-  const { fecha: fechaGuardia, tipo } = guardiaDelMomento(hoy, horaActual());
-  const guardia = useQuery({ queryKey: ['guardia', fechaGuardia, tipo], queryFn: () => api.pdObtenerGuardia(fechaGuardia, tipo) });
+  const propuesta = useGuardiaPropuesta();
+  const guardia = useQuery({ queryKey: ['guardia', propuesta?.fecha, propuesta?.tipo], queryFn: () => api.pdObtenerGuardia(propuesta!.fecha, propuesta!.tipo), enabled: !!propuesta });
+  // Lo que quedó a medio llenar en este equipo, solo de esta persona.
+  const usuario = sesion?.usuario ?? '';
+  const [parte] = useState(() => leerBorrador(usuario)), [guardias] = useState(() => borradoresGuardia(usuario));
   const emergencias = useQuery({ queryKey: ['emergencias-dia', hoy], queryFn: () => api.pdEmergenciasDelDia(hoy) });
   const mes = rangoMes(hoy);
   const ranking = useQuery({ queryKey: ['ranking', mes.desde, mes.hasta], queryFn: () => api.pdRankingAsistencia(mes.desde, mes.hasta) });
@@ -46,11 +55,18 @@ export default function Inicio() {
         <span className="flex-1"><b className="titulo block text-[21px] leading-tight">Registrar emergencia</b>Parte de emergencia por secciones</span>
         <ChevronRight {...I} />
       </Link>
+      {(parte || guardias.length > 0) && (
+        <section aria-label="Sin terminar" className="overflow-hidden rounded-[14px] border border-aviso/40 bg-surf">
+          <p className="bg-aviso-soft px-3.5 py-2 text-[13px] font-semibold text-aviso">Sin terminar en este equipo</p>
+          {parte && <Pendiente a="/emergencia" titulo={parte.sinConfirmar ? 'Parte por verificar' : 'Parte de emergencia'} detalle={[parte.form.fecha && fFecha(parte.form.fecha), parte.form.tipoActo.trim(), parte.form.direccion.trim()].filter(Boolean).join(' · ') || 'Recién empezado'} />}
+          {guardias.map((g) => <Pendiente key={g.fecha + g.tipo} a={`/guardia?fecha=${g.fecha}&tipo=${g.tipo}`} titulo={`Guardia ${g.tipo.toLowerCase()}`} detalle={fFechaDia(g.fecha)} />)}
+        </section>
+      )}
       <div className="grid gap-3 md:grid-cols-2">
-        <Acceso a="/guardia" icono={<BedDouble {...I} />} titulo={fechaGuardia === hoy ? 'Guardia de hoy' : 'Guardia de anoche'}>
-          {guardia.isPending ? <Skeleton className="mt-1 h-[18px] w-40" />
-            : guardia.data ? <Badge tono="exito" className="h-auto! min-h-[22px] max-w-full py-0.5 whitespace-normal!"><Check size={13} strokeWidth={2.5} className="shrink-0" />{tipo} · creada por {nombreCorto(guardia.data.creado_por)}</Badge>
-            : <span className="text-[12.5px] text-tinta2">Aún no se registra la guardia {tipo.toLowerCase()}</span>}
+        <Acceso a="/guardia" icono={<BedDouble {...I} />} titulo={!propuesta || propuesta.fecha === hoy ? 'Guardia de hoy' : 'Guardia de anoche'}>
+          {!propuesta || guardia.isPending ? <Skeleton className="mt-1 h-[18px] w-40" />
+            : guardia.data ? <Badge tono="exito" className="h-auto! min-h-[22px] max-w-full py-0.5 whitespace-normal!"><Check size={13} strokeWidth={2.5} className="shrink-0" />{propuesta.tipo} · creada por {nombreCorto(guardia.data.creado_por)}</Badge>
+            : <span className="text-[12.5px] text-tinta2">Aún no se registra la guardia {propuesta.tipo.toLowerCase()}</span>}
         </Acceso>
         <Acceso a="/inventario" icono={<Package {...I} />} titulo="Inventario">
           {vencidas > 0 ? <Badge tono="peligro"><BatteryWarning size={14} strokeWidth={TRAZO} />{plural(vencidas, 'carga vencida', 'cargas vencidas')}</Badge> : <span className="text-[12.5px] text-tinta2">Material menor por máquina</span>}

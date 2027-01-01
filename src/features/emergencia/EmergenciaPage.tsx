@@ -15,6 +15,7 @@ import {
   maquinasConcurrentes, tieneContenido, totalAsistentes, validar,
   type Borrador, type Campo, type FormEmergencia, type ResultadoParte, type Seccion,
 } from './modelo';
+import { avisosDelParte, partesParecidos } from './avisos';
 import { SeccionAsistencia, SeccionCuando, SeccionLugar, SeccionMaterial, SeccionRevisar, type PropsSeccion } from './secciones';
 
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -157,12 +158,16 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
 
   // Borrador local: se guarda con cada cambio y se borra al enviar con éxito.
   useEffect(() => {
-    if (terminado.current) return;
+    if (terminado.current || !usuario) return; // sin usuario: se está cerrando la sesión
     if (tieneContenido(f)) guardarBorrador({ v: 1, usuario, guardado: new Date().toISOString(), seccion, form: f, sinConfirmar: sinConfirmar || undefined });
-    else borrarBorrador();
+    else borrarBorrador(usuario);
   }, [f, seccion, sinConfirmar, usuario]);
 
   const errores = useMemo(() => validar(f), [f]);
+  // Partes ya registrados ese día: para avisar si otra persona ya ingresó la misma emergencia. Si falla, no se avisa.
+  const delDia = useQuery({ queryKey: ['emergencias-dia', f.fecha], queryFn: () => api.pdEmergenciasDelDia(f.fecha), enabled: !!f.fecha, staleTime: 60_000, retry: false });
+  const parecidos = useMemo(() => partesParecidos(f, delDia.data ?? []), [f.horaInicio, delDia.data]); // eslint-disable-line
+  const avisos = avisosDelParte(f, `${hoyISO()}T${horaActual()}`, parecidos);
   const error = useCallback((c: Campo) => (mostrarTodo || tocados.has(c) ? errores[c] : undefined), [errores, mostrarTodo, tocados]);
   const estados = useMemo(() => {
     const de = (s: Seccion): Estado => {
@@ -234,6 +239,9 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
     if (!(await avisarAnio(f.fecha))) { soltar(); return; }
     if (!totalAsistentes(f) && !(await confirmar({ titulo: 'El parte no tiene asistentes', texto: 'No marcaste a nadie en la asistencia. ¿Quieres enviarlo así de todos modos?', accion: 'Enviar sin asistentes', cancelar: 'Volver' }))) { soltar(); return; }
 
+    const igual = parecidos.find((e) => e.tipo_acto.trim() === f.tipoActo.trim());
+    if (!forzar && igual && !(await confirmar({ titulo: '¿Es la misma emergencia?', texto: `Ya está registrado el parte ${igual.codigo}, del mismo día y tipo de acto, a las ${fHora(igual.hora_inicio)}. Si es la misma emergencia, no envíes este.`, accion: 'Es otra, enviar', cancelar: 'Volver' }))) { soltar(); return; }
+
     setErrorEnvio(null); setSinConfirmar(false); setProgreso(0);
     // El cierre se registra automáticamente con la hora actual de Chile, como antes.
     const payload = construirPayload(f, horaActual());
@@ -249,7 +257,7 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
       irA('revisar', 'envio');
       return;
     }
-    terminado.current = true; borrarBorrador();
+    terminado.current = true; borrarBorrador(usuario);
     // El PDF no se genera aquí: se arma desde los datos guardados cuando alguien lo abre.
     const resultado: ResultadoParte = {
       id: guardado.id, codigo: guardado.codigo,
@@ -267,13 +275,13 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
     if (await confirmar({ titulo: '¿Descartar este parte?', texto: 'Se borrará todo lo que llenaste. Esta acción no se puede deshacer.', accion: 'Descartar', destructivo: true })) onDescartar();
   };
   const yaRegistrado = () => {
-    terminado.current = true; borrarBorrador();
+    terminado.current = true; borrarBorrador(usuario);
     void qc.invalidateQueries({ queryKey: ['emergencias-dia'] });
     toast.info('Borrador descartado. El parte ya estaba registrado.');
     navigate('/', { replace: true });
   };
 
-  const props: PropsSeccion = { f, cambiar, error, tocar, dir: directorio.dir };
+  const props: PropsSeccion = { f, cambiar, error, tocar, dir: directorio.dir, avisos };
   const necesitaDirectorio = seccion === 'cuando' || seccion === 'material' || seccion === 'asistencia';
   const def = SECCIONES[idx];
 
@@ -293,7 +301,7 @@ function Formulario({ usuario, inicial, onDescartar }: { usuario: string; inicia
           : seccion === 'material' ? <SeccionMaterial {...props} />
           : seccion === 'asistencia' ? <SeccionAsistencia {...props} />
           : (
-            <SeccionRevisar f={f} errores={errores} irA={irA}>
+            <SeccionRevisar f={f} errores={errores} avisos={avisos} irA={irA}>
               <div id="em-envio" tabIndex={-1} className="flex flex-col gap-3.5 outline-none empty:hidden">
                 {errorEnvio && <Aviso tono="peligro" titulo="No se pudo guardar el parte">{errorEnvio} Corrige lo indicado y vuelve a enviarlo.</Aviso>}
                 {sinConfirmar && <SinConfirmar f={f} onReenviar={() => void enviar(true)} onYaRegistrado={yaRegistrado} />}
@@ -324,7 +332,7 @@ export default function EmergenciaPage() {
   const [fase, setFase] = useState<'oferta' | 'form'>(borrador ? 'oferta' : 'form');
   const [intento, setIntento] = useState(0);
 
-  const empezarDeNuevo = () => { borrarBorrador(); setBorrador(null); setParams({}, { replace: true }); setIntento((n) => n + 1); setFase('form'); };
+  const empezarDeNuevo = () => { borrarBorrador(usuario); setBorrador(null); setParams({}, { replace: true }); setIntento((n) => n + 1); setFase('form'); };
   if (fase === 'oferta' && borrador) {
     return (
       <OfertaBorrador b={borrador}

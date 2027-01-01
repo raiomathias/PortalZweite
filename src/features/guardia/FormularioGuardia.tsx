@@ -1,21 +1,22 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { Eraser, ListChecks, RefreshCw, Save, Shield, Truck, UserPlus, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, Copy, ListChecks, RefreshCw, Save, Shield, TriangleAlert, Truck, Undo2, UserPlus, X } from 'lucide-react';
 import * as api from '@/api';
 import { ErrorApi } from '@/api';
 import type { Guardia, GuardiaPayload, Persona } from '@/api/types';
 import { useDirectorio } from '@/auth/sesion';
 import { BarraAcciones } from '@/components/layout/Pagina';
 import {
-  Aviso, Avatar, Badge, Button, Card, ErrorState, Field, HoraInput, IconButton, Input, ListaSkeleton, Marca, PersonaPicker, PersonasMulti, SelectorNumero,
-  Sheet, Skeleton, Switch, TRAZO, Textarea, useToast, type GrupoPersonas,
+  Aviso, Avatar, Badge, Button, Card, ErrorState, Field, HoraInput, Input, ListaSkeleton, Marca, PersonaPicker, PersonasMulti, Segmented, SelectorNumero,
+  Sheet, Skeleton, TRAZO, Textarea, useConfirmar, useToast, type GrupoPersonas,
 } from '@/components/ui';
-import { esHora, fFecha, fHora } from '@/lib/fechas';
+import { esHora, fFecha, fFechaDia, fHora } from '@/lib/fechas';
 import { diasDeGuardia, seleccionarEmergenciasGuardia, type EmergenciaGuardia } from '@/lib/guardiaEmergencias';
 import { horarioHabitual, intervaloGuardia } from '@/lib/guardiaHorario';
-import { CATEGORIAS, cn, plural, type Categoria } from '@/lib/formato';
-import { escribirIntegrante, leerIntegrante } from '@/lib/guardiaEstado';
+import { CATEGORIAS, cn, nombreCorto, plural, type Categoria } from '@/lib/formato';
+import { escribirIntegrante, leerIntegrante, textoIntegrante } from '@/lib/guardiaEstado';
+import { camasRepetidas, personaDeNombre, personasDelTurno } from '@/lib/sugerenciaGuardia';
 
 export type Tipo = 'Diurna' | 'Nocturna';
 /** Integrante en el formulario. Inasistencia, motivo, atraso y comentario se guardan en «de turno» + «observación» (ver `guardiaEstado`). */
@@ -64,50 +65,98 @@ function construirPayload(fecha: string, tipo: Tipo, f: FormGuardia, base: Base)
   };
 }
 
-/** Pieza, Cama, De turno, Inasistencia (justificada o no, con motivo), Atraso (minutos) y comentario de una persona. */
+/** ¿Dos formularios guardarían lo mismo? (sin mirar versión ni orden de integrantes). */
+export function mismaGuardia(a: FormGuardia, b: FormGuardia): boolean {
+  const texto = (f: FormGuardia) => {
+    if (!f.jefe || !f.conductor) return null;
+    const p = construirPayload('', 'Diurna', f, { version: null, uid: null, creadoPor: null, vinculadas: [] });
+    return JSON.stringify({ ...p, integrantes: p.integrantes.map((i) => JSON.stringify(i)).sort(), parteIds: p.parteIds.slice().sort() });
+  };
+  const x = texto(a);
+  return x !== null && x === texto(b);
+}
+
+type EstadoFila = 'presente' | 'apoyo' | 'ausente';
+const estadoDe = (i: Integrante): EstadoFila => (i.inasistencia ? 'ausente' : i.deTurno ? 'presente' : 'apoyo');
+const AL_ESTADO: Record<EstadoFila, Partial<Integrante>> = {
+  presente: { inasistencia: false, justificada: false, motivo: '', deTurno: true },
+  apoyo: { inasistencia: false, justificada: false, motivo: '', deTurno: false, atraso: false, minutos: '' },
+  ausente: { inasistencia: true, deTurno: false, atraso: false, minutos: '' },
+};
+const faltanMinutos = (i: Integrante) => i.atraso && !(Number(i.minutos) > 0);
+
+/** Lo que se cambia solo cuando hace falta: estado, atraso, pieza, cama y observación. */
 function CamposIntegrante({ i, onCambio }: { i: Integrante; onCambio: (p: Partial<Integrante>) => void }) {
   const con = (base: string[], v: string) => (v && !base.includes(v) ? [...base, v] : base);
   const id = `gi-${i.clave.replace(/[^\w-]/g, '_')}`;
-  const apoyo = !i.deTurno && !i.inasistencia;
-  const minErr = i.atraso && !(Number(i.minutos) > 0) ? 'Indica los minutos de atraso.' : null;
+  const estado = estadoDe(i);
+  const minErr = faltanMinutos(i) ? 'Indica los minutos de atraso.' : null;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
-        <SelectorNumero etiqueta="Pieza" valor={i.pieza || null} opciones={con(PIEZAS, i.pieza)} onCambio={(v) => onCambio({ pieza: v === i.pieza ? '' : v })} />
-        <SelectorNumero etiqueta="Cama" valor={i.cama || null} opciones={con(CAMAS, i.cama)} onCambio={(v) => onCambio({ cama: v === i.cama ? '' : v })} />
-        <div className="flex items-center gap-2.5"><span className="text-[13px] font-semibold text-tinta2">De turno</span>
-          <Switch etiqueta={`${i.nombre}: de turno`} activo={i.deTurno} disabled={i.inasistencia} onCambio={(deTurno) => onCambio({ deTurno, ...(deTurno ? {} : { atraso: false, minutos: '' }) })} /></div>
-        {apoyo && <Badge tono="pri" title="Está en la guardia sin estar de turno">Apoyo</Badge>}
-      </div>
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <fieldset className={cn('flex min-w-0 flex-col gap-2 rounded-xl border p-2.5', i.inasistencia ? (i.justificada ? 'border-aviso/40 bg-aviso-soft' : 'border-rojo-600/40 bg-peligro-soft') : 'border-linea')}>
-          <legend className="px-1 text-[12px] font-semibold tracking-wide text-tinta3 uppercase">Inasistencia</legend>
-          <Casilla id={`${id}-inas`} marcada={i.inasistencia} onCambio={(v) => onCambio(v ? { inasistencia: true, deTurno: false, atraso: false, minutos: '' } : { inasistencia: false, justificada: false, motivo: '', deTurno: true })}>No asistió</Casilla>
-          {i.inasistencia && (
-            <>
-              <Casilla id={`${id}-just`} marcada={i.justificada} onCambio={(v) => onCambio({ justificada: v })}>Justificado</Casilla>
-              <p className={cn('text-[12.5px] font-semibold', i.justificada ? 'text-aviso' : 'text-peligro')} aria-live="polite">{i.justificada ? 'Inasistencia justificada' : 'Inasistencia injustificada'}</p>
-              <Input value={i.motivo} aria-label={`Motivo de la inasistencia de ${i.nombre}`} placeholder="Motivo (opcional)" autoComplete="off" onChange={(e) => onCambio({ motivo: e.target.value })} />
-            </>
-          )}
-        </fieldset>
-        <fieldset disabled={!i.deTurno} className={cn('flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 disabled:opacity-50', i.atraso ? 'border-aviso/40 bg-aviso-soft' : 'border-linea')}>
-          <legend className="px-1 text-[12px] font-semibold tracking-wide text-tinta3 uppercase">Atraso</legend>
+      <Segmented<EstadoFila> etiqueta={`Estado de ${i.nombre}`} valor={estado} onCambio={(e) => { if (e !== estado) onCambio(AL_ESTADO[e]); }} className="[&>button]:h-11"
+        opciones={[{ valor: 'presente', texto: 'Presente' }, { valor: 'apoyo', texto: 'Apoyo' }, { valor: 'ausente', texto: 'No asistió' }]} />
+      {estado === 'apoyo' && <p className="text-[12.5px] text-tinta2">Estuvo en la guardia sin estar de turno.</p>}
+      {estado === 'presente' && (
+        <div className="flex flex-wrap items-center gap-x-4">
           <Casilla id={`${id}-atr`} marcada={i.atraso} onCambio={(v) => onCambio({ atraso: v, minutos: v ? i.minutos : '' })}>Llegó atrasado</Casilla>
           {i.atraso && (
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <Input type="number" inputMode="numeric" min={1} max={999} value={i.minutos} invalido={!!minErr} aria-label={`Minutos de atraso de ${i.nombre}`} placeholder="Minutos" className="w-28 tabular-nums" onChange={(e) => onCambio({ minutos: e.target.value.replace(/\D/g, '').slice(0, 3) })} />
-                <span className="text-[13px] text-tinta2">minutos</span>
-              </div>
-              {minErr && <p role="alert" className="text-[12.5px] font-medium text-peligro">{minErr}</p>}
+            <div className="flex items-center gap-2">
+              <Input type="number" inputMode="numeric" min={1} max={999} value={i.minutos} invalido={!!minErr} aria-label={`Minutos de atraso de ${i.nombre}`} placeholder="Minutos" className="w-28 tabular-nums" onChange={(e) => onCambio({ minutos: e.target.value.replace(/\D/g, '').slice(0, 3) })} />
+              <span className="text-[13px] text-tinta2">minutos</span>
             </div>
           )}
-          {!i.deTurno && <p className="text-[12px] text-tinta3">Solo para quien está de turno.</p>}
-        </fieldset>
-      </div>
-      {!i.inasistencia && <Input value={i.nota} aria-label={`Observación de ${i.nombre}`} placeholder="Observación (opcional)" autoComplete="off" onChange={(e) => onCambio({ nota: e.target.value })} />}
+          {minErr && <p role="alert" className="w-full text-[12.5px] font-medium text-peligro">{minErr}</p>}
+        </div>
+      )}
+      {estado === 'ausente' ? (
+        <div className="flex flex-col gap-1">
+          <Casilla id={`${id}-just`} marcada={i.justificada} onCambio={(v) => onCambio({ justificada: v })}>Justificado</Casilla>
+          <Input value={i.motivo} aria-label={`Motivo de la inasistencia de ${i.nombre}`} placeholder="Motivo (opcional)" autoComplete="off" onChange={(e) => onCambio({ motivo: e.target.value })} />
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+            <SelectorNumero etiqueta="Pieza" valor={i.pieza || null} opciones={con(PIEZAS, i.pieza)} onCambio={(v) => onCambio({ pieza: v === i.pieza ? '' : v })} />
+            <SelectorNumero etiqueta="Cama" valor={i.cama || null} opciones={con(CAMAS, i.cama)} onCambio={(v) => onCambio({ cama: v === i.cama ? '' : v })} />
+          </div>
+          <Input value={i.nota} aria-label={`Observación de ${i.nombre}`} placeholder="Observación (opcional)" autoComplete="off" onChange={(e) => onCambio({ nota: e.target.value })} />
+        </>
+      )}
     </>
+  );
+}
+
+/** Una persona en una línea. Al tocarla se abre lo que solo se usa en casos especiales. */
+function FilaIntegrante({ i, onCambio, onQuitar, accion, repetida, mostrarError }: {
+  i: Integrante; onCambio: (p: Partial<Integrante>) => void; onQuitar?: () => void; accion?: ReactNode; /** Con quién comparte la cama. */ repetida?: string[]; mostrarError?: boolean;
+}) {
+  const [abierta, setAbierta] = useState(false);
+  const ver = abierta || (!!mostrarError && faltanMinutos(i));
+  const g = hacia(i), d = leerIntegrante(g.deTurno, g.observacion);
+  const lugar = [i.pieza && `Pieza ${i.pieza}`, i.cama && `cama ${i.cama}`].filter(Boolean).join(', ');
+  return (
+    <div className="border-b border-linea last:border-b-0" data-integrante={i.clave}>
+      <div className="flex items-center pr-1">
+        <button type="button" aria-expanded={ver} onClick={() => setAbierta(!ver)} className="flex min-h-[56px] min-w-0 flex-1 items-center gap-2.5 py-1.5 pr-1 pl-2.5 text-left">
+          <Avatar nombre={i.nombre} clave={i.clave} foto={i.foto_url} tam="sm" />
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate font-medium">{i.nombre} <span className="text-[12.5px] font-normal text-tinta2">{i.clave}</span></span>
+            <span className={cn('block truncate text-[12.5px]', i.inasistencia ? (i.justificada ? 'font-medium text-aviso' : 'font-medium text-peligro') : i.atraso ? 'font-medium text-aviso' : 'text-tinta2')}>
+              {[textoIntegrante(d), !i.inasistencia && lugar, d.nota].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          <ChevronDown size={18} strokeWidth={TRAZO} aria-hidden className={cn('shrink-0 text-tinta2 transition-transform', ver && 'rotate-180')} />
+        </button>
+        {accion}
+      </div>
+      {repetida && <p className="flex items-center gap-1.5 px-2.5 pb-2 text-[12.5px] font-medium text-aviso"><TriangleAlert size={15} strokeWidth={TRAZO} className="shrink-0" />Misma pieza y cama que {repetida.map(nombreCorto).join(' y ')}.</p>}
+      {ver && (
+        <div className="flex flex-col gap-2.5 border-t border-linea bg-surf2/40 p-2.5">
+          <CamposIntegrante i={i} onCambio={onCambio} />
+          {onQuitar && <Button variante="fantasma" tam="sm" className="h-11 self-start text-peligro!" icono={<X size={16} strokeWidth={TRAZO} />} onClick={onQuitar} aria-label={`Quitar a ${i.nombre}`}>Quitar de la guardia</Button>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -120,16 +169,27 @@ function Casilla({ id, marcada, onCambio, children }: { id: string; marcada: boo
   );
 }
 
-function TarjetaRol({ id, titulo, icono, valor, personas, error, onElegir, onCambio, nota }: {
+function TarjetaRol({ id, titulo, icono, valor, personas, error, onElegir, onCambio, nota, repetida, mostrarError, atajo }: {
   id: string; titulo: string; icono: ReactNode; valor: Integrante | null; personas: Persona[]; error?: string | null;
-  onElegir: (p: Persona | null) => void; onCambio: (p: Partial<Integrante>) => void; nota?: string | null;
+  onElegir: (p: Persona | null) => void; onCambio: (p: Partial<Integrante>) => void; nota?: string | null; repetida?: string[]; mostrarError?: boolean; /** Forma rápida de elegir, mientras no hay nadie. */ atajo?: ReactNode;
 }) {
+  const cambiar = <Button variante="fantasma" tam="sm" className="h-11 shrink-0" aria-label={`Cambiar ${titulo.toLowerCase()}`} onClick={() => onElegir(null)}>Cambiar</Button>;
   return (
-    <Card id={id} className={cn('flex flex-col gap-3', error && 'border-rojo-600')}>
-      <div className="flex items-center gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-pri-soft text-pri-ink">{icono}</span><h3 className="titulo flex-1 text-[18px]">{titulo}</h3><Badge>Obligatorio</Badge></div>
-      <PersonaPicker etiqueta={valor ? 'Persona asignada' : `Buscar al ${titulo.toLowerCase()}`} personas={personas} valor={valor} error={error} max={3} onCambio={onElegir} />
-      {valor && (nota ? <p className="text-[13px] text-tinta2">{nota}</p> : <CamposIntegrante i={valor} onCambio={onCambio} />)}
+    <Card id={id} className={cn('flex flex-col gap-2.5', error && 'border-rojo-600')}>
+      <div className="flex items-center gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-pri-soft text-pri-ink">{icono}</span><h3 className="titulo flex-1 text-[18px]">{titulo}</h3>{!valor && <Badge>Obligatorio</Badge>}</div>
+      {!valor ? <>{atajo}<PersonaPicker etiqueta={`Buscar ${titulo.toLowerCase()}`} personas={personas} valor={null} error={error} max={3} onCambio={onElegir} /></>
+        : nota ? <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><b className="block truncate">{valor.nombre}</b><p className="text-[12.5px] text-tinta2">{nota}</p></div>{cambiar}</div>
+        : <div className="overflow-hidden rounded-[14px] border border-linea bg-surf"><FilaIntegrante key={valor.clave} i={valor} onCambio={onCambio} accion={cambiar} repetida={repetida} mostrarError={mostrarError} /></div>}
     </Card>
+  );
+}
+
+function BotonSugerencia({ icono, titulo, detalle, onClick }: { icono: ReactNode; titulo: string; detalle: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex min-h-[60px] items-center gap-3 rounded-[14px] border border-linea bg-surf px-3 py-2 text-left hover:border-azul-300">
+      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-pri-soft text-pri-ink">{icono}</span>
+      <span className="min-w-0 flex-1 leading-tight"><b className="block text-pri">{titulo}</b><span className="block text-[12.5px] text-tinta2 first-letter:uppercase">{detalle}</span></span>
+    </button>
   );
 }
 
@@ -139,16 +199,21 @@ export type ResultadoGuardar = { id: number; uid: string; version: number };
  * Por defecto guarda con `pd_guardar_guardia` (por fecha + tipo). `guardar` permite otra función (p. ej. la edición
  * por id del panel admin, que puede mover la guardia) y `enPanel` lo adapta a un panel angosto.
  */
-export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, onRecargar, guardar: guardarFn, onGuardado, enPanel }: {
+export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alEnsuciar, alCambiar, pie, onRecargar, guardar: guardarFn, onGuardado, enPanel }: {
   fecha: string; tipo: Tipo; inicial: FormGuardia; base: Base; alEnsuciar: () => void; onRecargar: () => void;
+  /** Con cada cambio, para el borrador. */ alCambiar?: (f: FormGuardia, base: Base) => void; /** Texto junto a «Guardar». */ pie?: ReactNode;
   guardar?: (p: GuardiaPayload) => Promise<ResultadoGuardar>; onGuardado?: (r: ResultadoGuardar) => void; enPanel?: boolean;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const { dir, nombreDe, ...directorio } = useDirectorio();
+  const confirmar = useConfirmar();
+  const { dir, porClave, nombreDe, ...directorio } = useDirectorio();
   const [f, setF0] = useState(inicial);
   const [base, setBase] = useState(baseInicial);
-  const setF = (fn: (x: FormGuardia) => FormGuardia) => { setF0(fn); alEnsuciar(); };
+  const tocado = useRef(false);
+  const setF = (fn: (x: FormGuardia) => FormGuardia) => { tocado.current = true; setF0(fn); alEnsuciar(); };
+  const avisarCambio = useRef(alCambiar); avisarCambio.current = alCambiar;
+  useEffect(() => { if (tocado.current) avisarCambio.current?.(f, base); }, [f]); // eslint-disable-line
   const [intentado, setIntentado] = useState(false);
   const [problema, setProblema] = useState<{ texto: string; recargar: boolean } | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -196,7 +261,38 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
   const cambiarRol = (rol: 'jefe' | 'conductor', p: Partial<Integrante>) => setF((x) => (x[rol] ? { ...x, [rol]: { ...x[rol]!, ...p } } : x));
   const cambiarIntegrante = (clave: string, p: Partial<Integrante>) => setF((x) => ({ ...x, integrantes: x.integrantes.map((i) => (i.clave === clave ? { ...i, ...p } : i)) }));
   const alternarIntegrante = (p: Persona) => setF((x) => ({ ...x, integrantes: x.integrantes.some((i) => i.clave === p.clave) ? x.integrantes.filter((i) => i.clave !== p.clave) : [...x.integrantes, nuevo(p)] }));
-  const seleccionarTodos = () => { const n = disponibles.filter((p) => !f.integrantes.some((i) => i.clave === p.clave)); setF((x) => ({ ...x, integrantes: [...x.integrantes, ...n.map(nuevo)] })); if (n.length) toast.info(`${plural(n.length, 'persona agregada', 'personas agregadas')} a la guardia.`); };
+  const faltanPorMarcar = disponibles.filter((p) => !f.integrantes.some((i) => i.clave === p.clave));
+  const seleccionarTodos = () => setF((x) => ({ ...x, integrantes: [...x.integrantes, ...faltanPorMarcar.map(nuevo)] }));
+  const quitarTodos = async () => {
+    if (await confirmar({ titulo: `¿Quitar a ${plural(f.integrantes.length, 'integrante', 'integrantes')}?`, texto: 'Se quitan de esta guardia con lo que hayas anotado de cada persona. Jefe y conductor no cambian.', accion: 'Quitar', destructivo: true })) setF((x) => ({ ...x, integrantes: [] }));
+  };
+  const repetidas = camasRepetidas([f.jefe, f.conductor, ...f.integrantes].filter((i) => i !== null));
+
+  // Guardia nueva: se puede partir de la anterior o del turno cargado. Solo si se pide, y se puede deshacer.
+  const esNueva = base.version === null && !enPanel;
+  const sug = useQuery({ queryKey: ['sugerencia-guardia', fecha, tipo], queryFn: () => api.pdSugerenciaGuardia(fecha, tipo), enabled: esNueva, staleTime: 5 * 60_000, retry: false });
+  const [traido, setTraido] = useState<{ antes: FormGuardia; texto: string; sinCalzar: string[] } | null>(null);
+  const hayGente = !!f.jefe || !!f.conductor || f.integrantes.length > 0;
+  const anterior = sug.data?.anterior ?? null, turno = sug.data?.turno ?? null;
+  const delTurno = useMemo(() => (turno ? personasDelTurno(turno.personas, dir.todos) : null), [turno, dir]);
+  const conductorTurno = useMemo(() => (turno?.conductor ? personaDeNombre(turno.conductor, [...porClave.values()]) : null), [turno, porClave]);
+  const copiarAnterior = () => {
+    if (!anterior) return;
+    const o = desdeGuardia(anterior).form, falta: string[] = [];
+    // Estado limpio: ni atrasos, ni faltas, ni camas de la otra noche. Quien fue de apoyo sigue como apoyo.
+    const limpio = (i: Integrante | null) => { if (!i) return null; const p = porClave.get(i.clave); if (!p) { falta.push(i.nombre); return null; } return { ...nuevo(p), deTurno: i.deTurno || i.inasistencia }; };
+    const sig = { jefe: limpio(o.jefe), conductor: limpio(o.conductor), integrantes: o.integrantes.map(limpio).filter((i) => i !== null) };
+    setTraido({ antes: f, texto: `Se copió la guardia del ${fFecha(anterior.fecha)}, sin atrasos, faltas ni camas.`, sinCalzar: [...new Set(falta)] });
+    setF((x) => ({ ...x, ...sig }));
+  };
+  const traerTurno = () => {
+    if (!turno || !delTurno) return;
+    const enRol = new Set([f.jefe?.clave, f.conductor?.clave, ...f.integrantes.map((i) => i.clave)]);
+    const conductor = f.conductor ?? (conductorTurno ? nuevo(conductorTurno) : null);
+    const sig = delTurno.personas.filter((p) => !enRol.has(p.clave) && p.clave !== conductor?.clave).map(nuevo);
+    setTraido({ antes: f, texto: `Se trajo: ${turno.titulo.toLowerCase()}.`, sinCalzar: [...delTurno.sinCalzar, ...(turno.conductor && !conductorTurno ? [turno.conductor] : [])] });
+    setF((x) => ({ ...x, conductor, integrantes: [...x.integrantes, ...sig] }));
+  };
   const alternarParte = (id: number) => setF((x) => ({ ...x, partes: x.partes.includes(id) ? x.partes.filter((y) => y !== id) : [...x.partes, id] }));
 
   const errJefe = intentado && !f.jefe ? 'Falta el jefe de guardia.' : null;
@@ -216,8 +312,8 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
       document.getElementById('gu-ingreso')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
-    const sinMinutos = [f.jefe, f.conductor, ...f.integrantes].find((i) => i && i.atraso && !(Number(i.minutos) > 0));
-    if (sinMinutos) { toast.error(`Indica los minutos de atraso de ${sinMinutos.nombre}.`); return; }
+    const sinMinutos = [f.jefe, f.conductor, ...f.integrantes].find((i) => i && faltanMinutos(i));
+    if (sinMinutos) { toast.error(`Indica los minutos de atraso de ${sinMinutos.nombre}.`); document.querySelector(`[data-integrante="${CSS.escape(sinMinutos.clave)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     ocupado.current = true; setGuardando(true);
     try {
       const r = await (guardarFn ?? api.pdGuardarGuardia)(construirPayload(fecha, tipo, f, base));
@@ -244,6 +340,22 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
         ? <Aviso tono="info" titulo={`Estás editando una guardia existente (versión ${base.version})`}>{base.creadoPor ? `La creó ${base.creadoPor}. ` : ''}Al guardar se registra una nueva versión.</Aviso>
         : <Aviso tono="info" titulo="Guardia nueva">No hay una guardia registrada para esta fecha y tipo. Se creará al guardar.</Aviso>}
 
+      {esNueva && !hayGente && !traido && (anterior || delTurno?.personas.length) && (
+        <section aria-labelledby="gu-t-sug" className="flex flex-col gap-2">
+          <h3 id="gu-t-sug" className="eyebrow">Para no marcar a todos</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {anterior && <BotonSugerencia icono={<Copy size={18} strokeWidth={TRAZO} />} titulo="Copiar la anterior" detalle={`${fFechaDia(anterior.fecha.slice(0, 10))} · ${plural(anterior.integrantes.length, 'persona', 'personas')}`} onClick={copiarAnterior} />}
+            {turno && !!delTurno?.personas.length && <BotonSugerencia icono={<CalendarDays size={18} strokeWidth={TRAZO} />} titulo={`Traer ${turno.titulo.charAt(0).toLowerCase()}${turno.titulo.slice(1)}`} detalle={`${plural(delTurno.personas.length, 'persona', 'personas')}${conductorTurno ? ' y quien conduce' : ', sin jefe ni conductor'}`} onClick={traerTurno} />}
+          </div>
+        </section>
+      )}
+      {traido && (
+        <Aviso tono="info" titulo="Revisa quiénes estuvieron">
+          {traido.texto}{traido.sinCalzar.length > 0 && ` No están en el directorio: ${traido.sinCalzar.join(', ')}.`}
+          <div className="mt-2"><Button variante="secundario" tam="sm" className="h-11" icono={<Undo2 size={16} strokeWidth={TRAZO} />} onClick={() => { const { antes } = traido; setTraido(null); setF((x) => ({ ...x, jefe: antes.jefe, conductor: antes.conductor, integrantes: antes.integrantes })); }}>Deshacer</Button></div>
+        </Aviso>
+      )}
+
       <section aria-labelledby="gu-t-ho" className="flex flex-col gap-2">
         <h3 id="gu-t-ho" className="eyebrow">Horario de la guardia</h3>
         <div className="grid grid-cols-2 gap-3">
@@ -254,6 +366,32 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
           <p className="min-w-0 flex-1 basis-[200px]">{f.ingreso === null && f.egreso === null ? 'Horario habitual. Cámbialo solo si esta guardia fue especial.' : 'Horario especial.'}{intervalo && intervalo.fin.slice(0, 10) !== fecha && ` Termina el ${fFecha(intervalo.fin)}.`}</p>
           {(f.ingreso !== null || f.egreso !== null) && <Button variante="fantasma" tam="sm" className="h-11" onClick={() => setF((x) => ({ ...x, ingreso: null, egreso: null }))}>Volver al habitual ({habitual.ingreso}–{habitual.egreso})</Button>}
         </div>
+      </section>
+
+      <div className={cn('grid items-start gap-3 [&>*]:min-w-0', !enPanel && 'lg:grid-cols-2')}>
+        <TarjetaRol id="gu-jefe" titulo="Jefe de guardia" icono={<Shield size={19} strokeWidth={TRAZO} />} valor={f.jefe} personas={paraJefe} error={errJefe}
+          onElegir={(p) => elegirRol('jefe', p)} onCambio={(p) => cambiarRol('jefe', p)} repetida={f.jefe ? repetidas.get(f.jefe.clave) : undefined} mostrarError={intentado} />
+        <TarjetaRol id="gu-conductor" titulo="Conductor" icono={<Truck size={19} strokeWidth={TRAZO} />} valor={f.conductor} personas={paraConductor} error={errConductor}
+          onElegir={(p) => elegirRol('conductor', p)} onCambio={(p) => cambiarRol('conductor', p)}
+          repetida={f.conductor ? repetidas.get(f.conductor.clave) : undefined} mostrarError={intentado}
+          atajo={f.jefe && <Button variante="secundario" className="self-start" icono={<Truck size={17} strokeWidth={TRAZO} />} onClick={() => setF((x) => ({ ...x, conductor: x.jefe ? { ...x.jefe } : null }))}>También conduce {nombreCorto(f.jefe.nombre)}</Button>}
+          nota={mismaPersona ? 'También es jefe de guardia; sus datos están en esa tarjeta.' : null} />
+      </div>
+
+      <section aria-labelledby="gu-t-int" className="flex flex-col gap-2.5">
+        <div className="flex items-center gap-2"><h3 id="gu-t-int" className="eyebrow flex-1">Resto de integrantes</h3><Badge tono="pri" className="tabular-nums" aria-live="polite">{f.integrantes.length}</Badge></div>
+        {f.integrantes.length > 0 && (
+          <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+            {f.integrantes.map((i) => (
+              <FilaIntegrante key={i.clave} i={i} repetida={repetidas.get(i.clave)} mostrarError={intentado} onCambio={(p) => cambiarIntegrante(i.clave, p)} onQuitar={() => setF((x) => ({ ...x, integrantes: x.integrantes.filter((y) => y.clave !== i.clave) }))} />
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variante={f.integrantes.length ? 'secundario' : 'primario'} icono={<UserPlus size={17} strokeWidth={TRAZO} />} onClick={() => setAgregando(true)}>Agregar integrantes</Button>
+          {f.integrantes.length > 1 && <Button variante="fantasma" className="text-peligro!" onClick={() => void quitarTodos()}>Quitar a todos</Button>}
+        </div>
+        {f.integrantes.length > 0 && <p className="text-xs text-tinta3">Toca a una persona para anotar atraso, inasistencia, apoyo, pieza y cama.</p>}
       </section>
 
       <section aria-labelledby="gu-t-em" className="flex flex-col gap-2">
@@ -290,34 +428,6 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
         {emergencias.isSuccess && emergencias.data.length > 0 && <p className="text-xs text-tinta3">Marca las emergencias que ocurrieron durante esta guardia.</p>}
       </section>
 
-      <div className={cn('grid items-start gap-3 [&>*]:min-w-0', !enPanel && 'lg:grid-cols-2')}>
-        <TarjetaRol id="gu-jefe" titulo="Jefe de guardia" icono={<Shield size={19} strokeWidth={TRAZO} />} valor={f.jefe} personas={paraJefe} error={errJefe}
-          onElegir={(p) => elegirRol('jefe', p)} onCambio={(p) => cambiarRol('jefe', p)} />
-        <TarjetaRol id="gu-conductor" titulo="Conductor" icono={<Truck size={19} strokeWidth={TRAZO} />} valor={f.conductor} personas={paraConductor} error={errConductor}
-          onElegir={(p) => elegirRol('conductor', p)} onCambio={(p) => cambiarRol('conductor', p)}
-          nota={mismaPersona ? 'Es la misma persona que el jefe de guardia: se usan la pieza, cama y turno indicados en su tarjeta.' : null} />
-      </div>
-      <p className="-mt-2 text-xs text-tinta3">El jefe de guardia puede ser también el conductor.</p>
-
-      <section aria-labelledby="gu-t-int" className="flex flex-col gap-2.5">
-        <div className="flex items-center gap-2"><h3 id="gu-t-int" className="eyebrow flex-1">Resto de integrantes</h3><Badge tono="pri" className="tabular-nums" aria-live="polite">{f.integrantes.length}</Badge></div>
-        <div className="flex flex-wrap gap-2">
-          <Button tam="sm" className="h-11" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setAgregando(true)}>Agregar</Button>
-          <Button variante="secundario" tam="sm" className="h-11" icono={<ListChecks size={16} strokeWidth={TRAZO} />} onClick={seleccionarTodos} disabled={disponibles.every((p) => f.integrantes.some((i) => i.clave === p.clave))}>Seleccionar todos</Button>
-          <Button variante="fantasma" tam="sm" className="h-11" icono={<Eraser size={16} strokeWidth={TRAZO} />} onClick={() => setF((x) => ({ ...x, integrantes: [] }))} disabled={!f.integrantes.length}>Limpiar</Button>
-        </div>
-        {f.integrantes.length ? f.integrantes.map((i) => (
-          <Card key={i.clave} className="flex flex-col gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <Avatar nombre={i.nombre} clave={i.clave} foto={i.foto_url} />
-              <div className="min-w-0 flex-1"><b className="block truncate">{i.nombre}</b><span className="text-[12.5px] text-tinta2">Clave {i.clave}</span></div>
-              <IconButton etiqueta={`Quitar a ${i.nombre}`} className="-mr-1.5" onClick={() => setF((x) => ({ ...x, integrantes: x.integrantes.filter((y) => y.clave !== i.clave) }))}><X size={19} strokeWidth={TRAZO} /></IconButton>
-            </div>
-            <CamposIntegrante i={i} onCambio={(p) => cambiarIntegrante(i.clave, p)} />
-          </Card>
-        )) : <Card className="text-[13.5px] text-tinta2">Aún no agregas integrantes. Usa «Agregar» o «Seleccionar todos».</Card>}
-      </section>
-
       <Field etiqueta="Observaciones generales de la guardia" htmlFor="gu-obs" opcional>
         <Textarea id="gu-obs" value={f.observaciones} onChange={(e) => setF((x) => ({ ...x, observaciones: e.target.value }))} />
       </Field>
@@ -328,6 +438,9 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
           {problema.recargar && <Button variante="secundario" tam="sm" className="mt-2 flex h-11" icono={<RefreshCw size={16} strokeWidth={TRAZO} />} onClick={onRecargar}>Volver a cargar la guardia</Button>}
         </Aviso>
       )}
+
+      {repetidas.size > 0 && <Aviso titulo="Hay camas repetidas">{[f.jefe, f.conductor, ...f.integrantes].filter((i, n, l) => i && repetidas.has(i.clave) && l.findIndex((y) => y?.clave === i.clave) === n).map((i) => `${nombreCorto(i!.nombre)} (pieza ${i!.pieza}, cama ${i!.cama})`).join(', ')}. Puedes guardar igual.</Aviso>}
+      {pie}
 
       {enPanel ? (
         <div className="sticky bottom-[-18px] z-10 -mx-4 -mb-[18px] flex border-t border-linea bg-surf px-4 pt-2.5 pb-3 [&>button]:flex-1">
@@ -341,6 +454,7 @@ export function FormularioGuardia({ fecha, tipo, inicial, base: baseInicial, alE
 
       <Sheet abierto={agregando} onCerrar={() => setAgregando(false)} titulo="Agregar integrantes" descripcion={`${plural(f.integrantes.length, 'integrante', 'integrantes')} en la guardia, sin contar jefe ni conductor.`}
         pie={<Button onClick={() => setAgregando(false)}>Listo</Button>}>
+        {faltanPorMarcar.length > 0 && <Button variante="fantasma" tam="sm" className="h-11 self-start" icono={<ListChecks size={16} strokeWidth={TRAZO} />} onClick={seleccionarTodos}>Marcar a todos ({faltanPorMarcar.length} más)</Button>}
         <PersonasMulti grupos={grupos} seleccion={f.integrantes.map((i) => i.clave)} onAlternar={alternarIntegrante} porGrupo={8} />
       </Sheet>
     </motion.div>

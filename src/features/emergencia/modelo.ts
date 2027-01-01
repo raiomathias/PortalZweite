@@ -95,11 +95,14 @@ export function construirPayload(f: FormEmergencia, horaCierre: string): Emergen
 }
 
 // ── Borrador local ──
-export const CLAVE_BORRADOR = 'pz-borrador-emergencia';
+/** Uno por usuario: en un equipo compartido nadie ve ni pisa el de otra persona. */
+const claveBorrador = (usuario: string) => `pz-borrador-emergencia:${usuario}`;
+/** Clave única de versiones anteriores; se sigue leyendo para no perder un parte a medio llenar. */
+const CLAVE_ANTERIOR = 'pz-borrador-emergencia';
 export interface Borrador { v: 1; usuario: string; guardado: string; seccion: Seccion; form: FormEmergencia; sinConfirmar?: boolean }
 export function leerBorrador(usuario: string): Borrador | null {
   try {
-    const b = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) || 'null') as Borrador | null;
+    const b = JSON.parse(localStorage.getItem(claveBorrador(usuario)) || localStorage.getItem(CLAVE_ANTERIOR) || 'null') as Borrador | null;
     if (!b || b.v !== 1 || b.usuario !== usuario || !b.form || typeof b.form !== 'object') return null;
     const base = formVacio();
     const form: FormEmergencia = { ...base, ...b.form, unidades: { ...base.unidades }, asistentes: { ...base.asistentes } };
@@ -111,8 +114,10 @@ export function leerBorrador(usuario: string): Borrador | null {
     return { ...b, form, seccion: esSeccion(b.seccion) ? b.seccion : 'cuando' };
   } catch { return null; }
 }
-export function guardarBorrador(b: Borrador) { try { localStorage.setItem(CLAVE_BORRADOR, JSON.stringify(b)); } catch { /* sin almacenamiento */ } }
-export function borrarBorrador() { try { localStorage.removeItem(CLAVE_BORRADOR); } catch { /* sin almacenamiento */ } }
+/** Quita el borrador de la clave anterior, solo si es de esa persona. */
+function quitarAnterior(usuario: string) { const a = localStorage.getItem(CLAVE_ANTERIOR); if (a && (JSON.parse(a) as Borrador | null)?.usuario === usuario) localStorage.removeItem(CLAVE_ANTERIOR); }
+export function guardarBorrador(b: Borrador) { try { localStorage.setItem(claveBorrador(b.usuario), JSON.stringify(b)); quitarAnterior(b.usuario); } catch { /* sin almacenamiento */ } }
+export function borrarBorrador(usuario: string) { try { localStorage.removeItem(claveBorrador(usuario)); quitarAnterior(usuario); } catch { /* sin almacenamiento */ } }
 
 // ── Resultado (pantalla «Parte registrado») ──
 export const CLAVE_RESULTADO = 'pz-parte-listo';

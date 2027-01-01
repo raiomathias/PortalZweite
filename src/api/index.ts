@@ -48,6 +48,8 @@ export const pdGuardarEmergencia = (datos: T.EmergenciaPayload) => rpc<{ id: num
 /** Datos del parte para armar su PDF oficial en el navegador (`@/lib/pdf/parte`). El PDF no se guarda: se genera al abrirlo. */
 export const pdPayloadPdf = (id: number) => rpc<T.PayloadPdf>('pd_payload_pdf', { p_id: id });
 export const pdObtenerGuardia = (fecha: string, tipo: string) => rpc<T.Guardia | null>('pd_obtener_guardia', { p_fecha: fecha, p_tipo: tipo });
+/** Última guardia del mismo tipo y turno cargado para esa fecha, para no marcar a todos uno por uno. */
+export const pdSugerenciaGuardia = (fecha: string, tipo: string) => rpc<T.SugerenciaGuardia>('pd_sugerencia_guardia', { p_fecha: fecha, p_tipo: tipo });
 export const pdGuardarGuardia = (datos: T.GuardiaPayload) => rpc<{ id: number; uid: string; version: number }>('pd_guardar_guardia', { p_datos: datos });
 export const pdPerfil = (desde: Fecha, hasta: Fecha, clave: string | null = null) => rpc<T.Perfil>('pd_perfil', { p_clave: clave, p_desde: desde, p_hasta: hasta });
 export const pdRankingAsistencia = (desde: Fecha, hasta: Fecha) => rpc<T.Ranking>('pd_ranking_asistencia', { p_desde: desde, p_hasta: hasta });

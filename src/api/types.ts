@@ -93,6 +93,8 @@ export interface Guardia {
   hora_ingreso?: string | null; hora_egreso?: string | null;
   integrantes: IntegranteGuardia[]; emergencias: Array<{ parte_id: number; codigo: string }>;
 }
+/** Turno con los nombres tal como están en la Orden del Día (sin clave). */
+export interface SugerenciaGuardia { anterior: Guardia | null; turno: { titulo: string; conductor: string | null; personas: string[] } | null }
 /** Turno semanal de la Orden del Día: oficial (201–204 o null), responsable, integrantes y refuerzos (texto tal cual). Fechas YYYY-MM-DD. */
 export interface TurnoSemanal {
   id: number; desde: string; hasta: string; oficial: string | null; responsable: string; integrantes: string[];

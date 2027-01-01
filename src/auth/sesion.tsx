@@ -69,7 +69,6 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const salir = useCallback(async () => {
     try { await api.cerrarSesion(); } catch { /* se cierra igual en este equipo */ }
     guardarToken(null); setToken(null); setAdminMenus([]); setPermisosRol([]);
-    try { localStorage.removeItem('pz-borrador-emergencia'); } catch { /* sin almacenamiento */ }
     qc.clear();
   }, [qc]);
 

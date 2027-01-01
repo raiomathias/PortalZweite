@@ -1,13 +1,15 @@
 /** Secciones del parte de emergencia (sin orden obligatorio). Cada una edita una parte del formulario. */
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CircleAlert, Pencil, Plus, X } from 'lucide-react';
+import { ChevronDown, CircleAlert, Pencil, Plus, TriangleAlert, X } from 'lucide-react';
 import type { Directorio, Persona } from '@/api/types';
 import { useDirectorio } from '@/auth/sesion';
-import { Aviso, Badge, Button, Card, Chip, FechaInput, FilaAsistente, Field, HoraInput, Input, Kv, Marca, PersonaChip, PersonaPicker, PersonasMulti, Switch, TRAZO, Textarea } from '@/components/ui';
+import { Aviso, Badge, BotonCuartel, Button, Card, Chip, FechaInput, FilaAsistente, Field, HoraInput, Input, Kv, Marca, PersonaChip, PersonaPicker, PersonasMulti, Switch, TRAZO, Textarea } from '@/components/ui';
 import { fFecha, horaActual, hoyISO, sumarDias } from '@/lib/fechas';
 import { CATEGORIAS, cn, colorMaquina, plural, type Categoria } from '@/lib/formato';
 import { nombreActo, sugerirActos } from './actos';
+import { duracion, textoDuracion, type AvisoParte } from './avisos';
+import { BloqueDeGuardia } from './DeGuardia';
 import { BloquePreseleccionados, textoPreseleccionados, usePreseleccionados } from './Preseleccionados';
 import {
   CAMPOS, CATS_UI, CON_BOMBA, DESCRIPCION_MAQUINA, MAQUINAS, SECCIONES, maquinasConcurrentes, textoMaterial, totalAsistentes, totalCuartel,
@@ -21,13 +23,18 @@ export interface PropsSeccion {
   error: (c: Campo) => string | undefined;
   tocar: (c: Campo) => void;
   dir: Directorio;
+  /** Datos que parecen errados. No impiden enviar. */
+  avisos: AvisoParte[];
 }
 const idDe = (c: string) => 'em-' + c;
+function Avisos({ lista }: { lista: AvisoParte[] }) {
+  return lista.length ? <div role="status" className="flex flex-col gap-1.5">{lista.map((a) => <p key={a.id} data-aviso={a.id} className="flex items-start gap-2 rounded-xl bg-aviso-soft px-3 py-2 text-[13px] font-medium text-aviso"><TriangleAlert size={17} strokeWidth={TRAZO} aria-hidden className="mt-px shrink-0" />{a.texto}</p>)}</div> : null;
+}
 const porNombre = (a: Persona, b: Persona) => a.nombre.localeCompare(b.nombre, 'es');
 
 // ── 1. Cuándo y mando ──
-export function SeccionCuando({ f, cambiar, error, tocar, dir }: PropsSeccion) {
-  const hoy = hoyISO();
+export function SeccionCuando({ f, cambiar, error, tocar, dir, avisos }: PropsSeccion) {
+  const hoy = hoyISO(), dura = duracion(f);
   // Todo el personal se puede elegir (como antes); los oficiales aparecen primero como sugerencia.
   // Primero las claves radiales de los cargos (ej. «Capitán · Nombre», clave 42), que es lo que se dice por radio.
   const { cargosPara } = useDirectorio();
@@ -49,6 +56,8 @@ export function SeccionCuando({ f, cambiar, error, tocar, dir }: PropsSeccion) {
           <HoraInput id={idDe('horaTermino')} value={f.horaTermino} onChange={(horaTermino) => cambiar({ horaTermino })} onBlur={() => tocar('horaTermino')} invalido={!!error('horaTermino')} />
         </Field>
       </div>
+      {dura !== null && dura > 0 && !avisos.some((a) => a.id === 'duracion') && <p className="-mt-1.5 text-[13px] text-tinta2">Duró <b className="font-semibold tabular-nums text-tinta">{textoDuracion(dura)}</b>.</p>}
+      <Avisos lista={avisos.filter((a) => a.seccion === 'cuando')} />
       <Field etiqueta="Mando CBPM" htmlFor={idDe('mandoCBPM')} error={error('mandoCBPM')}>
         <Input id={idDe('mandoCBPM')} value={f.mandoCBPM} placeholder="Clave radial" autoComplete="off" onChange={(e) => cambiar({ mandoCBPM: e.target.value })} onBlur={() => tocar('mandoCBPM')} invalido={!!error('mandoCBPM')} />
       </Field>
@@ -86,6 +95,7 @@ function TipoActo({ f, cambiar, error, tocar }: Omit<PropsSeccion, 'dir'>) {
 }
 export function SeccionLugar(p: PropsSeccion) {
   const { f, cambiar, error, tocar } = p;
+  const [afectado, setAfectado] = useState(() => !!(f.propietario || f.encargado || f.contacto).trim());
   return (
     <>
       <TipoActo {...p} />
@@ -95,6 +105,9 @@ export function SeccionLugar(p: PropsSeccion) {
       <Field etiqueta="Ciudad" htmlFor={idDe('ciudad')} error={error('ciudad')}>
         <Input id={idDe('ciudad')} value={f.ciudad} onChange={(e) => cambiar({ ciudad: e.target.value })} onBlur={() => tocar('ciudad')} invalido={!!error('ciudad')} />
       </Field>
+      <div className="flex flex-col gap-3.5 rounded-[14px] border border-linea bg-surf px-3.5">
+        <button type="button" aria-expanded={afectado} onClick={() => setAfectado(!afectado)} className="flex min-h-12 items-center gap-2 text-left"><span className="flex-1 text-[14px] font-semibold text-pri">Propietario, encargado y contacto <span className="font-normal text-tinta2">(opcional)</span></span><ChevronDown size={18} strokeWidth={TRAZO} aria-hidden className={cn('shrink-0 text-tinta2 transition-transform', afectado && 'rotate-180')} /></button>
+        {afectado && <div className="-mt-2 flex flex-col gap-3.5 pb-3.5">
       <Field etiqueta="Propietario y RUT" htmlFor={idDe('propietario')} opcional>
         <Input id={idDe('propietario')} value={f.propietario} placeholder="Nombre y RUT" autoComplete="off" onChange={(e) => cambiar({ propietario: e.target.value })} />
       </Field>
@@ -104,6 +117,8 @@ export function SeccionLugar(p: PropsSeccion) {
       <Field etiqueta="Número de contacto" htmlFor={idDe('contacto')} opcional>
         <Input id={idDe('contacto')} value={f.contacto} inputMode="tel" placeholder="+56 9 …" autoComplete="off" onChange={(e) => cambiar({ contacto: e.target.value })} />
       </Field>
+        </div>}
+      </div>
       <Field etiqueta="Observaciones y antecedentes" htmlFor={idDe('obsAntecedentes')} opcional>
         <Textarea id={idDe('obsAntecedentes')} value={f.obsAntecedentes} onChange={(e) => cambiar({ obsAntecedentes: e.target.value })} />
       </Field>
@@ -163,7 +178,7 @@ function MaterialMenorCampo({ maquina, valores, onCambio }: { maquina: Maquina; 
     </div>
   );
 }
-function TarjetaUnidad({ m, u, conductores, onCambio }: { m: Maquina; u: UnidadForm; conductores: Persona[]; onCambio: (p: Partial<UnidadForm>) => void }) {
+function TarjetaUnidad({ m, u, conductores, avisos, onCambio }: { m: Maquina; u: UnidadForm; conductores: Persona[]; avisos: AvisoParte[]; onCambio: (p: Partial<UnidadForm>) => void }) {
   return (
     <div className={cn('overflow-hidden rounded-[14px] border-[1.5px] bg-surf transition-colors duration-150', u.activa ? 'border-boton' : 'border-linea')}>
       <button type="button" aria-pressed={u.activa} aria-expanded={u.activa} onClick={() => onCambio({ activa: !u.activa })} className="flex min-h-[64px] w-full items-center gap-3 px-3.5 py-3 text-left">
@@ -180,6 +195,7 @@ function TarjetaUnidad({ m, u, conductores, onCambio }: { m: Maquina; u: UnidadF
                 <Field etiqueta="Km de salida" htmlFor={idDe('kms-' + m)}><Input id={idDe('kms-' + m)} value={u.kmSalida} inputMode="numeric" autoComplete="off" className="tabular-nums" onChange={(e) => onCambio({ kmSalida: e.target.value })} /></Field>
                 <Field etiqueta="Km de regreso" htmlFor={idDe('kmr-' + m)}><Input id={idDe('kmr-' + m)} value={u.kmRegreso} inputMode="numeric" autoComplete="off" className="tabular-nums" onChange={(e) => onCambio({ kmRegreso: e.target.value })} /></Field>
               </div>
+              <Avisos lista={avisos} />
               {CON_BOMBA.includes(m) && (
                 <div className="flex min-h-11 items-center gap-3"><span className="flex-1 text-[13px] font-semibold text-tinta2">Usó la bomba interna</span><Switch etiqueta={`${m} usó la bomba interna`} activo={u.bomba} onCambio={(bomba) => onCambio({ bomba })} /></div>
               )}
@@ -191,7 +207,7 @@ function TarjetaUnidad({ m, u, conductores, onCambio }: { m: Maquina; u: UnidadF
     </div>
   );
 }
-export function SeccionMaterial({ f, cambiar, dir }: PropsSeccion) {
+export function SeccionMaterial({ f, cambiar, dir, avisos }: PropsSeccion) {
   const { cargosPara } = useDirectorio();
   // Un cargo aparece como conductor si quien lo tiene es conductor: «Capitán · Nombre» (clave 42).
   const conductores = useMemo(() => { const l = dir.conductores.slice().sort(porNombre); return [...cargosPara(f.fecha, f.horaInicio, l), ...l]; }, [dir, cargosPara, f.fecha, f.horaInicio]);
@@ -199,7 +215,7 @@ export function SeccionMaterial({ f, cambiar, dir }: PropsSeccion) {
     <>
       <p className="text-[13.5px] text-tinta2">Marca las máquinas de la Compañía que concurrieron para registrar su conductor, kilometraje y material menor.</p>
       {MAQUINAS.map((m) => (
-        <TarjetaUnidad key={m} m={m} u={f.unidades[m]} conductores={conductores} onCambio={(p) => cambiar({ unidades: { ...f.unidades, [m]: { ...f.unidades[m], ...p } } })} />
+        <TarjetaUnidad key={m} m={m} u={f.unidades[m]} conductores={conductores} avisos={avisos.filter((a) => a.maquina === m)} onCambio={(p) => cambiar({ unidades: { ...f.unidades, [m]: { ...f.unidades[m], ...p } } })} />
       ))}
       <Field etiqueta="Máquinas concurrentes de otras compañías" htmlFor={idDe('maquinas')} opcional ayuda="Escribe una máquina y presiona coma o Enter para agregarla. Ej.: B1, B3, R4.">
         <EtiquetasTexto id={idDe('maquinas')} valores={f.maquinas} pendiente={f.maquinaPendiente} placeholder="Ej.: B1" onCambio={(maquinas, maquinaPendiente) => cambiar({ maquinas, maquinaPendiente })} />
@@ -226,27 +242,24 @@ export function SeccionAsistencia({ f, cambiar, dir }: PropsSeccion) {
     const c = catDe.get(p.clave); if (!c) return;
     cambiar({ asistentes: { ...f.asistentes, [c]: [...f.asistentes[c], { clave: p.clave, nombre: p.nombre, foto_url: p.foto_url ?? null }] } });
   };
+  const agregar = (ps: Persona[]) => {
+    const asistentes = { ...f.asistentes };
+    for (const p of ps) { const c = catDe.get(p.clave); if (c && !seleccion.has(p.clave)) asistentes[c] = [...asistentes[c], { clave: p.clave, nombre: p.nombre, foto_url: p.foto_url ?? null }]; }
+    cambiar({ asistentes });
+  };
+  // Marcados que ya no están en el directorio (borrador antiguo): se muestran aparte para poder quitarlos.
+  const fuera = CATS_UI.flatMap((c) => f.asistentes[c].filter((p) => !catDe.has(p.clave)).map((p) => ({ c, p })));
   return (
     <>
-      <Card className="flex flex-col gap-2.5">
-        <div className="flex items-center gap-2"><span className="flex-1 text-[13px] font-semibold text-tinta2">Asistentes seleccionados</span><Badge tono="pri" className="tabular-nums" aria-live="polite">{total}</Badge></div>
-        <div className="flex flex-wrap gap-1.5">
-          {CATS_UI.map((c) => <Chip key={c} como="span" contorno={!f.asistentes[c].length}>{CATEGORIAS[c]}<b className="tabular-nums">{f.asistentes[c].length}</b></Chip>)}
-        </div>
-        {total > 0
-          ? <>
-              <p className="text-[12.5px] text-tinta2">Marca <b className="font-semibold">Cuartel</b> a quien no fue al lugar de la emergencia pero dejó el cuartel operativo. Ambos cuentan como asistencia.</p>
-              <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">
-                {CATS_UI.flatMap((c) => f.asistentes[c].map((p) => (
-                  <FilaAsistente key={p.clave} persona={p} detalle={CATEGORIAS[c]} cuartel={f.cuartel.includes(p.clave)} onCuartel={(v) => marcarCuartel(p.clave, v)} onQuitar={() => quitar(c, p.clave)} />
-                )))}
-              </div>
-              <p className="text-[12.5px] text-tinta2 tabular-nums" aria-live="polite">{plural(total - enCuartel, 'al llamado', 'al llamado')} · {plural(enCuartel, 'en cuartel', 'en cuartel')}</p>
-            </>
-          : <p className="text-[12.5px] text-tinta2">Aún no hay asistentes. Márcalos en la lista de abajo.</p>}
+      <Card className="flex flex-col gap-2">
+        <div className="flex items-center gap-2"><span className="flex-1 text-[14px] font-semibold">{total ? <span className="tabular-nums" aria-live="polite">{plural(total - enCuartel, 'al llamado', 'al llamado')} · {plural(enCuartel, 'en cuartel', 'en cuartel')}</span> : 'Aún no hay asistentes'}</span><Badge tono="pri" className="tabular-nums" aria-label={`${total} asistentes`}>{total}</Badge></div>
+        <p className="text-[12.5px] text-tinta2">{total ? <>Marca <b className="font-semibold">Cuartel</b> a quien no fue al lugar pero dejó el cuartel operativo. Ambos cuentan como asistencia.</> : 'Márcalos en la lista de abajo.'}</p>
       </Card>
+      <BloqueDeGuardia f={f} excluir={new Set([...seleccion, ...pendientes.map((p) => p.clave)])} conocidos={catDe} onAgregar={agregar} />
       <BloquePreseleccionados f={f} cambiar={cambiar} pendientes={pendientes} />
-      <PersonasMulti grupos={grupos} seleccion={seleccion} onAlternar={alternar} porGrupo={8} />
+      {fuera.length > 0 && <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">{fuera.map(({ c, p }) => <FilaAsistente key={p.clave} persona={p} detalle="Ya no está en el directorio" cuartel={f.cuartel.includes(p.clave)} onCuartel={(v) => marcarCuartel(p.clave, v)} onQuitar={() => quitar(c, p.clave)} />)}</div>}
+      <PersonasMulti grupos={grupos} seleccion={seleccion} onAlternar={alternar} porGrupo={8}
+        extra={(p) => <BotonCuartel nombre={p.nombre} activo={f.cuartel.includes(p.clave)} onCambio={(v) => marcarCuartel(p.clave, v)} />} />
     </>
   );
 }
@@ -261,7 +274,7 @@ function Resumen({ titulo, seccion, irA, children }: { titulo: string; seccion: 
     </Card>
   );
 }
-export function SeccionRevisar({ f, errores, irA, children }: { f: FormEmergencia; errores: Errores; irA: (s: Seccion, campo?: Campo) => void; children?: ReactNode }) {
+export function SeccionRevisar({ f, errores, avisos, irA, children }: { f: FormEmergencia; errores: Errores; avisos: AvisoParte[]; irA: (s: Seccion, campo?: Campo) => void; children?: ReactNode }) {
   const faltantes = (Object.keys(CAMPOS) as Campo[]).filter((c) => errores[c]);
   const activas = MAQUINAS.filter((m) => f.unidades[m].activa);
   const concurrentes = maquinasConcurrentes(f);
@@ -286,6 +299,14 @@ export function SeccionRevisar({ f, errores, irA, children }: { f: FormEmergenci
           ))}
         </div>
       ) : <Aviso tono="info" titulo="Todo listo para enviar">Revisa el resumen. Al enviar se guarda el parte y se genera el PDF oficial.</Aviso>}
+      {avisos.length > 0 && (
+        <section aria-label="Datos por revisar" className="overflow-hidden rounded-[14px] border border-aviso/40 bg-aviso-soft">
+          <p className="px-3.5 pt-3 pb-2 text-[13.5px] text-aviso"><b className="block">{avisos.length === 1 ? 'Hay un dato que conviene revisar' : `Hay ${avisos.length} datos que conviene revisar`}</b>Si están bien, puedes enviar igual.</p>
+          {avisos.map((a) => (
+            <button key={a.id} type="button" data-aviso={a.id} onClick={() => irA(a.seccion, a.campo)} className="flex min-h-11 w-full items-center gap-2 border-t border-aviso/25 bg-surf px-3.5 py-2 text-left text-[13px]"><span className="min-w-0 flex-1">{a.texto}</span><span className="shrink-0 font-semibold text-pri">Revisar</span></button>
+          ))}
+        </section>
+      )}
       {children}
       <Resumen titulo="Cuándo y mando" seccion="cuando" irA={irA}>
         <Kv filas={[

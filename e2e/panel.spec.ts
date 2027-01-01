@@ -60,8 +60,8 @@ test('Por revisar: cada pendiente abre donde se resuelve', async ({ page }, info
   // El titular de hoy no aparece en noches anteriores a que asumiera.
   await expect(page.getByText(/Teniente \d° ·/)).toHaveCount(0);
   await noche.click();
-  await expect(page.getByRole('textbox', { name: 'Fecha' })).toHaveValue('26-11-2026');
-  await expect(page.getByRole('button', { name: 'Nocturna' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Nocturna del 26-11-2026' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Anoche' })).toHaveAttribute('aria-pressed', 'true');
   // La semana sin turno abre el formulario ya con sus fechas, una sola vez.
   await ir(page, 'admin');
   await (await grupo('Semanas sin turno asignado')).getByRole('link', { name: /Próxima semana/ }).click();
