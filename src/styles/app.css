@@ -102,6 +102,8 @@ button { cursor: pointer; }
 
 /* Celulares: la página nunca queda más ancha que la pantalla (evita tener que alejar con los dedos). */
 html, body { overflow-x: clip; }
+/* Con una ventana o lista abierta, Radix pone «overflow: hidden» en body; aquí eso llevaba la página al inicio. El bloqueo del desplazamiento sigue por eventos. */
+html body[data-scroll-locked] { overflow: visible !important; overflow-x: clip !important; }
 /* En pantallas táctiles los campos usan 16 px: con menos, el iPhone hace zoom al tocarlos y la página queda ampliada. */
 @media (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: max(16px, 1em); }

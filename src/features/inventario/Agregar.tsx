@@ -5,7 +5,7 @@ import { Camera, ChevronDown, Plus } from 'lucide-react';
 import * as api from '@/api';
 import type { DatosMaterial } from '@/api/types';
 import { Titulo } from '@/components/layout/Pagina';
-import { Aviso, Button, Card, FechaInput, Field, Input, Select, Switch, TRAZO, useToast } from '@/components/ui';
+import { Aviso, Button, Card, FechaInput, Field, Input, InputSugerido, Select, Switch, TRAZO, useToast } from '@/components/ui';
 import { cn } from '@/lib/formato';
 import { I, msgError, ubicacionPorDefecto, unicos, useCacheInventario, useInv } from './comunes';
 import { opcionesEstado } from './FichaItem';
@@ -123,8 +123,7 @@ export default function Agregar() {
               {selector('condicion', 'Condición', condicion)}
               {selector('estadoAsignacion', 'Estado de asignación', asignacion)}
               <Field etiqueta="Subcategoría" htmlFor={`${id}-sub`} opcional>
-                <Input id={`${id}-sub`} list={`${id}-subs`} value={t.subcategoria} onChange={txt('subcategoria')} autoComplete="off" />
-                <datalist id={`${id}-subs`}>{sugeridas.map((x) => <option key={x} value={x} />)}</datalist>
+                <InputSugerido id={`${id}-sub`} value={t.subcategoria} onElegir={(subcategoria) => setT((x) => ({ ...x, subcategoria }))} sugerencias={sugeridas} />
               </Field>
               <Field etiqueta="Marca" htmlFor={`${id}-marca`} opcional><Input id={`${id}-marca`} value={t.marca} onChange={txt('marca')} /></Field>
               <Field etiqueta="Modelo" htmlFor={`${id}-modelo`} opcional><Input id={`${id}-modelo`} value={t.modelo} onChange={txt('modelo')} /></Field>

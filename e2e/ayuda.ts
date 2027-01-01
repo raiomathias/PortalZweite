@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Ingresa con el usuario de ejemplo y falla si aparece algún error de consola durante la prueba. */
 export async function ingresar(page: Page) {
@@ -15,3 +15,10 @@ export function vigilarConsola(page: Page): string[] {
   return errores;
 }
 export const ir = (page: Page, ruta: string) => page.goto('./#/' + ruta);
+/** Elige en un selector del portal, por valor o por el texto de la opción. */
+export async function elegir(selector: Locator, que: string | { label: string }) {
+  await selector.click();
+  const lista = selector.page().getByRole('listbox').filter({ visible: true });
+  await (typeof que === 'string' ? lista.locator(`[role="option"][data-valor="${que}"]`) : lista.getByRole('option', { name: que.label, exact: true })).click();
+  await expect(lista).toHaveCount(0);
+}

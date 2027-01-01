@@ -71,7 +71,7 @@ test('Pizarra con sesión: se anota sin pedir la contraseña y solo ofrece elimi
   await hoja.getByRole('button', { name: 'Reemplazo' }).click();
   await hoja.getByRole('button', { name: 'Anotarme' }).click();
   await expect(hoja.getByRole('alert')).toHaveText('Elige a quién reemplazas.');
-  await hoja.getByLabel('¿A quién reemplazas?').selectOption('232');
+  await hoja.getByRole('radio', { name: /Tomás Alvarado/ }).click();
   await hoja.getByRole('button', { name: 'Anotarme' }).click();
   await expect(page.getByText('Quedaste en la cama 9.')).toBeVisible();
   expect(mandados.at(-1)).toMatchObject({ p_usuario: null, p_contrasena: null, p_cama: 9, p_tipo: 'reemplazo', p_reemplaza: '232' });
@@ -139,4 +139,18 @@ test('Libro de guardia: si ya estaba guardada, avisa de quienes están en la piz
   await expect(aviso).toBeVisible();
   await page.getByRole('button', { name: 'Agregar', exact: true }).click();
   await expect(aviso).toHaveCount(0);
+});
+
+test('Televisor: la pizarra cabe completa en cualquier pantalla', async ({ page }) => {
+  await page.goto('./#/pizarra-tv');
+  await page.getByLabel('PIN').fill('1234');
+  await page.keyboard.press('Enter');
+  for (const [width, height] of [[1333, 755], [1080, 1920], [390, 780]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => { const r = (await page.locator('.pzb-hoja').boundingBox())!; return r.x >= -1 && r.y >= -1 && r.x + r.width <= width + 1 && Math.abs(r.y + r.height - height) <= 2; }).toBe(true);
+    await fila(page, 9).getByRole('button').click();
+    const v = (await page.getByRole('dialog').boundingBox())!;
+    expect(v.x >= 0 && v.x + v.width <= width && v.y >= 0 && v.y + v.height <= height).toBe(true);
+    await page.keyboard.press('Escape');
+  }
 });

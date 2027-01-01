@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ingresar, ir, vigilarConsola } from './ayuda';
+import { elegir, ingresar, ir, vigilarConsola } from './ayuda';
 
 test('Roles: editar permisos del Ayudante (viene con el cargo) y asignar personas al Oficial', async ({ page }) => {
   const errores = vigilarConsola(page);
@@ -125,11 +125,11 @@ test('Claves radiales: un cargo de ayudante da permisos de «Ayudante» y uno ad
   const hoja = page.getByRole('dialog');
   await hoja.getByLabel('Clave radial').fill(clave);
   await hoja.getByLabel('Nombre del cargo').fill(nombre);
-  await hoja.getByLabel('Categoría').selectOption('administrativo');
+  await elegir(hoja.getByLabel('Categoría'), 'administrativo');
   await expect(hoja.getByText('Los cargos administrativos no dan permisos extra.')).toBeVisible();
   await expect(hoja.getByLabel('Permisos que da')).toHaveCount(0);
-  await hoja.getByLabel('Categoría').selectOption('operativo');
-  await hoja.getByLabel('Permisos que da').selectOption('ayudante');
+  await elegir(hoja.getByLabel('Categoría'), 'operativo');
+  await elegir(hoja.getByLabel('Permisos que da'), 'ayudante');
   await hoja.getByRole('button', { name: 'Guardar' }).click();
   const tarjeta = page.locator(`[data-cargo="${clave}"]`);
   await expect(tarjeta.getByText('Da permisos de Ayudante')).toBeVisible();

@@ -56,14 +56,13 @@ button.pzb-q:hover::after { background: #1a64b414; }
   .pzb-n { grid-row: auto; }
   .pzb-s { grid-column: auto; padding: 0.2em 0.5em; border-left: 1px solid #c3ccd8; }
 }
-/* Televisor vertical: llena la pantalla sin barras. `--an` y `--al` son el ancho y alto ya girados. */
+/* Televisor: el tablero se dibuja a 1080 de ancho y se escala entero para caber siempre en la pantalla (ver PizarraTv). */
 .pzb-tv { position: fixed; inset: 0; overflow: hidden; background: #fff; }
-.pzb-marco { --an: 100vw; --al: 100vh; position: absolute; top: 50%; left: 50%; width: min(var(--an), calc(var(--al) * 0.62)); height: var(--al); transform: translate(-50%, -50%); }
-.pzb-marco[data-giro='90'] { --an: 100vh; --al: 100vw; transform: translate(-50%, -50%) rotate(90deg); }
-.pzb-marco[data-giro='270'] { --an: 100vh; --al: 100vw; transform: translate(-50%, -50%) rotate(270deg); }
-.pzb-marco .pzb-hoja { min-height: var(--al); justify-content: space-between; font-size: min(calc(var(--an) * 0.021), calc(var(--al) * 0.0119)); }
+.pzb-area { position: absolute; top: 50%; left: 50%; }
+.pzb-marco { position: absolute; top: 0; left: 50%; width: 1080px; transform-origin: top center; }
+.pzb-marco .pzb-hoja { font-size: 22.5px; justify-content: space-between; }
 /* Ventana propia del televisor: va dentro del marco para girar junto con la imagen. */
-.pzb-velo { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: rgba(4, 14, 30, 0.6); }
-.pzb-ventana { zoom: 1.35; width: min(440px, 68%); border-radius: 18px; background: var(--pz-surf); color: var(--pz-tinta); padding: 20px; box-shadow: 0 20px 60px #0008; }
+.pzb-velo { position: absolute; inset: 0; z-index: 2; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; background: rgba(4, 14, 30, 0.6); }
+.pzb-ventana { width: 440px; max-width: calc(100% - 32px); max-height: calc(100% - 24px); overflow-y: auto; border-radius: 18px; background: var(--pz-surf); color: var(--pz-tinta); padding: 20px; box-shadow: 0 20px 60px #0008; }
 .pzb-listo { position: absolute; inset-inline: 0; bottom: 4%; z-index: 1; margin: auto; width: fit-content; max-width: 90%; border-radius: 14px; background: #15803d; color: #fff; padding: 12px 22px; font-size: 24px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .pzb-nuevo { animation: none; } }

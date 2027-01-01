@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ingresar, ir, vigilarConsola } from './ayuda';
+import { elegir, ingresar, ir, vigilarConsola } from './ayuda';
 
 /** Informe personalizado: de qué partir, armar sobre la hoja, descargar y guardar como plantilla. */
 const abrir = async (page: Page) => { await ingresar(page); await ir(page, 'admin/estadisticas/informe'); await expect(page.getByRole('group', { name: 'Sección' })).toBeVisible(); };
@@ -39,7 +39,7 @@ test('Informe personalizado: armar sobre la hoja, opciones, texto, orden, PDF y 
   await page.getByRole('button', { name: 'Cambiar Horas hombre por persona' }).click();
   const op = page.getByRole('group', { name: 'Opciones de Horas hombre por persona' });
   await op.getByRole('button', { name: 'Ambos' }).click();
-  await op.getByLabel('Cuántos mostrar').selectOption('5');
+  await elegir(op.getByLabel('Cuántos mostrar'), '5');
   await op.getByText('Otro período o filtros').click();
   await op.getByRole('button', { name: 'Período: El del informe' }).click();
   await page.getByRole('button', { name: 'Mes anterior', exact: true }).click();

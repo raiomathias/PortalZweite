@@ -1,6 +1,7 @@
 export * from './basicos';
 export * from './campos';
 export * from './calendario';
+export * from './selector';
 export * from './Sheet';
 export * from './avisos';
 export * from './estados';

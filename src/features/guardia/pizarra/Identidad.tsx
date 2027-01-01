@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import * as api from '@/api';
 import type { PersonaTurno, Pizarra } from '@/api/types';
-import { Button, Field, Input, Segmented, Select } from '@/components/ui';
+import { Button, Field, Input, Segmented } from '@/components/ui';
+import { cn } from '@/lib/formato';
 import { nombreApellido, piezaDeCama } from '@/lib/pizarra';
 
 export interface FaltaTipo { nombre: string; reemplazables: PersonaTurno[] }
@@ -17,7 +18,22 @@ export function ComoVienes({ falta, como, onCambio }: { falta: FaltaTipo; como: 
       <p>Hola, {nombreApellido(falta.nombre)}. No estás en la Orden del Día de esta noche. ¿Cómo vienes?</p>
       <Segmented etiqueta="Cómo vienes" valor={como.tipo} onCambio={(tipo) => onCambio({ ...como, tipo })} className="[&>button]:h-11" opciones={[{ valor: 'apoyo', texto: 'Apoyo' }, { valor: 'reemplazo', texto: 'Reemplazo' }]} />
       {como.tipo === 'reemplazo' && (falta.reemplazables.length
-        ? <Field etiqueta="¿A quién reemplazas?" htmlFor="pz-re"><Select id="pz-re" value={como.reemplaza} onChange={(e) => onCambio({ ...como, reemplaza: e.target.value })}><option value="">Elige a una persona</option>{falta.reemplazables.map((x) => <option key={x.clave} value={x.clave!}>{x.nombre}</option>)}</Select></Field>
+        ? (
+          <div className="flex flex-col gap-[5px]">
+            <p id="pz-re" className="text-[13px] font-semibold text-tinta2">¿A quién reemplazas?</p>
+            <div role="radiogroup" aria-labelledby="pz-re" className="overflow-hidden rounded-[14px] border border-linea bg-surf">
+              {falta.reemplazables.map((x) => {
+                const on = como.reemplaza === x.clave;
+                return (
+                  <button key={x.clave} type="button" role="radio" aria-checked={on} onClick={() => onCambio({ ...como, reemplaza: x.clave! })} className={cn('flex min-h-11 w-full items-center gap-3 border-b border-linea px-3 py-1.5 text-left last:border-b-0', on ? 'bg-pri-soft font-semibold text-pri-ink' : 'hover:bg-surf2')}>
+                    <span aria-hidden className={cn('grid size-5 shrink-0 place-items-center rounded-full border-2', on ? 'border-boton' : 'border-tinta3')}>{on && <span className="size-2.5 rounded-full bg-boton" />}</span>
+                    <span className="min-w-0 flex-1">{x.nombre}</span><span className="text-[13px] font-normal text-tinta2 tabular-nums">{x.clave}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )
         : <p className="text-tinta2">Todos los de la Orden del Día ya están anotados o tienen reemplazo.</p>)}
     </>
   );

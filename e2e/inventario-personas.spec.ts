@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ingresar, ir, vigilarConsola } from './ayuda';
+import { elegir, ingresar, ir, vigilarConsola } from './ayuda';
 
 /** El primer material pasa a ser una «Hacha de prueba» operativa. */
 async function conHacha(page: Page, carga: boolean) {
@@ -84,8 +84,8 @@ test('Agregar material: desde el compartimento, varios seguidos sin volver a ele
   await ir(page, 'inventario/mapa');
   await page.getByRole('button', { name: /G3/ }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Agregar aquí' }).click();
-  await expect(page.getByLabel('Cortina')).toHaveValue('G3');
-  await page.getByLabel('Posición').selectOption('Inferior');
+  await expect(page.getByLabel('Cortina')).toHaveAttribute('data-valor', 'G3');
+  await elegir(page.getByLabel('Posición'), 'Inferior');
   await expect(page.getByLabel('Marca')).toHaveCount(0);
   const nombre = page.getByLabel('Nombre', { exact: true });
   for (const x of ['Cizalla', 'Combo']) {
@@ -124,9 +124,9 @@ test('Agregar persona: lo mínimo, e invitar en el mismo paso', async ({ page })
   await ir(page, 'admin/personal');
   await page.getByRole('button', { name: 'Agregar persona' }).click();
   const hoja = page.getByRole('dialog', { name: 'Agregar persona' });
-  await expect(hoja.getByLabel('Categoría')).toHaveValue('aspirantes');
-  await hoja.getByLabel('Tipo de usuario').selectOption('Voluntario');
-  await expect(hoja.getByLabel('Categoría')).toHaveValue('activos');
+  await expect(hoja.getByLabel('Categoría')).toHaveAttribute('data-valor', 'aspirantes');
+  await elegir(hoja.getByLabel('Tipo de usuario'), 'Voluntario');
+  await expect(hoja.getByLabel('Categoría')).toHaveAttribute('data-valor', 'activos');
   await expect(hoja.getByLabel('Contraseña', { exact: true })).toHaveCount(0);
   await hoja.getByLabel('Clave').fill('299');
   await hoja.getByLabel('Nombre completo').fill('Persona de Prueba');

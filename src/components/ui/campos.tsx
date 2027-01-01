@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { Calendar, CircleAlert, Search, X } from 'lucide-react';
 import { cn } from '@/lib/formato';
 import { fFecha, hoyISO, parseFecha } from '@/lib/fechas';
@@ -24,9 +24,6 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 });
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { invalido?: boolean }>(function Textarea({ className, invalido, rows = 3, ...p }, ref) {
   return <textarea ref={ref} rows={rows} aria-invalid={invalido || undefined} className={cn(BASE, 'h-auto resize-y py-2.5', invalido && 'border-rojo-600', className)} {...p} />;
-});
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { invalido?: boolean }>(function Select({ className, invalido, children, ...p }, ref) {
-  return <select ref={ref} aria-invalid={invalido || undefined} className={cn(BASE, 'pr-8', invalido && 'border-rojo-600', className)} {...p}>{children}</select>;
 });
 
 /** Hora en 24 h (HH:MM), sin AM/PM: campo de texto numérico que inserta los dos puntos. */

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ingresar, ir, vigilarConsola } from './ayuda';
+import { elegir, ingresar, ir, vigilarConsola } from './ayuda';
 
 /** Estadísticas: pasa del año en curso a todo el historial. */
 async function verTodo(page: Page) {
@@ -180,7 +180,7 @@ test('Estadísticas: mismos totales que la versión anterior y asistencia por ll
   await expect(page.getByText(/Solo lectura/i).first()).toBeVisible();
   // Usa el período en curso y se puede ordenar por horas hombre o asistentes; un día elegido se busca en todos los partes.
   await expect(page.getByText(/^252 partes; se muestran los 30 más recientes/)).toBeVisible();
-  await page.getByLabel('Ordenar por').selectOption('horas');
+  await elegir(page.getByLabel('Ordenar por'), 'horas');
   await expect(page.getByText(/Los 10 con más horas concentran el \d+ % del total/)).toBeVisible();
   const horas = (await page.locator('h3 button b').allInnerTexts()).slice(0, 5).map((t) => parseInt(t, 10));
   expect(horas.length).toBe(5);
@@ -240,7 +240,7 @@ test('Estadísticas: cinco entradas, los enlaces antiguos siguen sirviendo y rec
   for (const [v, c] of [['canjes', 'Canjes'], ['aspirantes', 'Aspirantes'], ['top', 'Todas'], ['asistencia', 'Todas'], ['persona', 'Todas']]) {
     await ir(page, `admin/estadisticas/${v}`);
     await expect(page).toHaveURL(/estadisticas\/personas$/);
-    await expect(categoria.locator('option:checked')).toHaveText(c);
+    await expect(categoria).toHaveText(c);
   }
   await ir(page, 'admin/estadisticas/horas');
   await expect(page).toHaveURL(/estadisticas\/resumen$/);
@@ -261,12 +261,12 @@ test('Estadísticas · Personas: una sola lista por asistencia, horas o guardias
   }
   // El detalle de un grupo aparece debajo de la lista solo al filtrar por él.
   await expect(page.getByRole('heading', { name: 'Detalle de canjes' })).toHaveCount(0);
-  await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'Canjes' });
+  await elegir(page.getByLabel('Categoría', { exact: true }), { label: 'Canjes' });
   await expect(page.getByRole('heading', { name: 'Detalle de canjes' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Actos a los que asisten' })).toBeVisible();
   await page.getByText('Primera y última asistencia').click();
   await expect(page.getByRole('table')).toHaveCount(2);
-  await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'Todas' });
+  await elegir(page.getByLabel('Categoría', { exact: true }), { label: 'Todas' });
   await page.getByText('Por categoría y en el tiempo').click();
   await expect(page.getByRole('rowheader', { name: 'Honorarios' })).toBeVisible();
   // Buscar y abrir la ficha.
@@ -346,9 +346,9 @@ test('Estadísticas: un filtro que deja sin partes se puede quitar sin perder el
   await ingresar(page);
   await ir(page, 'admin/estadisticas/actos');
   await page.getByRole('button', { name: 'Filtros' }).click();
-  await page.getByLabel('Partes', { exact: true }).selectOption('pruebas');
-  await page.getByLabel('Máquina', { exact: true }).selectOption('H-2');
-  await page.getByLabel('Origen de datos').selectOption('excel');
+  await elegir(page.getByLabel('Partes', { exact: true }), 'pruebas');
+  await elegir(page.getByLabel('Máquina', { exact: true }), 'H-2');
+  await elegir(page.getByLabel('Origen de datos'), 'excel');
   await page.getByRole('button', { name: 'Ver resultados' }).click();
   await expect(page.getByRole('button', { name: 'Filtros (3)' })).toBeVisible();
   await page.getByRole('button', { name: 'Quitar filtros' }).click();
@@ -439,7 +439,7 @@ test('Guardia: inasistencia justificada con motivo y atraso en minutos; se ven e
   // Una sola tabla de personas: se ordena por cualquier dato (en celular, se elige cuál mostrar).
   const tabla = page.getByRole('region', { name: 'Por persona' });
   const dato = tabla.getByLabel('Mostrar');
-  if (await dato.isVisible()) await dato.selectOption({ label: 'Min. de atraso' });
+  if (await dato.isVisible()) await elegir(dato, { label: 'Min. de atraso' });
   else await tabla.getByRole('button', { name: 'Min. de atraso' }).click();
   await expect(tabla.locator('tbody tr').first().locator('td').first()).toHaveText('1');
   await expect(tabla.locator('tbody tr').first()).toContainText(/[1-9]\d*/);
@@ -512,7 +512,7 @@ test('Resumen anual: historia en Mi perfil, cada lámina se comparte como imagen
   await page.getByRole('dialog', { name: 'Video listo' }).getByRole('button', { name: 'Cerrar' }).click();
   await page.getByRole('button', { name: 'Cerrar' }).click();
   // Vista de administrador: el de otra persona.
-  await page.getByLabel('Como administrador, puedes ver el de cualquier voluntario:').selectOption('226');
+  await elegir(page.getByLabel('Como administrador, puedes ver el de cualquier voluntario:'), '226');
   await page.getByRole('button', { name: 'Ver', exact: true }).click();
   await expect(page.getByText(/Felipe Andrade Gallardo · Clave 226/).first()).toBeVisible();
   await page.keyboard.press('Escape');
@@ -616,7 +616,7 @@ test('Calendario: turno semanal visible (oficial y responsable), ficha del grupo
   await expect(lista.getByRole('button', { name: /^Turno del 27-12 al 02-01: sin oficial/ })).toBeVisible();
   await lista.getByRole('button', { name: 'Turno de la semana', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Nuevo turno semanal' });
-  await form.getByLabel('Oficial de turno').selectOption('202');
+  await elegir(form.getByLabel('Oficial de turno'), '202');
   await form.getByLabel('Responsable').fill('Prueba Turno');
   await form.getByRole('textbox', { name: 'Integrante 1' }).fill('Ana Prueba');
   const alta = page.waitForRequest((r) => r.url().includes('/rpc/pd_admin_guardar_turno'));
@@ -763,7 +763,7 @@ test('Conductor rentado: marca en Personal, se elige como conductor (no en asist
   await expect(page.getByText('Óscar Vidal Muñoz (rentado)')).toHaveCount(0);
   const filtro = page.getByLabel('Conductor rentado');
   if (!(await filtro.isVisible())) await page.getByRole('button', { name: /Filtros/ }).first().click();
-  await filtro.selectOption('si');
+  await elegir(filtro, 'si');
   const ver = page.getByRole('button', { name: 'Ver resultados' });
   if (await ver.isVisible()) await ver.click();
   await expect(page.getByText('Óscar Vidal Muñoz (rentado)').first()).toBeVisible();
@@ -800,7 +800,7 @@ test('Claves radiales: cargos con período, mando con la clave del cargo y unió
   const operativos = page.getByRole('region', { name: 'Operativos' }), administrativos = page.getByRole('region', { name: 'Administrativos' });
   await expect(operativos.locator(`[data-cargo="${nueva}"]`)).toBeVisible();
   await t3.getByRole('button', { name: 'Editar el cargo Teniente 3°' }).click();
-  await page.getByLabel('Categoría').selectOption('administrativo');
+  await elegir(page.getByLabel('Categoría'), 'administrativo');
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
   await expect(administrativos.locator(`[data-cargo="${nueva}"]`)).toBeVisible();
   await expect(operativos.locator('[data-cargo="42"]')).toBeVisible();
@@ -832,8 +832,8 @@ test('Claves radiales: el próximo período se deja preparado y rige solo desde 
   const hoja = page.getByRole('dialog', { name: 'Próximo período' });
   await expect(hoja.getByLabel('Desde')).toHaveValue('01-01-2027');
   await expect(hoja.getByLabel('Hasta')).toHaveValue('31-12-2028');
-  await hoja.getByLabel('Próximo período de Teniente 4°').selectOption('mantiene');
-  await hoja.getByLabel('Próximo período de Capitán').selectOption('cambia');
+  await elegir(hoja.getByLabel('Próximo período de Teniente 4°'), 'mantiene');
+  await elegir(hoja.getByLabel('Próximo período de Capitán'), 'cambia');
   // El mock se comparte entre proyectos: el otro puede haberlo dejado preparado ya con la misma persona.
   const buscar = hoja.getByRole('searchbox', { name: 'Asume como Capitán' });
   if (await buscar.isVisible()) {
@@ -967,7 +967,7 @@ test('Claves radiales: un cambio de hoy lleva hora y rige desde ella', async ({ 
   await page.getByRole('button', { name: /(Preparar|Editar) próximo período/ }).click();
   const hoja = page.getByRole('dialog', { name: 'Próximo período' });
   await hoja.getByLabel('Desde').fill('27-11-2026');
-  await hoja.getByLabel('Próximo período de Teniente 4°').selectOption('mantiene');
+  await elegir(hoja.getByLabel('Próximo período de Teniente 4°'), 'mantiene');
   await hoja.getByRole('button', { name: 'Guardar período' }).click();
   await expect(page.getByText('Para un cambio de hoy, indica la hora.')).toBeVisible();
   await hoja.getByLabel('Hora de inicio').fill('1500');

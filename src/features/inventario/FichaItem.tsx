@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, BatteryCharging, Camera, ClipboardList, History, ImageUp, Move, Pencil, Trash2 } from 'lucide-react';
 import * as api from '@/api';
 import type { ItemInventario } from '@/api/types';
-import { Aviso, Badge, Button, Field, Input, Kv, Select, Sheet, Spinner, Switch, useConfirmar, useToast } from '@/components/ui';
+import { Aviso, Badge, Button, Field, Input, InputSugerido, Kv, Select, Sheet, Spinner, Switch, useConfirmar, useToast } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { nivelDe } from '@/lib/inventario';
 import { EstadoOperativo, I, msgError, PieHoja, unicos, useCacheInventario, useInv, type Vista } from './comunes';
@@ -144,7 +144,7 @@ function VistaFicha({ item, ir, cerrar }: { item: ItemInventario; ir: (v: Vista)
 
 // ── Editar (mismos campos y misma forma de `p_cambios` que la app anterior) ──
 /** Opciones de un selector; si el valor actual no está en el catálogo se conserva como opción para no perderlo. */
-function Opciones({ lista, actual }: { lista: string[]; actual: string }) {
+function opciones(lista: string[], actual: string) {
   const todas = lista.includes(actual) ? lista : [actual, ...lista];
   return <>{todas.map((o) => <option key={o} value={o}>{o || '—'}</option>)}</>;
 }
@@ -173,15 +173,14 @@ function VistaEditar({ item, volver }: { item: ItemInventario; volver: () => voi
     onSuccess: (final) => { cache.reemplazar(uid, final); toast.ok('Cambios guardados.'); volver(); },
   });
   const sel = (k: keyof typeof c, etiqueta: string, lista: string[]) => (
-    <Field etiqueta={etiqueta} htmlFor={`${id}-${k}`}><Select id={`${id}-${k}`} value={c[k]} onChange={set(k)}><Opciones lista={lista} actual={c[k]} /></Select></Field>
+    <Field etiqueta={etiqueta} htmlFor={`${id}-${k}`}><Select id={`${id}-${k}`} value={c[k]} onChange={set(k)}>{opciones(lista, c[k])}</Select></Field>
   );
 
   return (
     <form className="flex min-h-0 flex-1 flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); guardar.mutate(); }}>
       {sel('categoria', 'Categoría', unicos(datos.categorias.filter((x) => x.maquina === item.maquina).map((x) => x.categoria)))}
       <Field etiqueta="Subcategoría" htmlFor={`${id}-sub`} ayuda="Escribe o elige una sugerida.">
-        <Input id={`${id}-sub`} list={`${id}-subs`} value={c.subcategoria} onChange={set('subcategoria')} autoComplete="off" />
-        <datalist id={`${id}-subs`}>{sugeridas.map((s) => <option key={s} value={s} />)}</datalist>
+        <InputSugerido id={`${id}-sub`} value={c.subcategoria} onElegir={(subcategoria) => setC((v) => ({ ...v, subcategoria }))} sugerencias={sugeridas} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field etiqueta="Marca" htmlFor={`${id}-marca`}><Input id={`${id}-marca`} value={c.marca} onChange={set('marca')} /></Field>
