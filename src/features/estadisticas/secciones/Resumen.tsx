@@ -2,17 +2,18 @@ import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Segmented, TRAZO } from '@/components/ui';
 import { DIAS, FRANJAS, lblActo, nf, sCalidad, type Bloque } from '@/lib/estadisticas';
-import { datosResumen, etiquetasDe, partesEnTiempo, TITULO_GRAN, txtPct } from '@/lib/estadisticasVistas';
+import { concentracion, datosResumen, etiquetasDe, partesEnTiempo, TITULO_GRAN, txtPct } from '@/lib/estadisticasVistas';
 import { fFecha } from '@/lib/fechas';
 import { COLOR_CATEGORIA, colorMaquina, fNum, plural, type Categoria } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
-import { horasEnTiempo, resumenHoras, txtHoras } from '@/lib/horasHombre';
+import { horasEnTiempo, horasPorParte, resumenHoras, txtHoras } from '@/lib/horasHombre';
 import { useEstadisticas } from '../contexto';
 import { Vacio } from '../Filtros';
 import { Calor } from '../graficos';
 import { GraficoConTabla } from '../GraficoTiempo';
 import { BASE_ESTADISTICAS as B } from '../Navegacion';
 import { Cifra, CifraMayor, Datos, Enlace, Hoja, ListaBarras, Reparto, Tramo } from '../piezas';
+import { SinDuracion } from '../SinDuracion';
 
 type Medida = 'partes' | 'horas' | 'asistentes';
 type Calidad = Extract<Bloque, { tipo: 'calidad' }>['filas'];
@@ -24,6 +25,8 @@ export default function Resumen() {
   const [medida, setMedida] = useState<Medida>('partes');
   const r = useMemo(() => datosResumen(F), [F]);
   const horas = useMemo(() => resumenHoras(F.partes), [F]);
+  const mediana = useMemo(() => concentracion(horasPorParte(F.partes)).mediana, [F]);
+  const [faltan, setFaltan] = useState(false);
   const t = useMemo(() => ({ ...partesEnTiempo(F, f.gran), h: horasEnTiempo(F, f.gran).v }), [F, f.gran]);
   const calidad = useMemo((): Calidad => { const b = sCalidad(F.partes); return b.tipo === 'tarjeta' && b.hijos[0].tipo === 'calidad' ? b.hijos[0].filas : []; }, [F]);
   if (!F.partes.length && !F.guardias.length) return <Vacio que="registros" />;
@@ -35,13 +38,14 @@ export default function Resumen() {
       opciones={[{ valor: 'partes', texto: 'Partes' }, { valor: 'horas', texto: 'Horas hombre' }, { valor: 'asistentes', texto: 'Asistentes' }]} />
   );
   return (
+    <>
     <Hoja>
       <Tramo>
         <div className="grid gap-x-12 gap-y-6 @[640px]:grid-cols-[auto_1fr] @[640px]:items-end">
           <CifraMayor valor={fNum(r.partes)} texto="Partes de emergencia" detalle={`${nf(r.porSemana)} por semana`} />
           <div className="grid grid-cols-3 gap-4 @[640px]:border-l @[640px]:border-linea @[640px]:pl-10">
-            <Cifra valor={txtHoras(horas.total)} texto="Horas hombre" a={`${B}/horas`} detalle={`${txtHoras(horas.conHoras ? horas.total / horas.conHoras : 0)} por parte`} />
-            <Cifra valor={nf(r.porParte)} texto="Asistentes por parte" a={`${B}/asistencia`} detalle={`${fNum(r.personas)} personas distintas`} />
+            <Cifra valor={txtHoras(horas.total)} texto="Horas hombre" detalle={`${txtHoras(horas.conHoras ? horas.total / horas.conHoras : 0)} por parte`} />
+            <Cifra valor={nf(r.porParte)} texto="Asistentes por parte" a={`${B}/personas`} detalle={`${fNum(r.personas)} personas distintas`} />
             <Cifra valor={fNum(r.guardias)} texto="Guardias" a={`${B}/guardias`} detalle={`${fNum(r.nocturnas)} noct. · ${fNum(r.diurnas)} diurnas`} />
           </div>
         </div>
@@ -63,7 +67,7 @@ export default function Resumen() {
         </Tramo>
       </div>
       <div className="grid gap-x-12 border-t border-linea @[760px]:grid-cols-2">
-        <Tramo titulo="Quiénes asisten" accion={<Enlace a={`${B}/top`}>Ranking</Enlace>} className="border-t-0">
+        <Tramo titulo="Quiénes asisten" accion={<Enlace a={`${B}/personas`}>Ver personas</Enlace>} className="border-t-0">
           <Reparto aria="Asistencias por categoría" partes={r.categorias.map((c) => ({ t: c.t, v: c.n, txt: fNum(c.n), color: COLOR_CATEGORIA[c.c as Categoria] }))} />
         </Tramo>
         <Tramo titulo="Con qué máquinas" accion={<Enlace a={`${B}/maquinas`}>Máquinas</Enlace>} className="@[760px]:border-t-0">
@@ -76,8 +80,13 @@ export default function Resumen() {
           ['Asistencias', fNum(r.asistencias), 'una por persona y parte'],
           ['Salidas de máquinas', fNum(r.salidas), `${nf(r.partes ? r.salidas / r.partes : 0)} por parte`],
           ['Duración promedio', r.duracion, `${plural(r.conDuracion, 'parte', 'partes')} con horas válidas`],
+          ['Horas al llamado', txtHoras(horas.llamado), txtPct(horas.llamado, horas.total)],
+          ['Horas cubriendo cuartel', txtHoras(horas.cuartel), txtPct(horas.cuartel, horas.total)],
+          ['Horas por persona', txtHoras(horas.personas ? horas.total / horas.personas : 0), `promedio de ${plural(horas.personas, 'persona', 'personas')}`],
+          ['Horas por parte', txtHoras(horas.conHoras ? horas.total / horas.conHoras : 0), `la mitad suma ${txtHoras(mediana)} o menos`],
           ['Día más activo', r.diaTop ? fFecha(r.diaTop[0]) : '—', r.diaTop ? plural(r.diaTop[1], 'parte', 'partes') : undefined],
         ]} />
+        {horas.sinHoras.length > 0 && <p className="mt-3 text-[13px] text-tinta2"><button type="button" onClick={() => setFaltan(true)} className="-my-2.5 min-h-11 font-semibold text-pri underline-offset-2 hover:underline">{plural(horas.sinHoras.length, 'parte', 'partes')} sin duración</button> no {horas.sinHoras.length === 1 ? 'suma' : 'suman'} horas hombre.</p>}
       </Tramo>
 
       <details className="group es-tarjeta border-t border-linea">
@@ -96,5 +105,7 @@ export default function Resumen() {
         </ul>
       </details>
     </Hoja>
+    <SinDuracion abierto={faltan} onCerrar={() => setFaltan(false)} partes={horas.sinHoras} />
+    </>
   );
 }

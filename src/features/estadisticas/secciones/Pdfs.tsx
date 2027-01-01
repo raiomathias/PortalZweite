@@ -1,19 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Download, FileArchive, FileText } from 'lucide-react';
+import { Download, FileArchive, FileText } from 'lucide-react';
 import * as api from '@/api';
 import { useSesion } from '@/auth/sesion';
 import { Aviso, Badge, Barra, Button, Field, Input, Select, Sheet, Switch, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { fNum, plural } from '@/lib/formato';
-import { opcionesPersona, nombre as nombreDe } from '@/lib/estadisticas';
+import { FILTROS_INICIALES, filtrar, opcionesPersona, nombre as nombreDe, type Filtros } from '@/lib/estadisticas';
+import { hastaHoy } from '@/lib/estadisticasVistas';
+import { fechasPeriodo, periodoDe, textoPeriodo } from '@/lib/informe/definicion';
 import { rangoEfectivo } from '@/lib/fichaPersona';
-import { fechaHoyTexto } from '@/lib/pdf/informe';
+import { fechaHoyTexto, fechasInforme, partesInforme } from '@/lib/pdf/informe';
 import type { ModoMasivo, ProgresoMasivo } from '@/lib/pdf/partesMasivo';
-import { useEstadisticas } from '../contexto';
-import { descargarBlob } from '../Informe';
-import { BASE_ESTADISTICAS } from '../Navegacion';
+import { memoria, ProveedorEstadisticas, useEstadisticas } from '../contexto';
+import { BarraPeriodo } from '../Filtros';
+import { descargarBlob, DialogoInforme } from '../Informe';
 import { CampoFirmas, Hoja } from '../piezas';
 
 type Id = 'ficha' | 'nomina' | 'libro-guardias' | 'resumen-guardias' | 'libro-partes' | 'maquinas' | 'inventario' | 'no-operativo';
@@ -38,22 +39,32 @@ const GRUPOS: Array<{ titulo: string; items: Def[] }> = [
   ] },
 ];
 
-/** Subsección «PDFs»: acceso al informe personalizado, informes con la hoja oficial de la Compañía y generación en masa de partes. */
+/**
+ * Informes en PDF con el formato oficial: primero el de Ayudantía, que se entrega cada mes. Tienen sus propias fechas
+ * (parten en el mes anterior) para no depender de lo que se esté mirando en las demás vistas.
+ */
 export default function Pdfs() {
-  const { F, f, hoy } = useEstadisticas();
+  const v = useEstadisticas(), { datos, hoy } = v;
+  const [f, setFiltros] = useState<Filtros>(() => memoria.informes ?? { ...FILTROS_INICIALES, ...fechasPeriodo({ k: 'mes-anterior' }, hoy) });
+  const propio = useMemo(() => ({ ...v, f, F: filtrar(datos, f), ctx: { datos, f: hastaHoy(datos, f, hoy), hoy }, setF: (n: Filtros) => { memoria.informes = n; setFiltros(n); } }), [v, f, datos, hoy]);
+  return <ProveedorEstadisticas value={propio}><BarraPeriodo ambito="estos informes, salvo el de Ayudantía, que lleva siempre todos los partes reales" /><Lista /></ProveedorEstadisticas>;
+}
+
+function Lista() {
+  const { F, f, ctx, datos, hoy } = useEstadisticas();
   const { puedeMenuAdmin } = useSesion();
-  const [abierto, setAbierto] = useState<Def | null>(null);
+  const [abierto, setAbierto] = useState<Def | null>(null), [ayudantia, setAyudantia] = useState(false);
   const periodo = useMemo(() => rangoEfectivo(F, f, hoy), [F, f, hoy]);
+  const deAyudantia = useMemo(() => { const r = fechasInforme(datos.partes, ctx.f, hoy); return partesInforme(datos.partes, r.desde, r.hasta).length; }, [datos, ctx.f, hoy]);
   return (
     <Hoja>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-linea py-5">
-        <div className="min-w-[min(100%,300px)] flex-1"><h3 className="titulo text-[20px] leading-tight">Plantillas e informe personalizado</h3><p className="mt-1 max-w-[62ch] text-[14px] text-tinta2">Informes listos para el período que elijas, o arma el tuyo con cualquier estadística. Se descargan en PDF o Excel.</p></div>
-        <Link to={`${BASE_ESTADISTICAS}/informe`} className="inline-flex h-[46px] items-center gap-1.5 rounded-xl bg-boton px-[18px] font-semibold text-white no-underline hover:bg-boton-hover max-sm:w-full max-sm:justify-center">Ver plantillas<ChevronRight size={18} strokeWidth={TRAZO} aria-hidden /></Link>
-      </div>
-      <p className="max-w-[70ch] py-5 text-[13.5px] text-tinta2">Los siguientes ya vienen armados, con el formato oficial de la Compañía. Los de personal, guardias y partes usan el período y los filtros activos; los de inventario muestran la situación de hoy.</p>
+      <section aria-label="Informe de Ayudantía" className="flex flex-wrap items-center gap-x-6 gap-y-3 py-5">
+        <div className="min-w-[min(100%,300px)] flex-1"><h3 className="titulo text-[20px] leading-tight">Informe de Ayudantía · {textoPeriodo(periodoDe(f, hoy))}</h3><p className="mt-1 max-w-[62ch] text-[14px] text-tinta2">El que se entrega cada mes: {plural(deAyudantia, 'parte real', 'partes reales')} del período.</p></div>
+        <Button className="max-sm:w-full" icono={<Download size={18} strokeWidth={TRAZO} />} onClick={() => setAyudantia(true)}>Generar PDF</Button>
+      </section>
       {GRUPOS.map((g) => (
         <section key={g.titulo} aria-label={g.titulo} className="border-t border-linea py-5 @[760px]:grid @[760px]:grid-cols-[170px_minmax(0,1fr)] @[760px]:gap-x-8">
-          <h3 className="titulo mb-1 text-[18px] leading-tight @[760px]:pt-2.5">{g.titulo}</h3>
+          <div className="mb-1 @[760px]:pt-2.5"><h3 className="titulo text-[18px] leading-tight">{g.titulo}</h3>{g.titulo === 'Inventario' && <p className="text-[12.5px] text-tinta2">Muestra la situación de hoy, sin importar las fechas.</p>}</div>
           <ul>
             {g.items.map((it) => {
               const bloqueado = it.requiere && !puedeMenuAdmin(it.requiere);
@@ -68,6 +79,7 @@ export default function Pdfs() {
           </ul>
         </section>
       ))}
+      <DialogoInforme abierto={ayudantia} onCerrar={() => setAyudantia(false)} />
       <DialogoPdf def={abierto} periodo={periodo} onCerrar={() => setAbierto(null)} />
     </Hoja>
   );

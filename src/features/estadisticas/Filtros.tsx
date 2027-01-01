@@ -1,8 +1,7 @@
 import { useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { DropdownMenu } from 'radix-ui';
-import { CalendarDays, ChevronDown, Download, FileSliders, FileStack, FileText, Printer, SlidersHorizontal, X } from 'lucide-react';
-import { Button, EmptyState, Field, Select, Sheet, TRAZO } from '@/components/ui';
+import { CalendarDays, ChevronDown, Ellipsis, Printer, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import { Button, EmptyState, Field, IconButton, Select, Sheet, Spinner, TRAZO } from '@/components/ui';
 import { fFecha } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
 import { aplicarRapido, FILTROS_INICIALES, lblActo, MAQS, type Filtros } from '@/lib/estadisticas';
@@ -10,7 +9,6 @@ import { atajosPeriodo, rangoVisible } from '@/lib/estadisticasVistas';
 import { fechasPeriodo, periodoDe, textoPeriodo } from '@/lib/informe/definicion';
 import { useEstadisticas } from './contexto';
 import { ElegirPeriodo } from './Periodo';
-import { BASE_ESTADISTICAS } from './Navegacion';
 
 const PARTES: Array<[Filtros['pruebas'], string]> = [['reales', 'Solo reales'], ['pruebas', 'Solo de prueba'], ['todas', 'Todos']];
 const ORIGEN: Array<[Filtros['origen'], string]> = [['todos', 'Todos'], ['excel', 'Histórico (Excel)'], ['app', 'Registrados en la app']];
@@ -70,7 +68,7 @@ const TEXTO_CORTO: Record<string, string> = { todo: 'Todo', '30': '30 días', '9
  * Barra del período: qué fechas se están mirando y cómo cambiarlas, siempre en el mismo lugar bajo el título.
  * En pantallas anchas los períodos usuales están a un clic; en celular se eligen en una hoja. Lo demás va en «Filtros».
  */
-export function BarraPeriodo() {
+export function BarraPeriodo({ ambito = 'Resumen, Emergencias, Personas y Guardias' }: { /** A qué se aplican los filtros. */ ambito?: string }) {
   const { f, setF, datos, F, hoy } = useEstadisticas();
   const id = useId();
   const [hoja, setHoja] = useState<'periodo' | 'filtros' | null>(null);
@@ -114,7 +112,7 @@ export function BarraPeriodo() {
       <Sheet abierto={hoja === 'periodo'} onCerrar={() => setHoja(null)} titulo="Período" descripcion={`${fechas} · ${conteo}`}>
         <ElegirPeriodo valor={periodo} onElegir={(p) => { if (p) setF({ ...f, ...fechasPeriodo(p, hoy) }); setHoja(null); }} />
       </Sheet>
-      <Sheet abierto={hoja === 'filtros'} onCerrar={() => setHoja(null)} titulo="Filtros" descripcion="Se aplican a todas las vistas de Estadísticas."
+      <Sheet abierto={hoja === 'filtros'} onCerrar={() => setHoja(null)} titulo="Filtros" descripcion={`Se aplican a ${ambito}.`}
         pie={<><Button variante="secundario" onClick={quitarTodos} disabled={!uso.length}>Limpiar</Button><Button onClick={() => setHoja(null)}>Ver resultados</Button></>}>
         <FormularioFiltros />
         <p className="text-[13px] text-tinta2">{conteo} con estos filtros.</p>
@@ -143,20 +141,17 @@ export function Vacio({ que, texto }: { que: 'partes' | 'guardias' | 'registros'
   );
 }
 
-/** Todo lo que saca información de la pantalla: informe personalizado, el de Ayudantía, los demás PDF e imprimir. */
-export function MenuExportar({ onInforme }: { onInforme: () => void }) {
-  const nav = useNavigate();
+/** Lo que se usa de vez en cuando: volver a pedir los datos e imprimir. */
+export function MenuMas({ onActualizar, actualizando, imprimir }: { onActualizar: () => void; actualizando: boolean; imprimir: boolean }) {
   const op = 'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] font-medium outline-none data-[highlighted]:bg-surf2';
   const I = { size: 18, strokeWidth: TRAZO, 'aria-hidden': true, className: 'text-tinta2' };
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild><Button variante="secundario" tam="sm" className="h-11 xl:h-9" icono={<Download size={16} strokeWidth={TRAZO} />}>Exportar</Button></DropdownMenu.Trigger>
+      <DropdownMenu.Trigger asChild><IconButton etiqueta="Más opciones" disabled={actualizando}>{actualizando ? <Spinner /> : <Ellipsis size={20} strokeWidth={TRAZO} />}</IconButton></DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-[240px] rounded-[14px] border border-linea bg-surf p-2 sombra">
-          <DropdownMenu.Item className={op} onSelect={() => nav(`${BASE_ESTADISTICAS}/informe`)}><FileSliders {...I} />Plantillas e informe personalizado</DropdownMenu.Item>
-          <DropdownMenu.Item className={op} onSelect={() => setTimeout(onInforme)}><FileText {...I} />Informe de Ayudantía</DropdownMenu.Item>
-          <DropdownMenu.Item className={op} onSelect={() => nav(`${BASE_ESTADISTICAS}/pdfs`)}><FileStack {...I} />Todos los informes en PDF</DropdownMenu.Item>
-          <DropdownMenu.Item className={op} onSelect={() => setTimeout(() => window.print(), 50)}><Printer {...I} />Imprimir esta pantalla</DropdownMenu.Item>
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-[220px] rounded-[14px] border border-linea bg-surf p-2 sombra">
+          <DropdownMenu.Item className={op} onSelect={onActualizar}><RefreshCw {...I} />Actualizar datos</DropdownMenu.Item>
+          {imprimir && <DropdownMenu.Item className={op} onSelect={() => setTimeout(() => window.print(), 50)}><Printer {...I} />Imprimir esta pantalla</DropdownMenu.Item>}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

@@ -1,35 +1,34 @@
-import { Suspense, useState } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import { LayoutTemplate, RefreshCw } from 'lucide-react';
-import { Card, ErrorState, IconButton, Skeleton, Spinner, TRAZO, useToast } from '@/components/ui';
-import { cn } from '@/lib/formato';
-import { SECCIONES } from '@/lib/estadisticas';
+import { Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Card, ErrorState, Skeleton, useToast } from '@/components/ui';
 import { lazyConRecarga } from '@/lib/recarga';
-import { ProveedorEstadisticas } from './contexto';
-import { BarraPeriodo, MenuExportar } from './Filtros';
+import { ProveedorEstadisticas, useEstadisticas, type OpcionesSeccion } from './contexto';
+import { BarraPeriodo, MenuMas } from './Filtros';
 import { BASE_ESTADISTICAS as BASE, NavEstadisticas, useVista } from './Navegacion';
-import { DialogoInforme } from './Informe';
 import { useDatosEstadisticas } from './useDatosEstadisticas';
 import Actos from './secciones/Actos';
-import Asistencia from './secciones/Asistencia';
-import { Aspirantes, Canjes } from './secciones/Grupo';
 import Guardias from './secciones/Guardias';
-import Horas from './secciones/Horas';
 import Horarios from './secciones/Horarios';
 import Llamados from './secciones/Llamados';
 import Maquinas from './secciones/Maquinas';
 import Persona from './secciones/Persona';
+import Personas from './secciones/Personas';
 import Pdfs from './secciones/Pdfs';
 import Resumen from './secciones/Resumen';
-import Top from './secciones/Top';
 
-/** Vistas que no usan el período general: los llamados se buscan por fecha y el informe personalizado elige el suyo. */
-const SIN_PERIODO = ['llamados', 'informe'];
+/** Vistas que no usan el período general: los informes eligen el suyo. */
+const SIN_PERIODO = ['pdfs', 'informe'];
 const InformePersonalizado = lazyConRecarga(() => import('./personalizado/InformePersonalizado'));
-const PANTALLAS: Record<string, JSX.Element> = {
-  resumen: <Resumen />, maquinas: <Maquinas />, actos: <Actos />, horarios: <Horarios />, top: <Top />, asistencia: <Asistencia />,
-  canjes: <Canjes />, aspirantes: <Aspirantes />, guardias: <Guardias />, persona: <Persona />, llamados: <Llamados />, pdfs: <Pdfs />,
-};
+/** Vistas que se juntaron en otras: los enlaces guardados abren la nueva, ya filtrada. */
+const ANTERIORES: Array<[ruta: string, a: string, op?: Partial<OpcionesSeccion>]> = [
+  ['horas', 'resumen'], ['persona', 'personas'], ['general', 'personas'], ['asistencia', 'personas', { perDato: 'asistencia', perCat: 'todas' }], ['top', 'personas', { perCat: 'todas' }],
+  ['canjes', 'personas', { perCat: 'confederados' }], ['aspirantes', 'personas', { perCat: 'aspirantes' }], ['emergencias', 'llamados'], ['informes', 'pdfs'], ['plantillas', 'informe'],
+];
+function Redirigir({ a, op }: { a: string; op?: Partial<OpcionesSeccion> }) {
+  const { setOp } = useEstadisticas(), nav = useNavigate();
+  useEffect(() => { if (op) setOp(op); nav(`${BASE}/${a}`, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
 /** Al imprimir: todo visible aunque no se haya desplazado hasta ahí, y sin cortar tarjetas entre páginas. */
 const ESTILOS = `
 .es-espera { opacity: 0; }
@@ -59,24 +58,20 @@ function Cargando() {
 export default function EstadisticasRutas() {
   const toast = useToast();
   const { id, titulo } = useVista();
-  const indice = id !== 'informe';
   const { q, valor } = useDatosEstadisticas(Infinity);
-  const [informe, setInforme] = useState(false);
   const actualizar = async () => {
     const r = await q.refetch();
     if (r.isError) toast.error('No se pudieron actualizar los datos. Intenta de nuevo.'); else toast.ok('Datos actualizados.');
   };
 
   return (
-    <div className={cn('es-raiz flex min-w-0 flex-col gap-4', indice && 'xl:flex-row xl:gap-8')}>
+    <div className="es-raiz flex min-w-0 flex-col gap-4">
       <style>{ESTILOS}</style>
-      <NavEstadisticas indice={indice} />
+      <NavEstadisticas />
       <div className="flex min-w-0 flex-1 flex-col gap-3.5">
         <div className="flex items-center gap-1.5">
           <h2 className="titulo min-w-0 flex-1 text-[24px] leading-[1.1] text-balance xl:text-[28px]">{titulo}</h2>
-          <IconButton etiqueta="Actualizar datos" className="no-imprimir" onClick={actualizar} disabled={q.isFetching}>{q.isFetching && !q.isPending ? <Spinner /> : <RefreshCw size={18} strokeWidth={TRAZO} />}</IconButton>
-          {id !== 'informe' && <Link to={`${BASE}/informe`} className={cn('no-imprimir inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-semibold text-pri no-underline hover:bg-pri-soft', indice && 'xl:hidden')}><LayoutTemplate size={17} strokeWidth={TRAZO} aria-hidden />Plantillas</Link>}
-          {valor && id !== 'informe' && <div className="no-imprimir"><MenuExportar onInforme={() => setInforme(true)} /></div>}
+          <div className="no-imprimir"><MenuMas onActualizar={() => void actualizar()} actualizando={q.isFetching && !q.isPending} imprimir={!SIN_PERIODO.includes(id)} /></div>
         </div>
         {q.isPending ? <Cargando />
           : q.isError || !valor ? <Card><ErrorState titulo="No se pudieron cargar las estadísticas" error={q.error} onReintentar={() => void q.refetch()} /></Card>
@@ -84,15 +79,19 @@ export default function EstadisticasRutas() {
             <ProveedorEstadisticas value={valor}>
               {!SIN_PERIODO.includes(id) && <BarraPeriodo />}
               <Routes>
-                <Route index element={<Navigate to={`${BASE}/resumen`} replace />} />
-                <Route path="informe" element={<Suspense fallback={<Cargando />}><InformePersonalizado /></Suspense>} />
-                <Route path="horas" element={<Horas />} />
+                <Route path="resumen" element={<Resumen />} />
+                <Route path="llamados" element={<Llamados />} />
+                <Route path="actos" element={<Actos />} />
+                <Route path="maquinas" element={<Maquinas />} />
+                <Route path="horarios" element={<Horarios />} />
+                <Route path="personas" element={<Personas />} />
                 <Route path="persona/:clave" element={<Persona />} />
-                {SECCIONES.filter((s) => PANTALLAS[s.id]).map((s) => <Route key={s.id} path={s.id} element={PANTALLAS[s.id]} />)}
-                <Route path="general" element={<Navigate to={`${BASE}/asistencia`} replace />} />
+                <Route path="guardias" element={<Guardias />} />
+                <Route path="pdfs" element={<Pdfs />} />
+                <Route path="informe" element={<Suspense fallback={<Cargando />}><InformePersonalizado /></Suspense>} />
+                {ANTERIORES.map(([r, a, op]) => <Route key={r} path={r} element={<Redirigir key={r} a={a} op={op} />} />)}
                 <Route path="*" element={<Navigate to={`${BASE}/resumen`} replace />} />
               </Routes>
-              <DialogoInforme abierto={informe} onCerrar={() => setInforme(false)} />
             </ProveedorEstadisticas>
           )}
       </div>

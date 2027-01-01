@@ -4,7 +4,7 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { Button, DataTable, IconButton, Input, puestos, Select, TRAZO, type Columna } from '@/components/ui';
 import { CATS, nf, type Bloque, type ColTabla, type Fila, type ItemBarra } from '@/lib/estadisticas';
 import { fFecha } from '@/lib/fechas';
@@ -33,6 +33,19 @@ export function Tramo({ titulo, detalle, accion, children, className }: { titulo
       )}
       {children}
     </section>
+  );
+}
+/** Parte de una hoja que se abre a pedido. Lo de adentro se dibuja recién al abrirla, con su ancho real. */
+export function Plegable({ titulo, detalle, children }: { titulo: string; detalle?: ReactNode; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <details className="group es-tarjeta border-t border-linea first:border-t-0" onToggle={(e) => { if (e.target === e.currentTarget) setAbierto(e.currentTarget.open); }}>
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1"><span className="titulo block text-[18px] leading-tight">{titulo}</span>{detalle && <span className="block text-[13px] text-tinta2">{detalle}</span>}</span>
+        <ChevronDown size={18} strokeWidth={TRAZO} aria-hidden className="shrink-0 text-tinta2 transition-transform group-open:rotate-180" />
+      </summary>
+      {abierto && <div className="border-t border-linea">{children}</div>}
+    </details>
   );
 }
 /** Dos bloques lado a lado cuando hay ancho; si no, uno bajo el otro con su línea. */

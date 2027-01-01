@@ -126,7 +126,7 @@ export function ConTabla({ control, leyenda, cols, filas, csv, children }: { con
         {control}
         {leyenda && <Leyenda series={leyenda} />}
         <div className="no-imprimir -mr-2.5 ml-auto flex">
-          {tabla && csv && <Button variante="fantasma" tam="sm" className="max-lg:h-11" onClick={() => descargarCSV(csv, [cols, ...filas])} icono={<Download size={16} strokeWidth={TRAZO} />}>CSV</Button>}
+          {tabla && csv && <Button variante="fantasma" tam="sm" className="max-lg:h-11" onClick={() => descargarCSV(csv, [cols, ...filas])} icono={<Download size={16} strokeWidth={TRAZO} />}>Descargar para Excel</Button>}
           <Button variante="fantasma" tam="sm" className="max-lg:h-11" aria-pressed={tabla} onClick={() => setTabla((t) => !t)}
             icono={tabla ? <ChartColumn size={16} strokeWidth={TRAZO} /> : <Table2 size={16} strokeWidth={TRAZO} />}>{tabla ? 'Ver gráfico' : 'Ver tabla'}</Button>
         </div>

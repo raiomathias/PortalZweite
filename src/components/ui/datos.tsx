@@ -77,14 +77,14 @@ export function puestos<F>(filas: F[], valor: (f: F) => unknown): Map<F, number>
 
 export interface Columna<F> { k: string; t: string; num?: boolean; render?: (f: F) => ReactNode; valor?: (f: F) => string | number | null | undefined; sinOrden?: boolean; ancho?: string; /** No se dibuja, pero cuenta para buscar y sale en el CSV (p. ej. columnas que no caben en celular). */ oculta?: boolean }
 /** Tabla con orden por columna, búsqueda, «ver más» y descarga CSV. */
-export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, vacio = 'Sin datos para mostrar.', onFila, puesto, plana, densa, className }: {
+export function DataTable<F extends Record<string, any>>({ columnas, filas, orden, dir = -1, limite = 15, csv, buscar = true, buscarTexto = 'Buscar en la tabla', vacio = 'Sin datos para mostrar.', onFila, puesto, plana, densa, className }: {
   /** Sin marco ni fondo propios, para usarla dentro de una hoja; más compacta, con encabezados en varias líneas si hace falta. */
   plana?: boolean;
   /** Menos espacio entre columnas, para tablas con muchas. */
   densa?: boolean;
   /** `puesto`: agrega una primera columna con la posición de cada fila (ver `puestos`). `k` es el dato inicial del ranking; `cuenta` excluye filas. */
   puesto?: { k: string; cuenta?: (f: F) => boolean };
-  columnas: Columna<F>[]; filas: F[]; orden?: string; dir?: 1 | -1; limite?: number; csv?: string; buscar?: boolean; vacio?: string; onFila?: (f: F) => void; className?: string;
+  columnas: Columna<F>[]; filas: F[]; orden?: string; dir?: 1 | -1; limite?: number; csv?: string; buscar?: boolean; buscarTexto?: string; vacio?: string; onFila?: (f: F) => void; className?: string;
 }) {
   const [q, setQ] = useState('');
   const [ord, setOrd] = useState<{ k: string | null; d: 1 | -1 }>({ k: orden ?? null, d: dir });
@@ -111,8 +111,8 @@ export function DataTable<F extends Record<string, any>>({ columnas, filas, orde
     <div className={cn('flex flex-col gap-2.5', className)}>
       {(buscar || csv) && (
         <div className="no-imprimir flex flex-wrap items-center gap-2">
-          {buscar && <Buscador value={q} onChange={setQ} placeholder="Buscar en la tabla" className="min-w-[180px] flex-1" />}
-          {csv && <Button variante="secundario" tam="sm" icono={<Download size={16} strokeWidth={TRAZO} />} onClick={() => descargarCSV(csv, [[...(lugar ? ['N°'] : []), ...columnas.map((c) => c.t)], ...lista.map((f) => [...(lugar ? [lugar.get(f)] : []), ...columnas.map((c) => val(f, c))])])}>CSV</Button>}
+          {buscar && <Buscador value={q} onChange={setQ} placeholder={buscarTexto} className="min-w-[180px] flex-1" />}
+          {csv && <Button variante="secundario" tam="sm" icono={<Download size={16} strokeWidth={TRAZO} />} onClick={() => descargarCSV(csv, [[...(lugar ? ['N°'] : []), ...columnas.map((c) => c.t)], ...lista.map((f) => [...(lugar ? [lugar.get(f)] : []), ...columnas.map((c) => val(f, c))])])}>Descargar para Excel</Button>}
         </div>
       )}
       <div className={cn('overflow-x-auto', plana ? 'border-t border-linea' : 'rounded-[14px] border border-linea bg-surf')}>

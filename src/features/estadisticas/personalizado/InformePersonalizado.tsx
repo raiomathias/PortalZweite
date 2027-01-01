@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ChevronLeft, Download, FileSpreadsheet, LayoutTemplate, Plus, Save, Settings2, X } from 'lucide-react';
 import { Aviso, Button, IconButton, Sheet, TRAZO, useToast } from '@/components/ui';
 import { cn } from '@/lib/formato';
 import { MAX_BLOQUES, textoPeriodo, type Periodo } from '@/lib/informe/definicion';
 import { useEstadisticas } from '../contexto';
 import { descargarBlob } from '../Informe';
-import { BASE_ESTADISTICAS } from '../Navegacion';
 import { Agregar } from './Agregar';
 import { nombreBloque, useInforme, type InformeEnCurso } from './estado';
 import { archivoDe, excelDe, pdfDe } from './generar';
@@ -48,7 +46,7 @@ function useTope(): number {
 export default function InformePersonalizado() {
   const i = useInforme(), d = useDescargas(i);
   const caja = useRef<HTMLDivElement>(null), ancho = useAncho(caja), dos = ancho >= DOS;
-  const [guardar, setGuardar] = useState(false), [galeria, setGaleria] = useState(!i.def.bloques.length), [fecha, setFecha] = useState<Periodo | null>(null), [ajustes, setAjustes] = useState(false), [pos, setPos] = useState<number | null>(null);
+  const [guardar, setGuardar] = useState(false), [galeria, setGaleria] = useState(true), [fecha, setFecha] = useState<Periodo | null>(null), [ajustes, setAjustes] = useState(false), [pos, setPos] = useState<number | null>(null);
   const n = i.def.bloques.length, armando = !galeria, b = i.def.bloques.find((x) => x.id === i.abierto);
   const elegir = (id: string | null) => { i.setAbierto(id); setAjustes(id == null && !dos); };
   // Al pasar del inicio a la hoja, los botones de arriba quedan a la vista, debajo de las pestañas del panel (una o dos filas).
@@ -57,7 +55,7 @@ export default function InformePersonalizado() {
   useEffect(() => { if (armando !== antes.current) caja.current?.scrollIntoView({ block: 'start' }); antes.current = armando; }, [armando]);
 
   const cab = 'max-lg:h-11';
-  if (galeria) return <div ref={caja} style={{ scrollMarginTop: tope + 12 }}><Atras /><Galeria i={i} fecha={fecha} setFecha={setFecha} onAbierta={() => setGaleria(false)} volver={n ? () => setGaleria(false) : undefined} /></div>;
+  if (galeria) return <div ref={caja} style={{ scrollMarginTop: tope + 12 }}><Galeria i={i} fecha={fecha} setFecha={setFecha} onAbierta={() => setGaleria(false)} volver={n ? () => setGaleria(false) : undefined} /></div>;
   return (
     <div ref={caja} className="flex min-w-0 flex-col gap-3" style={{ scrollMarginTop: tope + 12 }}>
       <div className="flex flex-wrap items-center gap-2">
@@ -111,4 +109,3 @@ export default function InformePersonalizado() {
     </div>
   );
 }
-const Atras = () => <Link to={`${BASE_ESTADISTICAS}/pdfs`} className="-ml-1 inline-flex min-h-11 items-center gap-0.5 text-[13px] font-semibold text-pri no-underline hover:underline lg:min-h-9"><ChevronLeft size={16} strokeWidth={TRAZO} aria-hidden />Informes en PDF</Link>;

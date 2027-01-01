@@ -25,7 +25,7 @@ test('Informe personalizado: armar sobre la hoja, opciones, texto, orden, PDF y 
   const errores = vigilarConsola(page);
   await ingresar(page);
   await ir(page, 'admin/estadisticas/pdfs');
-  await page.getByRole('link', { name: 'Ver plantillas' }).click();
+  await page.getByRole('navigation', { name: 'Vistas de Informes' }).getByRole('link', { name: 'Plantillas' }).click();
   await expect(page).toHaveURL(/estadisticas\/informe$/);
   await blanco(page);
   await agregar(page, 'Agregar estadísticas', [['horas persona', /^Horas por persona/], ['juntas', /^Qué máquinas salen juntas/], ['noches', /^Noches/]]);
@@ -63,6 +63,8 @@ test('Informe personalizado: armar sobre la hoja, opciones, texto, orden, PDF y 
   expect((await nombres(page))[1]).toBe('Qué máquinas salen juntas');
 
   await page.reload();
+  // Se abre siempre en la lista; el borrador se retoma con un toque.
+  await page.getByRole('button', { name: /^Seguir con el informe/ }).click();
   await expect(partes(page)).toHaveCount(4);
   const v = doc(page);
   await expect(v.getByRole('heading', { name: 'Informe de prueba' })).toBeVisible();
