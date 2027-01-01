@@ -115,7 +115,7 @@ export interface CamaPizarra {
   cama: number; clave: string; nombre: string; estado: 'turno' | 'apoyo' | 'reemplazo'; reemplaza: string | null; reemplaza_nombre: string | null;
   carros: string[]; llamados: string[]; anotado_en: string; /** Noche en que se anotó (aaaa-mm-dd). */ noche: string;
 }
-export interface TopPizarra { clave: string; nombre: string; n: number }
+export interface TopPizarra { clave: string; nombre: string; n: number; foto_url?: string | null }
 /** Pizarra de la guardia nocturna (`sql/pizarra_guardia.sql`). `mando`: puede asignar carros y llamados (no llega en el televisor). */
 export interface Pizarra {
   fecha: string; aviso: string; /** aaaa-mm */ mes: string; mando?: boolean; camas: CamaPizarra[];

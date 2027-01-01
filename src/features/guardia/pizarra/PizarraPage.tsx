@@ -1,16 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Copy, MonitorPlay, Plus, RefreshCw } from 'lucide-react';
+import { ChevronDown, Copy, MonitorPlay, Plus } from 'lucide-react';
 import * as api from '@/api';
-import type { CamaPizarra, PersonaTurno, Pizarra } from '@/api/types';
+import type { CamaPizarra, Pizarra } from '@/api/types';
 import { useSesion } from '@/auth/sesion';
 import { Pagina, Titulo } from '@/components/layout/Pagina';
-import { Aviso, Badge, Button, Card, Chip, ErrorState, Field, Input, ListaSkeleton, Segmented, Select, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
+import { Aviso, Badge, Button, Card, Chip, ErrorState, Field, Input, ListaSkeleton, Segmented, Sheet, TRAZO, useConfirmar, useToast } from '@/components/ui';
 import { fFecha, fFechaDia } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
 import { useEsEscritorio } from '@/lib/hooks';
-import { asignado, CARROS, LLAMADOS, nombreApellido, piezaDeCama, PIEZAS_PIZARRA, saleATodo, textoEstado, textoLlamados } from '@/lib/pizarra';
+import { asignado, CARROS, LLAMADOS, nombreApellido, PIEZAS_PIZARRA, saleATodo, textoEstado, textoLlamados } from '@/lib/pizarra';
 import { PestanasGuardia } from '../GuardiaPage';
+import { comoInicial, ComoVienes, faltaReemplazo, type FaltaTipo } from './Identidad';
 import { Tablero } from './Tablero';
 
 const CLAVE = ['pizarra'] as const;
@@ -18,15 +19,38 @@ const CLAVE = ['pizarra'] as const;
 export default function PizarraPage() {
   const qc = useQueryClient();
   const esc = useEsEscritorio();
-  const { puedeMenuAdmin } = useSesion();
+  const { puedeMenuAdmin, sesion } = useSesion();
+  const yo = sesion?.usuario ?? '';
+  const toast = useToast();
+  const confirmar = useConfirmar();
   const q = useQuery({ queryKey: CLAVE, queryFn: api.pdPizarra, refetchInterval: 20_000, staleTime: 0 });
   const actualizar = () => void qc.invalidateQueries({ queryKey: CLAVE });
   useEffect(() => api.escucharPizarra(() => void qc.invalidateQueries({ queryKey: CLAVE })), [qc]);
   const cambio = () => { api.avisarPizarra(); actualizar(); void qc.invalidateQueries({ queryKey: ['pizarra-noche'] }); };
   const [vista, setVista] = useState<'camas' | 'salidas'>('camas');
-  const [cama, setCama] = useState<number | null>(null);
   const [tv, setTv] = useState(false);
   const p = q.data;
+  // Ya inició sesión: se anota y se elimina con un toque, sin volver a pedir la contraseña.
+  const [falta, setFalta] = useState<(FaltaTipo & { cama: number }) | null>(null);
+  const [como, setComo] = useState(comoInicial);
+  const [error, setError] = useState<string | null>(null);
+  const anotar = useMutation({
+    mutationFn: (x: { cama: number; como?: typeof como }) => api.pdPizarraAnotar(x.cama, x.como?.tipo ?? null, x.como?.tipo === 'reemplazo' ? x.como.reemplaza : null),
+    onSuccess: (r, x) => {
+      if (r.falta_tipo) { setComo(comoInicial); setError(null); setFalta({ ...r, cama: x.cama }); return; }
+      setFalta(null); toast.ok(`${r.cambio ? 'Te cambiaste a' : 'Quedaste en'} la cama ${r.cama}.`); cambio();
+    },
+    onError: (e, x) => { if (x.como) setError(e.message); else toast.error(e.message); actualizar(); },
+  });
+  const salir = useMutation({ mutationFn: (n: number) => api.pdPizarraSalir(n), onSuccess: (r) => { toast.ok(`La cama ${r.cama} quedó libre.`); cambio(); }, onError: (e) => { toast.error(e.message); actualizar(); } });
+  const ocupado = anotar.isPending || salir.isPending;
+  const tocar = async (n: number) => {
+    const c = p?.camas.find((x) => x.cama === n);
+    if (ocupado || !p) return;
+    if (!c) return anotar.mutate({ cama: n });
+    if (c.clave !== yo) return toast.error(`La cama ${n} es de ${nombreApellido(c.nombre, c.clave, p.turno.personas)}. Solo esa persona puede eliminarse.`);
+    if (await confirmar({ titulo: `¿Eliminarte de la cama ${n}?`, texto: 'La cama queda libre para otra persona.', accion: 'Eliminarme', destructivo: true })) salir.mutate(n);
+  };
   const asignando = vista === 'salidas' && !!p?.mando;
 
   return (
@@ -41,24 +65,30 @@ export default function PizarraPage() {
           {q.isError && <Aviso titulo="Sin conexión">La pizarra puede haber cambiado. <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Actualizar</button></Aviso>}
           {p.mando && <Segmented etiqueta="Qué ver" valor={vista} onCambio={setVista} className="lg:max-w-[420px] [&>button]:h-11" opciones={[{ valor: 'camas', texto: 'Camas' }, { valor: 'salidas', texto: 'Asignar salidas' }]} />}
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-            {asignando ? <Salidas p={p} cambio={cambio} /> : <Camas p={p} onCama={setCama} />}
-            {esc && <div className="overflow-hidden rounded-[14px] border border-linea"><Tablero p={p} onCama={setCama} /></div>}
+            {asignando ? <Salidas p={p} cambio={cambio} /> : <Camas p={p} yo={yo} ocupado={ocupado} onCama={(n) => void tocar(n)} />}
+            {esc && <div className="overflow-hidden rounded-[14px] border border-linea"><Tablero p={p} onCama={(n) => void tocar(n)} /></div>}
           </div>
         </>
       )}
-      <Sheet abierto={cama !== null} onCerrar={() => setCama(null)} titulo={cama !== null && p?.camas.some((c) => c.cama === cama) ? `Eliminarme de la cama ${cama}` : `Anotarme en la cama ${cama ?? ''}`}>
-        {cama !== null && p && <Identificarse key={cama} cama={cama} p={p} alListo={() => { setCama(null); cambio(); }} alFallar={actualizar} />}
+      <Sheet abierto={falta !== null} onCerrar={() => setFalta(null)} titulo={`Anotarme en la cama ${falta?.cama ?? ''}`}>
+        {falta && (
+          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); const mal = faltaReemplazo(como); setError(mal); if (!mal) anotar.mutate({ cama: falta.cama, como }); }}>
+            <ComoVienes falta={falta} como={como} onCambio={(c) => { setComo(c); setError(null); }} />
+            {error && <p role="alert" className="font-medium text-peligro">{error}</p>}
+            <Button type="submit" bloque cargando={anotar.isPending}>Anotarme</Button>
+          </form>
+        )}
       </Sheet>
-      <Sheet abierto={tv} onCerrar={() => setTv(false)} titulo="Pizarra en el televisor">{tv && <EnlaceTv />}</Sheet>
+      <Sheet abierto={tv} onCerrar={() => setTv(false)} titulo="Pizarra en el televisor">{tv && <DatosTv />}</Sheet>
     </Pagina>
   );
 }
 
-function Camas({ p, onCama }: { p: Pizarra; onCama: (n: number) => void }) {
-  const n = 11 - p.camas.length;
+function Camas({ p, yo, ocupado, onCama }: { p: Pizarra; yo: string; ocupado: boolean; onCama: (n: number) => void }) {
+  const n = 11 - p.camas.length, mia = p.camas.find((c) => c.clave === yo);
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <p role="status" className="text-tinta2"><b className="text-tinta">{n === 0 ? 'No quedan camas libres.' : `${plural(n, 'cama libre', 'camas libres')} de 11.`}</b> Toca una cama para anotarte con tu usuario y contraseña.</p>
+      <p role="status" className="text-tinta2"><b className="text-tinta">{n === 0 ? 'No quedan camas libres.' : `${plural(n, 'cama libre', 'camas libres')} de 11.`}</b> {mia ? `Estás en la cama ${mia.cama}.` : 'Elige la tuya y quedas anotado.'}</p>
       {PIEZAS_PIZARRA.map(({ pieza, camas }) => (
         <section key={pieza} aria-labelledby={`pz-${pieza}`} className="flex flex-col gap-2">
           <h3 id={`pz-${pieza}`} className="eyebrow">Pieza {pieza}</h3>
@@ -66,12 +96,12 @@ function Camas({ p, onCama }: { p: Pizarra; onCama: (n: number) => void }) {
             {camas.map((k) => {
               const c = p.camas.find((x) => x.cama === k);
               return (
-                <li key={k} className="flex min-h-[60px] items-center gap-3 border-b border-linea py-2 pr-2 pl-3.5 last:border-b-0">
+                <li key={k} className={cn('flex min-h-[60px] items-center gap-3 border-b border-linea py-2 pr-2 pl-3.5 last:border-b-0', c?.clave === yo && 'bg-pri-soft')}>
                   <div className="min-w-0 flex-1 leading-tight">
                     <b>Cama {k}</b>
                     {c ? <span className="block text-[13px] text-tinta2">{nombreApellido(c.nombre, c.clave, p.turno.personas)} · {c.clave} · {textoEstado(c, p.turno.personas)}{c.noche !== p.fecha && ` · desde el ${fFecha(c.noche)}`}</span> : <span className="block text-[13px] font-medium text-exito">Libre</span>}
                   </div>
-                  <Button variante={c ? 'fantasma' : 'primario'} tam="sm" className="h-11" onClick={() => onCama(k)} aria-label={c ? `Eliminarme de la cama ${k}` : `Elegir cama ${k}`}>{c ? 'Eliminarme' : 'Elegir'}</Button>
+                  {(!c || c.clave === yo) && <Button variante={c ? 'secundario' : 'primario'} tam="sm" className="h-11" disabled={ocupado} onClick={() => onCama(k)} aria-label={c ? `Eliminarme de la cama ${k}` : `${mia ? 'Cambiarme a la' : 'Elegir'} cama ${k}`}>{c ? 'Eliminarme' : mia ? 'Cambiarme' : 'Elegir'}</Button>}
                 </li>
               );
             })}
@@ -79,58 +109,6 @@ function Camas({ p, onCama }: { p: Pizarra; onCama: (n: number) => void }) {
         </section>
       ))}
     </div>
-  );
-}
-
-/** Usuario y contraseña de quien se anota o se elimina: puede ser otra persona que la de la sesión abierta. */
-function Identificarse({ cama, p, alListo, alFallar }: { cama: number; p: Pizarra; alListo: () => void; alFallar: () => void }) {
-  const toast = useToast();
-  const yo = useSesion().sesion?.usuario ?? '';
-  const [ocupa] = useState(() => p.camas.find((c) => c.cama === cama));
-  const [usuario, setUsuario] = useState(ocupa?.clave ?? yo);
-  const [contrasena, setContrasena] = useState('');
-  const [falta, setFalta] = useState<{ nombre: string; reemplazables: PersonaTurno[] } | null>(null);
-  const [tipo, setTipo] = useState<'apoyo' | 'reemplazo'>('apoyo');
-  const [reemplaza, setReemplaza] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const m = useMutation({
-    mutationFn: async () => {
-      const u = usuario.trim();
-      if (ocupa) { await api.pdPizarraSalir(u, contrasena, cama); return `Listo: la cama ${cama} quedó libre.`; }
-      const r = await api.pdPizarraAnotar(u, contrasena, cama, falta ? tipo : null, falta && tipo === 'reemplazo' ? reemplaza : null);
-      if (r.falta_tipo) { setFalta(r); return null; }
-      return `${nombreApellido(r.nombre, u, p.turno.personas)} ${r.cambio ? 'se cambió a' : 'quedó en'} la cama ${cama}.`;
-    },
-    onSuccess: (texto) => { if (texto) { toast.ok(texto); alListo(); } },
-    onError: (e) => { setError(e.message); alFallar(); },
-  });
-  const enviar = (e: FormEvent) => {
-    e.preventDefault(); if (m.isPending) return;
-    setError(null);
-    if (!usuario.trim() || !contrasena) return setError('Escribe tu usuario y tu contraseña.');
-    if (falta && tipo === 'reemplazo' && !reemplaza) return setError('Elige a quién reemplazas.');
-    m.mutate();
-  };
-  return (
-    <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
-      {falta ? (
-        <>
-          <p>Hola, {nombreApellido(falta.nombre)}. No estás en la Orden del Día de esta noche. ¿Cómo vienes?</p>
-          <Segmented etiqueta="Cómo vienes" valor={tipo} onCambio={(t) => { setTipo(t); setError(null); }} className="[&>button]:h-11" opciones={[{ valor: 'apoyo', texto: 'Apoyo' }, { valor: 'reemplazo', texto: 'Reemplazo' }]} />
-          {tipo === 'reemplazo' && (falta.reemplazables.length
-            ? <Field etiqueta="¿A quién reemplazas?" htmlFor="pz-re"><Select id="pz-re" value={reemplaza} onChange={(e) => { setReemplaza(e.target.value); setError(null); }}><option value="">Elige a una persona</option>{falta.reemplazables.map((x) => <option key={x.clave} value={x.clave!}>{x.nombre}</option>)}</Select></Field>
-            : <p className="text-tinta2">Todos los de la Orden del Día ya están anotados o tienen reemplazo.</p>)}
-        </>
-      ) : (
-        <>
-          <p className="text-tinta2">{ocupa ? `La ocupa ${nombreApellido(ocupa.nombre, ocupa.clave, p.turno.personas)}. Solo esa persona puede eliminarse.` : `Pieza ${piezaDeCama(cama)}. Quedas anotado con tu nombre y clave radial.`}</p>
-          <Field etiqueta="Usuario" htmlFor="pz-us"><Input id="pz-us" value={usuario} autoComplete="username" autoCapitalize="none" onChange={(e) => setUsuario(e.target.value)} /></Field>
-          <Field etiqueta="Contraseña" htmlFor="pz-co"><Input id="pz-co" type="password" value={contrasena} autoComplete="current-password" invalido={!!error} onChange={(e) => setContrasena(e.target.value)} /></Field>
-        </>
-      )}
-      {error && <p role="alert" className="font-medium text-peligro">{error}</p>}
-      <Button type="submit" bloque variante={ocupa ? 'peligro' : 'primario'} cargando={m.isPending}>{ocupa ? 'Eliminarme' : 'Anotarme'}</Button>
-    </form>
   );
 }
 
@@ -216,29 +194,35 @@ function AvisoPizarra({ actual, cambio }: { actual: string; cambio: () => void }
   );
 }
 
-function EnlaceTv() {
+/** Dirección y PIN del televisor de la entrada. */
+function DatosTv() {
   const toast = useToast();
   const confirmar = useConfirmar();
   const qc = useQueryClient();
   const [giro, setGiro] = useState<'0' | '90' | '270'>('0');
-  const q = useQuery({ queryKey: ['pizarra-enlace'], queryFn: () => api.pdPizarraEnlaceTv() });
-  const nuevo = useMutation({ mutationFn: () => api.pdPizarraEnlaceTv(true), onSuccess: (c) => { qc.setQueryData(['pizarra-enlace'], c); toast.ok('Enlace nuevo. Ábrelo en el televisor.'); }, onError: (e) => toast.error(e.message) });
-  if (q.isError) return <ErrorState titulo="No pudimos obtener el enlace" error={q.error} onReintentar={() => void q.refetch()} />;
-  if (!q.data) return <ListaSkeleton filas={2} />;
-  const url = `${location.origin}${import.meta.env.BASE_URL}#/pizarra-tv/${q.data}${giro === '0' ? '' : `?giro=${giro}`}`;
+  const [pin, setPin] = useState('');
+  const q = useQuery({ queryKey: ['pizarra-pin'], queryFn: () => api.pdPizarraPin() });
+  const m = useMutation({ mutationFn: () => api.pdPizarraPin(pin), onSuccess: (c) => { qc.setQueryData(['pizarra-pin'], c); setPin(''); toast.ok('PIN cambiado.'); }, onError: (e) => toast.error(e.message) });
+  if (q.isError) return <ErrorState titulo="No pudimos obtener el PIN" error={q.error} onReintentar={() => void q.refetch()} />;
+  if (q.isPending) return <ListaSkeleton filas={2} />;
+  const url = `${location.origin}${import.meta.env.BASE_URL}#/pizarra-tv${giro === '0' ? '' : `?giro=${giro}`}`;
   return (
     <div className="flex flex-col gap-4">
-      <p>Abre este enlace una vez en el navegador del televisor y déjalo en pantalla completa. Se actualiza solo y no necesita la cuenta de nadie.</p>
-      <Field etiqueta="Enlace" htmlFor="pz-url"><Input id="pz-url" readOnly value={url} onFocus={(e) => e.target.select()} /></Field>
+      <p>Abre esta dirección en el navegador del televisor y escribe el PIN. Ese equipo lo recuerda y ahí cada voluntario se anota con su usuario y contraseña.</p>
+      <Field etiqueta="Dirección" htmlFor="pz-url"><Input id="pz-url" readOnly value={url} onFocus={(e) => e.target.select()} /></Field>
       <div className="flex flex-col gap-1.5"><span className="text-[13px] font-semibold text-tinta2">Si la imagen sale acostada, gírala</span>
         <Segmented etiqueta="Giro de la imagen" valor={giro} onCambio={setGiro} className="[&>button]:h-11" opciones={[{ valor: '0', texto: 'Sin girar' }, { valor: '90', texto: 'A la derecha' }, { valor: '270', texto: 'A la izquierda' }]} /></div>
       <div className="flex flex-wrap gap-2">
-        <Button icono={<Copy size={17} strokeWidth={TRAZO} />} onClick={() => void navigator.clipboard.writeText(url).then(() => toast.ok('Enlace copiado.'), () => toast.error('No se pudo copiar. Selecciona el texto del enlace.'))}>Copiar enlace</Button>
+        <Button icono={<Copy size={17} strokeWidth={TRAZO} />} onClick={() => void navigator.clipboard.writeText(url).then(() => toast.ok('Dirección copiada.'), () => toast.error('No se pudo copiar. Selecciona el texto.'))}>Copiar</Button>
         <a href={url} target="_blank" rel="noreferrer" className="flex h-[46px] items-center gap-2 rounded-[10px] border border-linea bg-surf px-4 font-semibold text-inherit no-underline hover:bg-surf2"><MonitorPlay size={17} strokeWidth={TRAZO} />Abrir</a>
       </div>
-      <Card className="flex flex-col gap-2 text-[13.5px] text-tinta2"><p>Quien tenga el enlace puede ver la pizarra, pero no cambiarla. Si se filtra, crea otro: el anterior deja de funcionar.</p>
-        <Button variante="fantasma" tam="sm" className="h-11 self-start" cargando={nuevo.isPending} icono={<RefreshCw size={16} strokeWidth={TRAZO} />}
-          onClick={() => void confirmar({ titulo: '¿Crear un enlace nuevo?', texto: 'El televisor dejará de mostrar la pizarra hasta que abras ahí el enlace nuevo.', accion: 'Crear enlace', destructivo: true }).then((ok) => { if (ok) nuevo.mutate(); })}>Crear enlace nuevo</Button></Card>
+      <Card className="flex flex-col gap-3">
+        <p>PIN actual: <b className="tabular-nums">{q.data ?? 'sin definir'}</b></p>
+        <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void confirmar({ titulo: '¿Cambiar el PIN?', texto: 'El televisor volverá a pedirlo.', accion: 'Cambiar PIN' }).then((ok) => { if (ok) m.mutate(); }); }}>
+          <Field etiqueta="PIN nuevo (4 a 8 números)" htmlFor="pz-pin-n" className="flex-1"><Input id="pz-pin-n" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Button type="submit" variante="secundario" disabled={pin.length < 4} cargando={m.isPending}>Cambiar</Button>
+        </form>
+      </Card>
     </div>
   );
 }

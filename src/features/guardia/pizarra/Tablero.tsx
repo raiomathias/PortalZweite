@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Pizarra, TopPizarra } from '@/api/types';
+import { Avatar } from '@/components/ui';
 import { Escudo } from '@/illustrations';
 import { fFecha } from '@/lib/fechas';
 import { cn } from '@/lib/formato';
@@ -26,7 +27,7 @@ const libres = (n: number) => (n === 0 ? 'Completa' : `${n} ${n === 1 ? 'libre' 
 function Top({ titulo, filas, p }: { titulo: string; filas: TopPizarra[]; p: Pizarra }) {
   return (
     <section><h3>{titulo}</h3>
-      {filas.length ? <ol>{filas.map((f, i) => <li key={f.clave}><span>{i + 1}</span><span>{nombreApellido(f.nombre, f.clave, p.turno.personas)}</span><b>{f.n}</b></li>)}</ol> : <p>Aún sin registros este mes</p>}
+      {filas.length ? <ol>{filas.map((f, i) => <li key={f.clave}><span>{i + 1}</span><Avatar nombre={f.nombre} clave={f.clave} foto={f.foto_url} className="pzb-foto" /><span>{nombreApellido(f.nombre, f.clave, p.turno.personas)}</span><b>{f.n}</b></li>)}</ol> : <p>Aún sin registros este mes</p>}
     </section>
   );
 }

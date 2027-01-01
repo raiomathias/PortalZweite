@@ -43,7 +43,7 @@ export function Rutas() {
     <Routes>
       <Route path="/ingreso" element={<Login />} />
       <Route path="/activar/:codigo" element={<Activar />} />
-      <Route path="/pizarra-tv/:codigo" element={<Espera><PizarraTv /></Espera>} />
+      <Route path="/pizarra-tv/:codigo?" element={<Espera><PizarraTv /></Espera>} />
       <Route element={<Protegida />}>
         <Route index element={<Inicio />} />
         <Route path="emergencia" element={<Espera><Emergencia /></Espera>} />

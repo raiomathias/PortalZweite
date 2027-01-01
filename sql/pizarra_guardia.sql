@@ -1,5 +1,7 @@
 -- PortalZweite · Pizarra de la guardia nocturna (reemplaza a la pizarra física de la entrada).
--- · Cada persona se anota en una cama (1 a 11) con su usuario y contraseña, y solo ella puede eliminarse.
+-- · Cada persona se anota en una cama (1 a 11) y solo ella puede eliminarse: desde su cuenta, sin volver a identificarse,
+--   o en el televisor de la entrada, con su usuario y contraseña.
+-- · El televisor no usa la cuenta de nadie: se abre con un PIN compartido. El PIN no va en este archivo, se guarda en la base.
 -- · Oficial, responsable, grupo y quién está «de turno» salen de la Orden del Día (turnos_semanales y turnos_dia).
 -- · Solo el oficial de turno o el responsable asignan carros y tipos de llamado, y escriben el aviso.
 -- · Al salir, la fila no se borra: queda con «hasta», para prellenar el libro de guardia a la mañana siguiente.
@@ -30,6 +32,11 @@ CREATE TABLE IF NOT EXISTS public.pizarra_config (
   aviso text NOT NULL DEFAULT '',
   tv_codigo uuid NOT NULL DEFAULT gen_random_uuid()
 );
+-- El televisor entra con el PIN y recibe tv_codigo, que queda guardado en ese equipo. Sin PIN no se puede entrar.
+ALTER TABLE public.pizarra_config
+  ADD COLUMN IF NOT EXISTS tv_pin text CHECK (tv_pin ~ '^[0-9]{4,8}$'),
+  ADD COLUMN IF NOT EXISTS pin_fallos int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS pin_fallos_desde timestamptz;
 INSERT INTO public.pizarra_config (unica) VALUES (true) ON CONFLICT DO NOTHING;
 ALTER TABLE public.pizarra_config ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.pizarra_config FROM anon, authenticated;
@@ -105,18 +112,18 @@ BEGIN
     'aviso', (SELECT aviso FROM pizarra_config),
     'mes', to_char(d1, 'YYYY-MM'),
     -- Mismo criterio que el resumen anual: partes reales con acto 10-x o 6-x.
-    'top_emergencias', coalesce((SELECT jsonb_agg(jsonb_build_object('clave', t.clave, 'nombre', t.nombre, 'n', t.n) ORDER BY t.n DESC, t.nombre) FROM (
-        SELECT u.usuario clave, u.nombre_persona nombre, count(DISTINCT p.id) n
+    'top_emergencias', coalesce((SELECT jsonb_agg(jsonb_build_object('clave', t.clave, 'nombre', t.nombre, 'n', t.n, 'foto_url', t.foto_url) ORDER BY t.n DESC, t.nombre) FROM (
+        SELECT u.usuario clave, u.nombre_persona nombre, u.foto_url, count(DISTINCT p.id) n
           FROM partes_emergencia p JOIN partes_asistencia s ON s.parte_id = p.id JOIN usuarios u ON u.usuario = s.clave
          WHERE NOT p.es_prueba AND p.fecha_inicio BETWEEN d1 AND d2 AND p.tipo_acto ~ '^\s*(10|6)\s*([-–—]|$)'
-         GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 3) t), '[]'::jsonb),
+         GROUP BY 1, 2, 3 ORDER BY 4 DESC, 2 LIMIT 3) t), '[]'::jsonb),
     -- Guardias nocturnas del libro de guardia en que la persona estuvo (las inasistencias no cuentan).
-    'top_guardias', coalesce((SELECT jsonb_agg(jsonb_build_object('clave', t.clave, 'nombre', t.nombre, 'n', t.n) ORDER BY t.n DESC, t.nombre) FROM (
-        SELECT u.usuario clave, u.nombre_persona nombre, count(DISTINCT g.id) n
+    'top_guardias', coalesce((SELECT jsonb_agg(jsonb_build_object('clave', t.clave, 'nombre', t.nombre, 'n', t.n, 'foto_url', t.foto_url) ORDER BY t.n DESC, t.nombre) FROM (
+        SELECT u.usuario clave, u.nombre_persona nombre, u.foto_url, count(DISTINCT g.id) n
           FROM guardias g JOIN guardias_integrantes i ON i.guardia_id = g.id JOIN usuarios u ON u.usuario = i.clave
          WHERE g.tipo = 'Nocturna' AND g.fecha BETWEEN d1 AND d2
            AND NOT (NOT coalesce(i.de_turno, false) AND coalesce(i.observacion, '') ~* '^\s*(falla|injustificad[oa]s?|justificad[oa]s?)(\s|$|[–—:·,-])')
-         GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 3) t), '[]'::jsonb));
+         GROUP BY 1, 2, 3 ORDER BY 4 DESC, 2 LIMIT 3) t), '[]'::jsonb));
 END $$;
 
 -- ¿Es el oficial de turno (titular vigente de esa clave de cargo) o el responsable de la Orden del Día?
@@ -142,18 +149,41 @@ CREATE OR REPLACE FUNCTION public.pd_pizarra_tv(p_codigo uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pizarra_config WHERE tv_codigo = p_codigo) THEN RAISE EXCEPTION 'Este enlace de la pizarra ya no es válido'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pizarra_config WHERE tv_codigo = p_codigo) THEN RAISE EXCEPTION 'El PIN de la pizarra cambió'; END IF;
   RETURN _pd_pizarra_datos();
 END $$;
 
-CREATE OR REPLACE FUNCTION public.pd_pizarra_enlace_tv(p_token uuid, p_nuevo boolean DEFAULT false)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+-- PIN → código del televisor. Los errores se devuelven (no se lanzan) para que el conteo de fallos quede guardado:
+-- tras 10 fallos en 10 minutos no se aceptan más intentos. Un televisor que ya entró no se ve afectado.
+CREATE OR REPLACE FUNCTION public.pd_pizarra_tv_entrar(p_pin text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
-DECLARE v uuid;
+DECLARE c pizarra_config%rowtype;
+BEGIN
+  SELECT * INTO c FROM pizarra_config FOR UPDATE;
+  IF c.pin_fallos_desde IS NULL OR c.pin_fallos_desde < now() - interval '10 minutes' THEN c.pin_fallos := 0; c.pin_fallos_desde := now(); END IF;
+  IF c.pin_fallos >= 10 THEN RETURN jsonb_build_object('error', 'Demasiados intentos. Espera 10 minutos.'); END IF;
+  IF c.tv_pin IS NULL OR btrim(coalesce(p_pin, '')) <> c.tv_pin THEN
+    UPDATE pizarra_config SET pin_fallos = c.pin_fallos + 1, pin_fallos_desde = c.pin_fallos_desde;
+    RETURN jsonb_build_object('error', 'PIN incorrecto');
+  END IF;
+  UPDATE pizarra_config SET pin_fallos = 0, pin_fallos_desde = NULL;
+  RETURN jsonb_build_object('codigo', c.tv_codigo);
+END $$;
+
+-- Ver el PIN (p_pin null) o cambiarlo. Al cambiarlo, los televisores abiertos vuelven a pedirlo.
+DROP FUNCTION IF EXISTS public.pd_pizarra_enlace_tv(uuid, boolean);
+CREATE OR REPLACE FUNCTION public.pd_pizarra_pin(p_token uuid, p_pin text DEFAULT NULL)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v text;
 BEGIN
   PERFORM _pd_exigir_menu(p_token, 'guardias');
-  IF p_nuevo THEN UPDATE pizarra_config SET tv_codigo = gen_random_uuid(); END IF;
-  SELECT tv_codigo INTO v FROM pizarra_config;
+  IF p_pin IS NOT NULL THEN
+    IF p_pin !~ '^[0-9]{4,8}$' THEN RAISE EXCEPTION 'El PIN debe tener entre 4 y 8 números'; END IF;
+    UPDATE pizarra_config SET tv_pin = p_pin, tv_codigo = gen_random_uuid(), pin_fallos = 0, pin_fallos_desde = NULL;
+  END IF;
+  SELECT tv_pin INTO v FROM pizarra_config;
   RETURN v;
 END $$;
 
@@ -169,16 +199,26 @@ BEGIN
   RETURN v_u;
 END $$;
 
--- Anota (o cambia de cama) a quien se identifica. Si no está en la Orden del Día y falta decir cómo viene, no anota:
+-- Quién actúa. Con sesión y sin usuario: la persona de la sesión. En el televisor (p_token = tv_codigo) hay que identificarse.
+CREATE OR REPLACE FUNCTION public._pd_pizarra_quien(p_token uuid, p_usuario text, p_contrasena text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_sesion text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pizarra_config WHERE tv_codigo = p_token) THEN v_sesion := _pd_actor(p_token)->>'clave'; END IF;
+  IF p_usuario IS NULL AND v_sesion IS NOT NULL THEN RETURN v_sesion; END IF;
+  RETURN _pd_pizarra_identificar(p_usuario, p_contrasena);
+END $$;
+
+-- Anota (o cambia de cama) a quien corresponda. Si no está en la Orden del Día y falta decir cómo viene, no anota:
 -- devuelve «falta_tipo» y a quiénes podría reemplazar.
 CREATE OR REPLACE FUNCTION public.pd_pizarra_anotar(p_token uuid, p_usuario text, p_contrasena text, p_cama int, p_tipo text DEFAULT NULL, p_reemplaza text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE v_u text; v_nombre text; v_turno jsonb; v_de_turno boolean; v_ocupa text; v_antes pizarra_camas%rowtype;
 BEGIN
-  PERFORM _pd_actor(p_token);
   IF p_cama IS NULL OR p_cama NOT BETWEEN 1 AND 11 THEN RAISE EXCEPTION 'Esa cama no existe'; END IF;
-  v_u := _pd_pizarra_identificar(p_usuario, p_contrasena);
+  v_u := _pd_pizarra_quien(p_token, p_usuario, p_contrasena);
   SELECT nombre_persona INTO v_nombre FROM usuarios WHERE usuario = v_u;
   LOCK TABLE pizarra_camas IN SHARE ROW EXCLUSIVE MODE; -- dos personas a la vez: gana la primera
   SELECT u.nombre_persona INTO v_ocupa FROM pizarra_camas c JOIN usuarios u ON u.usuario = c.usuario WHERE c.cama = p_cama AND c.hasta IS NULL;
@@ -216,8 +256,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE v_u text; c pizarra_camas%rowtype;
 BEGIN
-  PERFORM _pd_actor(p_token);
-  v_u := _pd_pizarra_identificar(p_usuario, p_contrasena);
+  v_u := _pd_pizarra_quien(p_token, p_usuario, p_contrasena);
   SELECT * INTO c FROM pizarra_camas WHERE cama = p_cama AND hasta IS NULL FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'La cama % ya está libre', p_cama; END IF;
   IF c.usuario <> v_u THEN RAISE EXCEPTION 'Esta cama es de %. Solo esa persona puede eliminarse.', (SELECT nombre_persona FROM usuarios WHERE usuario = c.usuario); END IF;
@@ -272,10 +311,10 @@ DO $$
 DECLARE f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['_pd_palabras(text)', '_pd_persona_de(text)', '_pd_pizarra_noche()', '_pd_pizarra_turno(date)', '_pd_pizarra_fila(public.pizarra_camas, jsonb)',
-    '_pd_pizarra_datos()', '_pd_pizarra_mando(text)', '_pd_pizarra_identificar(text, text)'] LOOP
+    '_pd_pizarra_datos()', '_pd_pizarra_mando(text)', '_pd_pizarra_identificar(text, text)', '_pd_pizarra_quien(uuid, text, text)'] LOOP
     EXECUTE 'REVOKE ALL ON FUNCTION public.' || f || ' FROM public, anon, authenticated';
   END LOOP;
-  FOREACH f IN ARRAY ARRAY['pd_pizarra(uuid)', 'pd_pizarra_tv(uuid)', 'pd_pizarra_enlace_tv(uuid, boolean)', 'pd_pizarra_anotar(uuid, text, text, int, text, text)',
+  FOREACH f IN ARRAY ARRAY['pd_pizarra(uuid)', 'pd_pizarra_tv(uuid)', 'pd_pizarra_tv_entrar(text)', 'pd_pizarra_pin(uuid, text)', 'pd_pizarra_anotar(uuid, text, text, int, text, text)',
     'pd_pizarra_salir(uuid, text, text, int)', 'pd_pizarra_asignar(uuid, text, text[], text[])', 'pd_pizarra_aviso(uuid, text)', 'pd_pizarra_de_noche(uuid, date)'] LOOP
     EXECUTE 'REVOKE ALL ON FUNCTION public.' || f || ' FROM public';
     EXECUTE 'GRANT EXECUTE ON FUNCTION public.' || f || ' TO anon, authenticated';

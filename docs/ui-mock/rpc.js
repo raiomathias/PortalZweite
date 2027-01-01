@@ -224,9 +224,9 @@ for (let i = 0, d = '2026-10-03'; d <= '2026-11-29'; i++, d = D.addDays(d, i % 2
 });
 let TURNO_DIA_N = 200;
 // Pizarra de la guardia nocturna (como sql/pizarra_guardia.sql). El reloj del mock (15:42) muestra la noche de hoy.
-// Cualquier contraseña menos «mala» sirve. Quien usa el mock siempre puede asignar salidas.
+// Televisor: PIN 1234; cualquier contraseña menos «mala» sirve. Quien usa el mock siempre puede asignar salidas.
 const fila = (cama, usuario, tipo, reemplaza, carros, llamados, noche) => ({ cama, usuario, tipo, reemplaza, carros, llamados, noche: noche || D.HOY });
-const PIZARRA = { aviso: 'Mantener orden y limpieza', codigo: '00000000-0000-4000-8000-0000000000aa', camas: [
+const PIZARRA = { aviso: 'Mantener orden y limpieza', codigo: '00000000-0000-4000-8000-0000000000aa', pin: '1234', camas: [
   fila(1, '226', null, null, ['HX-2'], ['Incendio', 'Rescate', 'Mat-Pel', 'Gas', 'Otros']), fila(3, '227', null, null, ['B-2', 'HX-2'], ['Incendio', 'Mat-Pel']),
   fila(5, '228', null, null, ['H-2'], ['Rescate']), fila(8, '244', 'apoyo', null, ['B-2'], ['Incendio'], D.addDays(D.HOY, -1)), fila(10, '231', 'reemplazo', '230', [], []),
 ] };
@@ -239,8 +239,8 @@ function pizarra() {
   const t = turnoPizarra(), mes = D.HOY.slice(0, 7), n = {};
   D.guardias.filter(g => g.tipo === 'Nocturna' && g.fecha.startsWith(mes)).forEach(g => new Set(g.integrantes.filter(i => i.de_turno).map(i => i.clave)).forEach(c => { n[c] = (n[c] || 0) + 1; }));
   return { fecha: D.HOY, mes, aviso: PIZARRA.aviso, turno: t, camas: PIZARRA.camas.slice().sort((a, b) => a.cama - b.cama).map(c => filaPizarra(c, t)),
-    top_emergencias: ranking(mes + '-01', mes + '-30').top.slice(0, 3).map(x => ({ clave: x.clave, nombre: x.nombre, n: x.total })),
-    top_guardias: Object.keys(n).map(c => ({ clave: c, nombre: nombre(c), n: n[c] })).sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre)).slice(0, 3) };
+    top_emergencias: ranking(mes + '-01', mes + '-30').top.slice(0, 3).map(x => ({ clave: x.clave, nombre: x.nombre, n: x.total, foto_url: null })),
+    top_guardias: Object.keys(n).map(c => ({ clave: c, nombre: nombre(c), n: n[c], foto_url: null })).sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre)).slice(0, 3) };
 }
 const malo = message => ({ __error: { message, code: 'P0001' } });
 
@@ -337,8 +337,9 @@ function handle(name, a) {
       return g || null;
     }
     case 'pd_pizarra': return { ...pizarra(), mando: true };
-    case 'pd_pizarra_tv': return a.p_codigo === PIZARRA.codigo ? pizarra() : malo('Este enlace de la pizarra ya no es válido');
-    case 'pd_pizarra_enlace_tv': return PIZARRA.codigo;
+    case 'pd_pizarra_tv': return a.p_codigo === PIZARRA.codigo ? pizarra() : malo('El PIN de la pizarra cambió');
+    case 'pd_pizarra_tv_entrar': return a.p_pin === PIZARRA.pin ? { codigo: PIZARRA.codigo } : { error: 'PIN incorrecto' };
+    case 'pd_pizarra_pin': return PIZARRA.pin;
     case 'pd_pizarra_aviso': PIZARRA.aviso = String(a.p_texto || '').trim(); return { ok: true };
     case 'pd_pizarra_asignar': {
       const c = PIZARRA.camas.find(x => x.usuario === a.p_clave);
@@ -346,7 +347,7 @@ function handle(name, a) {
       c.carros = a.p_carros; c.llamados = a.p_llamados; return { ok: true };
     }
     case 'pd_pizarra_anotar': case 'pd_pizarra_salir': {
-      const u = String(a.p_usuario || '').trim(), c = PIZARRA.camas.find(x => x.cama === a.p_cama);
+      const sesion = a.p_usuario == null && a.p_token !== PIZARRA.codigo, u = sesion ? ADMIN : String(a.p_usuario || '').trim(), c = PIZARRA.camas.find(x => x.cama === a.p_cama);
       if (a.p_contrasena === 'mala' || !D.P[u]) return malo('Usuario o contraseña incorrectos');
       if (name === 'pd_pizarra_salir') {
         if (!c) return malo('La cama ' + a.p_cama + ' ya está libre');

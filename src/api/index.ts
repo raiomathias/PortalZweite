@@ -60,13 +60,17 @@ export const pdSetFotoPerfil = (clave: string, url: string) => rpc<unknown>('pd_
 
 // ── Pizarra de la guardia nocturna ──
 export const pdPizarra = () => rpc<T.Pizarra>('pd_pizarra');
-/** Pantalla de la entrada: sin sesión, con el código de su enlace. */
+/** Televisor de la entrada: sin sesión, con el código que se recibe al escribir el PIN. */
 export const pdPizarraTv = (codigo: string) => rpc<T.Pizarra>('pd_pizarra_tv', { p_codigo: codigo }, false);
-export const pdPizarraEnlaceTv = (nuevo = false) => rpc<string>('pd_pizarra_enlace_tv', { p_nuevo: nuevo });
-/** Anota a quien se identifica (puede no ser quien tiene la sesión abierta). */
-export const pdPizarraAnotar = (usuario: string, contrasena: string, cama: number, tipo: 'apoyo' | 'reemplazo' | null = null, reemplaza: string | null = null) =>
-  rpc<T.RespuestaAnotar>('pd_pizarra_anotar', { p_usuario: usuario, p_contrasena: contrasena, p_cama: cama, p_tipo: tipo, p_reemplaza: reemplaza });
-export const pdPizarraSalir = (usuario: string, contrasena: string, cama: number) => rpc<{ ok: boolean; nombre: string; cama: number }>('pd_pizarra_salir', { p_usuario: usuario, p_contrasena: contrasena, p_cama: cama });
+export const pdPizarraTvEntrar = (pin: string) => rpc<{ codigo: string; error?: undefined } | { error: string }>('pd_pizarra_tv_entrar', { p_pin: pin }, false);
+/** PIN del televisor; con `nuevo`, lo cambia y los televisores abiertos vuelven a pedirlo. */
+export const pdPizarraPin = (nuevo: string | null = null) => rpc<string | null>('pd_pizarra_pin', { p_pin: nuevo });
+/** Identificación en el televisor. Sin ella actúa la persona de la sesión. */
+export interface IdentidadTv { codigo: string; usuario: string; contrasena: string }
+const quien = (i?: IdentidadTv) => ({ p_usuario: i?.usuario ?? null, p_contrasena: i?.contrasena ?? null, ...(i ? { p_token: i.codigo } : {}) });
+export const pdPizarraAnotar = (cama: number, tipo: 'apoyo' | 'reemplazo' | null = null, reemplaza: string | null = null, tv?: IdentidadTv) =>
+  rpc<T.RespuestaAnotar>('pd_pizarra_anotar', { p_cama: cama, p_tipo: tipo, p_reemplaza: reemplaza, ...quien(tv) }, !tv);
+export const pdPizarraSalir = (cama: number, tv?: IdentidadTv) => rpc<{ ok: boolean; nombre: string; cama: number }>('pd_pizarra_salir', { p_cama: cama, ...quien(tv) }, !tv);
 export const pdPizarraAsignar = (clave: string, carros: string[], llamados: string[]) => rpc<unknown>('pd_pizarra_asignar', { p_clave: clave, p_carros: carros, p_llamados: llamados });
 export const pdPizarraAviso = (texto: string) => rpc<unknown>('pd_pizarra_aviso', { p_texto: texto });
 /** Quiénes durmieron esa noche según la pizarra, para prellenar el libro de guardia. */
