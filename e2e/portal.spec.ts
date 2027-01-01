@@ -660,18 +660,22 @@ test.describe('Archivo de una versión anterior', () => {
   });
 });
 
-test('Un error al dibujar una pantalla muestra «Recargar» en vez de dejarla en blanco', async ({ page }) => {
-  await ingresar(page);
-  // Respuesta con forma inválida: la pantalla de calendario falla al dibujarse.
-  await page.route(/\/rpc\/pd_admin_turnos_dia$/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[{"id":1,"fecha":"2026-11-02","tipo":"Diurna","titulo":"X","integrantes":null}]' }));
-  await ir(page, 'admin/guardias');
-  const aviso = page.getByRole('alert').filter({ hasText: 'Algo falló al abrir esta pantalla' });
-  await expect(aviso).toBeVisible();
-  await expect(aviso.getByRole('button', { name: 'Recargar' })).toBeVisible();
-  // El menú sigue disponible y al cambiar de sección se recupera.
-  await page.unroute(/\/rpc\/pd_admin_turnos_dia$/);
-  await ir(page, 'perfil');
-  await expect(aviso).toHaveCount(0);
+// Con la copia local activa, a veces responde ella y no la respuesta simulada.
+test.describe('Error al dibujar', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('Un error al dibujar una pantalla muestra «Recargar» en vez de dejarla en blanco', async ({ page }) => {
+    await ingresar(page);
+    // Respuesta con forma inválida: la pantalla de calendario falla al dibujarse.
+    await page.route(/\/rpc\/pd_admin_turnos_dia$/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[{"id":1,"fecha":"2026-11-02","tipo":"Diurna","titulo":"X","integrantes":null}]' }));
+    await ir(page, 'admin/guardias');
+    const aviso = page.getByRole('alert').filter({ hasText: 'Algo falló al abrir esta pantalla' });
+    await expect(aviso).toBeVisible();
+    await expect(aviso.getByRole('button', { name: 'Recargar' })).toBeVisible();
+    // El menú sigue disponible y al cambiar de sección se recupera.
+    await page.unroute(/\/rpc\/pd_admin_turnos_dia$/);
+    await ir(page, 'perfil');
+    await expect(aviso).toHaveCount(0);
+  });
 });
 
 test('Conductor rentado: marca en Personal, se elige como conductor (no en asistencia) y las estadísticas permiten mostrarlo', async ({ page }) => {
