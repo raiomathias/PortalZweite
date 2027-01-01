@@ -14,7 +14,7 @@ export function diasDeGuardia(tipo: 'Diurna' | 'Nocturna', fecha: string, horari
 
 /**
  * Partes que se proponen para una guardia, usando fechas y horas locales de Chile: los del rango habitual
- * (con holgura en la mañana) y los del horario indicado, si es especial.
+ * (con holgura: la diurna a veces empieza a las 11:00) y los del horario indicado, si es especial.
  */
 export function seleccionarEmergenciasGuardia(
   tipo: 'Diurna' | 'Nocturna',

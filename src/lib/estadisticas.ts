@@ -134,7 +134,7 @@ export function prep(d: StatsDatos): DatosStats {
       dur: durMin(p.hi, p.ht), mq, nm: mq.length, as, na: as.length, cu, u: (p.u || []).map((x): [string, string | null] => [x[0], x[1] ? unir(x[1], p.f, p.hi) : null]),
     };
   });
-  const guardias: GuardiaStats[] = d.guardias.map((g) => ({ ...g, i: cargos.length ? g.i.map((r) => [unir(r[0], g.f, g.t === 'Diurna' ? '11:00' : '20:00'), ...r.slice(1)] as typeof r) : g.i, dow: dowDe(g.f) }));
+  const guardias: GuardiaStats[] = d.guardias.map((g) => ({ ...g, i: cargos.length ? g.i.map((r) => [unir(r[0], g.f, g.t === 'Diurna' ? '12:00' : '20:00'), ...r.slice(1)] as typeof r) : g.i, dow: dowDe(g.f) }));
   const cuenta: Record<string, number> = {};
   partes.forEach((p) => { cuenta[p.acto] = (cuenta[p.acto] || 0) + 1; });
   const actos = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]).map((a): [string, number] => [a, cuenta[a]]);

@@ -11,6 +11,7 @@ describe('horario de las guardias', () => {
     expect(horarioHabitual('Nocturna', '2026-11-15').egreso).toBe('07:00'); // domingo → lunes
     expect(horarioHabitual('Nocturna', '2026-12-31').egreso).toBe('11:00'); // jueves → 1 de enero
   });
+  it('la diurna va por defecto de 12:00 a 20:00', () => expect(horarioHabitual('Diurna', '2026-11-12')).toEqual({ ingreso: '12:00', egreso: '20:00' }));
   it('usa las horas propias si la guardia las tiene', () => {
     expect(horarioDe({ tipo: 'Nocturna', fecha: '2026-11-11', hora_egreso: '09:30' })).toEqual({ ingreso: '20:00', egreso: '09:30' });
   });

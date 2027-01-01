@@ -838,6 +838,7 @@ test('Guardia: una emergencia ya vinculada fuera del horario se muestra y no se 
   const d = (await pedido).postDataJSON().p_datos;
   expect(d.parteIds).toContain('987654');
   expect(d).toMatchObject({ horaIngreso: null, horaEgreso: '21:00' });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('Personal: editar antes de que carguen los accesos no los borra', async ({ page }) => {

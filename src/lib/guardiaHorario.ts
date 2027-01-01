@@ -8,11 +8,11 @@ const diaSemana = (f: string) => new Date(f + 'T12:00:00Z').getUTCDay();
 export const esFinDeSemanaOFeriado = (f: string) => diaSemana(f) === 0 || diaSemana(f) === 6 || esFeriado(f);
 
 /**
- * Horario habitual. La fecha de una nocturna es la del día en que empieza (20:00); termina a la mañana siguiente:
+ * Horario habitual (se puede cambiar en cada guardia). La diurna va de 12:00 a 20:00. La fecha de una nocturna es la del día en que empieza (20:00); termina a la mañana siguiente:
  * a las 07:00, o a las 11:00 si esa mañana es sábado, domingo o feriado.
  */
 export function horarioHabitual(tipo: TipoGuardia, fecha: string): Horario {
-  if (tipo === 'Diurna') return { ingreso: '11:00', egreso: '20:00' };
+  if (tipo === 'Diurna') return { ingreso: '12:00', egreso: '20:00' };
   return { ingreso: '20:00', egreso: esFinDeSemanaOFeriado(sumarDias(fecha, 1)) ? '11:00' : '07:00' };
 }
 /** Horario de una guardia guardada: las horas propias si las tiene; si no, las habituales. */
