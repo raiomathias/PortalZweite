@@ -54,7 +54,12 @@ test('Por revisar: cada pendiente abre donde se resuelve', async ({ page }, info
   await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).first().click();
   await expect(page.getByRole('heading', { name: 'Por revisar' })).toBeVisible();
   // Una noche sin guardia abre el registro con esa fecha y tipo.
-  await (await grupo('Noches sin guardia registrada')).getByRole('link', { name: /26-11-2026/ }).click();
+  const noche = (await grupo('Noches sin guardia registrada')).getByRole('link', { name: /Jueves 26 de noviembre/ });
+  await expect(noche).toContainText(/Teniente: clave 201, sin titular en esa fechaEncargado: Felipe Andrade/);
+  await expect(page.getByRole('region', { name: 'Noches sin guardia registrada' }).getByText(/Teniente: [^(]+ \(20\d\)/).first()).toBeVisible();
+  // El titular de hoy no aparece en noches anteriores a que asumiera.
+  await expect(page.getByText(/Teniente \d° ·/)).toHaveCount(0);
+  await noche.click();
   await expect(page.getByRole('textbox', { name: 'Fecha' })).toHaveValue('26-11-2026');
   await expect(page.getByRole('button', { name: 'Nocturna' })).toHaveAttribute('aria-pressed', 'true');
   // La semana sin turno abre el formulario ya con sus fechas, una sola vez.
@@ -104,4 +109,15 @@ test('Sin acceso al panel, la barra del celular sigue con Perfil', async ({ page
   const barra = page.getByRole('navigation', { name: 'Principal' });
   await expect(barra.getByRole('link', { name: 'Perfil' })).toBeVisible();
   await expect(barra.getByRole('link', { name: 'Panel' })).toHaveCount(0);
+});
+
+test('Panel: Ayudante ve Estadísticas junto a Partes y Guardias', async ({ page }) => {
+  await conAccesos(page, ['emergencias', 'estadisticas', 'guardias', 'preselecciones'], ['emergencias', 'estadisticas', 'guardias', 'preselecciones', 'preselecciones_todas', 'tarjeta_cia']);
+  await ingresar(page);
+  await ir(page, 'admin');
+  const nav = page.getByRole('navigation', { name: 'Secciones del panel' });
+  for (const n of ['Partes', 'Guardias', 'Estadísticas']) await expect(nav.getByRole('link', { name: n, exact: true })).toBeVisible();
+  await nav.getByRole('link', { name: 'Estadísticas', exact: true }).click();
+  await expect(page).toHaveURL(/admin\/estadisticas/);
+  await expect(page.getByRole('navigation', { name: 'Secciones de Estadísticas' })).toBeVisible();
 });

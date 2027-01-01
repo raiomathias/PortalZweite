@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AsignacionCargo, Cargo, Guardia, TurnoDia, TurnoSemanal } from '@/api/types';
-import { avisosCargos, diaLibre, domingoDe, nochesSinGuardia, problemaHoras, semanaLibre, semanasSinTurno } from './porRevisar';
+import { avisosCargos, diaLibre, domingoDe, nochesSinGuardia, problemaHoras, semanaLibre, semanasSinTurno, turnoDeNoche } from './porRevisar';
 
 const HOY = '2026-11-27'; // viernes
 const g = (fecha: string, tipo = 'Nocturna') => ({ fecha, tipo }) as Guardia;
@@ -31,6 +31,21 @@ describe('noches sin guardia', () => {
     expect(r.at(-1)).toBe('2026-10-28');
   });
   it('de madrugada la noche sigue en curso', () => expect(nochesSinGuardia([], HOY, '03:00')[0]).toBe('2026-11-25'));
+});
+
+describe('quién estaba de turno esa noche', () => {
+  const sem = [{ desde: '2026-11-22', hasta: '2026-11-28', oficial: '202', responsable: 'Ana Prueba' }] as TurnoSemanal[];
+  const dia = [{ fecha: '2026-11-26', tipo: 'Nocturna', a_cargo: 'Eva Especial' }, { fecha: '2026-11-25', tipo: 'Diurna', a_cargo: 'No Cuenta' }, { fecha: '2026-11-24', tipo: 'Nocturna', a_cargo: null }] as TurnoDia[];
+  const nombre = (c: string, f: string, h: string) => (c === '202' && f < '2026-11-28' && h === '20:00' ? 'Luis Teniente' : null);
+  it('el teniente es el titular de la clave en esa fecha', () => {
+    expect(turnoDeNoche('2026-11-25', sem, dia, nombre)).toEqual({ teniente: 'Luis Teniente (202)', encargado: 'Ana Prueba' });
+    expect(turnoDeNoche('2026-11-28', sem, dia, nombre).teniente).toBe('clave 202, sin titular en esa fecha');
+  });
+  it('el oficial a cargo de un turno especial de la noche reemplaza al encargado', () => {
+    expect(turnoDeNoche('2026-11-26', sem, dia, nombre).encargado).toBe('Eva Especial');
+    expect(turnoDeNoche('2026-11-24', sem, dia, nombre).encargado).toBe('Ana Prueba');
+  });
+  it('sin turno, sin nombres', () => expect(turnoDeNoche('2026-11-01', sem, dia, nombre)).toEqual({ teniente: null, encargado: null }));
 });
 
 describe('semanas sin turno', () => {

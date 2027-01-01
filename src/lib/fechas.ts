@@ -62,6 +62,8 @@ export function fFechaLarga(iso: string): string {
   const t = `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]} de ${d.getUTCFullYear()}`;
   return t[0].toUpperCase() + t.slice(1);
 }
+/** «Jueves 26 de noviembre»: sin año, para fechas recientes. */
+export const fFechaDia = (iso: string) => fFechaLarga(iso).replace(/ de \d{4}$/, '');
 /** Primer y último día del mes de una fecha ISO. */
 export function rangoMes(iso: string = hoyISO()): { desde: string; hasta: string } {
   const [a, m] = iso.split('-').map(Number);

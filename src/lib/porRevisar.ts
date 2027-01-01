@@ -26,6 +26,16 @@ export function nochesSinGuardia(guardias: Guardia[], hoy: string, hora: string)
   return dias(sumarDias(hoy, -DIAS_REVISAR), hasta).filter((d) => !con.has(d)).reverse();
 }
 
+/**
+ * Teniente (titular de la clave radial del turno semanal al empezar la noche) y encargado de una noche.
+ * Un turno especial de esa noche con oficial a cargo reemplaza al encargado de la semana. Null = no asignado.
+ */
+export function turnoDeNoche(fecha: string, semanales: TurnoSemanal[], porDia: TurnoDia[], titular: (cargo: string, fecha: string, hora: string) => string | null): { teniente: string | null; encargado: string | null } {
+  const s = turnoDe(semanales, fecha), e = porDia.find((t) => t.tipo === 'Nocturna' && String(t.fecha).slice(0, 10) === fecha);
+  const nombre = s?.oficial ? titular(s.oficial, fecha, '20:00') : null;
+  return { teniente: !s?.oficial ? null : nombre ? `${nombre} (${s.oficial})` : `clave ${s.oficial}, sin titular en esa fecha`, encargado: e?.a_cargo || s?.responsable || null };
+}
+
 /** Domingo de la semana que contiene la fecha. */
 export const domingoDe = (fecha: string) => sumarDias(fecha, -diaSemana(fecha));
 /** Semana actual y próxima que no tienen turno (ningún día cubierto). */
