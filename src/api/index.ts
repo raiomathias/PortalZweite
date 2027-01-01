@@ -30,13 +30,14 @@ export const obtenerAuditoriaSistema = (desde: Fecha, hasta: Fecha, maquina: str
 // ── Usuarios ──
 export const listarUsuarios = () => rpc<T.Usuario[]>('listar_usuarios');
 export interface DatosUsuario { usuario: string; nombre: string; contrasena: string | null; permisos: string; esEncargado?: boolean; esConductor?: boolean; lista?: boolean; categoria?: string }
-const pUsuario = (d: DatosUsuario, completo: boolean) => ({
+const pUsuario = (d: DatosUsuario) => ({
   p_usuario: d.usuario, p_nombre: d.nombre, p_contrasena: d.contrasena, p_permisos: d.permisos,
-  ...(completo ? { p_es_encargado: !!d.esEncargado, p_es_conductor: !!d.esConductor, p_lista: d.lista !== false, p_categoria: d.categoria } : {}),
+  p_es_encargado: !!d.esEncargado, p_es_conductor: !!d.esConductor, p_lista: d.lista !== false, p_categoria: d.categoria,
 });
-/** `completo=false` replica el alta simple del panel de inventario (4 parámetros); `true`, la del panel admin. */
-export const agregarUsuario = (d: DatosUsuario, completo = true) => rpc<unknown>('agregar_usuario', pUsuario(d, completo));
-export const editarUsuario = (d: DatosUsuario) => rpc<unknown>('editar_usuario', pUsuario(d, true));
+export const agregarUsuario = (d: DatosUsuario) => rpc<unknown>('agregar_usuario', pUsuario(d));
+export const editarUsuario = (d: DatosUsuario) => rpc<unknown>('editar_usuario', pUsuario(d));
+/** Da de baja (o reactiva) a una persona. `turnos`: turnos próximos en los que sigue asignada. */
+export const pdAdminBaja = (usuario: string, baja: boolean) => rpc<{ ok: boolean; turnos: number }>('pd_admin_baja', { p_usuario: usuario, p_baja: baja });
 export const eliminarUsuario = (usuario: string) => rpc<unknown>('eliminar_usuario', { p_usuario: usuario });
 /** Marca o desmarca a una persona como conductor rentado (no voluntario). */
 export const pdSetConductorRentado = (usuario: string, rentado: boolean) => rpc<unknown>('pd_set_conductor_rentado', { p_usuario: usuario, p_rentado: rentado });
@@ -98,7 +99,6 @@ export const pdAdminAsignacionGuardar = (id: number | null, cargo: string, usuar
 export const pdAdminPeriodoGuardar = (desde: string, hasta: string | null, titulares: Array<{ cargo: string; usuario: string | null }>, desdeHora = '') =>
   rpc<unknown>('pd_admin_periodo_guardar', { p_desde: desde, p_hasta: hasta, p_titulares: titulares, p_desde_hora: desdeHora });
 export const pdAdminAsignacionEliminar = (id: number) => rpc<unknown>('pd_admin_asignacion_eliminar', { p_id: id });
-export const pdAdminRolesUsuarios = () => rpc<Record<string, string[]>>('pd_admin_roles_usuarios');
 // Preselección de asistencia
 export const pdPreseleccionesListar = (desde: Fecha, hasta: Fecha) => rpc<T.Preseleccion[]>('pd_preselecciones_listar', { p_desde: desde, p_hasta: hasta });
 export const pdPreseleccionGuardar = (datos: T.PreseleccionPayload) => rpc<T.Preseleccion>('pd_preseleccion_guardar', { p_datos: datos });

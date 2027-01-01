@@ -1,13 +1,12 @@
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, Filter } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import * as api from '@/api';
 import type { AuditoriaSistema } from '@/api/types';
-import { Titulo } from '@/components/layout/Pagina';
-import { Badge, Button, Card, EmptyState, ErrorState, FechaInput, Field, Input, ListaSkeleton, TRAZO, usePaginado } from '@/components/ui';
+import { Badge, Buscador, EmptyState, ErrorState, FechaInput, Field, ListaSkeleton, TRAZO, usePaginado } from '@/components/ui';
 import { fFecha, fFechaHora } from '@/lib/fechas';
 import { cn, plural } from '@/lib/formato';
-import { Entrada, I } from './comunes';
+import { useRetardo } from '@/lib/hooks';
 
 // ── De `detalles` (JSON) a una tabla de campos cambiados ──
 type Obj = Record<string, unknown>;
@@ -96,41 +95,31 @@ function TarjetaAuditoria({ log }: { log: AuditoriaSistema }) {
   );
 }
 
-interface Aplicados { desde: string | null; hasta: string | null; maquina: string | null }
-/** Auditoría del inventario (solo Administrador de sistema), con los mismos filtros que la app anterior. */
-export default function Auditoria() {
+/** Cambios en el material del inventario (solo Administrador de sistema). Los filtros se aplican solos. */
+export default function AuditoriaInventario() {
   const id = useId();
-  const [f, setF] = useState({ desde: '', hasta: '', maquina: '' });
-  const [aplicados, setAplicados] = useState<Aplicados>({ desde: null, hasta: null, maquina: null });
-  const q = useQuery({ queryKey: ['inv-auditoria', aplicados], queryFn: () => api.obtenerAuditoriaSistema(aplicados.desde, aplicados.hasta, aplicados.maquina) });
+  const [f, setF] = useState({ desde: '', hasta: '', texto: '' });
+  const texto = useRetardo(f.texto.trim(), 300);
+  const malo = !!f.desde && !!f.hasta && f.desde > f.hasta;
+  const filtro = [f.desde || null, f.hasta || null, texto || null] as const;
+  const q = useQuery({ queryKey: ['inv-auditoria', ...filtro], enabled: !malo, queryFn: () => api.obtenerAuditoriaSistema(...filtro), placeholderData: (previo) => previo });
   const lista = q.data ?? [];
-  const { visibles, boton } = usePaginado(lista, 20, aplicados);
-  const rangoMalo = !!f.desde && !!f.hasta && f.desde > f.hasta;
-  const aplicar = () => {
-    const a = { desde: f.desde || null, hasta: f.hasta || null, maquina: f.maquina.trim() || null };
-    const igual = a.desde === aplicados.desde && a.hasta === aplicados.hasta && a.maquina === aplicados.maquina;
-    setAplicados(a);
-    if (igual) void q.refetch();
-  };
+  const { visibles, boton } = usePaginado(lista, 20, filtro.join('|'));
   return (
     <>
-      <Titulo detalle="Registro de creaciones, cambios y eliminaciones. Solo lo ve el Administrador de sistema.">Auditoría del inventario</Titulo>
-      <Card>
-        <form className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[1fr_1fr_1.3fr_auto]" onSubmit={(e) => { e.preventDefault(); if (!rangoMalo) aplicar(); }}>
-          <Field etiqueta="Desde" htmlFor={`${id}-d`}><FechaInput id={`${id}-d`} value={f.desde} onChange={(desde) => setF((v) => ({ ...v, desde }))} /></Field>
-          <Field etiqueta="Hasta" htmlFor={`${id}-h`}><FechaInput id={`${id}-h`} value={f.hasta} onChange={(hasta) => setF((v) => ({ ...v, hasta }))} invalido={rangoMalo} /></Field>
-          <Field etiqueta="Máquina, UID o detalle" htmlFor={`${id}-m`} className="col-span-2 lg:col-span-1"><Input id={`${id}-m`} value={f.maquina} placeholder="Ej.: B20002" onChange={(e) => setF((v) => ({ ...v, maquina: e.target.value }))} /></Field>
-          <Button type="submit" className="col-span-2 lg:col-span-1" disabled={rangoMalo} cargando={q.isFetching} icono={<Filter {...I} />}>Aplicar filtros</Button>
-          {rangoMalo && <p role="alert" className="col-span-full text-[12.5px] font-medium text-peligro">La fecha «Desde» no puede ser posterior a «Hasta».</p>}
-        </form>
-      </Card>
-      {q.isPending ? <ListaSkeleton filas={5} />
+      <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[1fr_170px_170px]">
+        <div className="col-span-2 lg:col-span-1"><Buscador value={f.texto} onChange={(t) => setF((v) => ({ ...v, texto: t }))} placeholder="Buscar por UID, máquina o dato cambiado" etiqueta="Buscar en los cambios del inventario" /></div>
+        <Field etiqueta="Desde" htmlFor={`${id}-d`}><FechaInput id={`${id}-d`} value={f.desde} onChange={(desde) => setF((v) => ({ ...v, desde }))} /></Field>
+        <Field etiqueta="Hasta" htmlFor={`${id}-h`}><FechaInput id={`${id}-h`} value={f.hasta} onChange={(hasta) => setF((v) => ({ ...v, hasta }))} invalido={malo} /></Field>
+        {malo && <p role="alert" className="col-span-full text-[12.5px] font-medium text-peligro">La fecha «Desde» no puede ser posterior a «Hasta».</p>}
+      </div>
+      {malo ? null : q.isPending ? <ListaSkeleton filas={5} />
         : q.isError ? <ErrorState error={q.error} onReintentar={() => void q.refetch()} />
-          : !lista.length ? <EmptyState tipo="busqueda" titulo="Sin registros" texto="No se encontraron registros de auditoría con estos filtros." />
+          : !lista.length ? <EmptyState tipo="busqueda" titulo="Sin registros" texto="No hay cambios del inventario con estos filtros." />
             : (
               <>
-                <p className="text-[12.5px] text-tinta2" role="status">{plural(lista.length, 'registro', 'registros')}</p>
-                <div className="grid items-start gap-3 lg:grid-cols-2">{visibles.map((log, i) => <Entrada key={log.id ?? i} i={i % 20}><TarjetaAuditoria log={log} /></Entrada>)}</div>
+                <p className="text-[12.5px] text-tinta2" role="status">{lista.length >= 150 ? 'Los 150 cambios más recientes. Usa las fechas para ver anteriores.' : plural(lista.length, 'cambio', 'cambios')}</p>
+                <div className="grid items-start gap-3 lg:grid-cols-2">{visibles.map((log, i) => <TarjetaAuditoria key={log.id ?? i} log={log} />)}</div>
                 <div className="flex flex-col items-stretch">{boton}</div>
               </>
             )}

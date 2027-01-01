@@ -12,7 +12,7 @@ import { FormBitacora, HistorialItem } from './BitacoraHojas';
 
 export interface EstadoPanel { uid: string; pila: Vista[] }
 type SetPanel = Dispatch<SetStateAction<EstadoPanel | null>>;
-const TITULOS: Record<Vista, string> = { ficha: '', editar: 'Editar material', mover: 'Mover a otra máquina', bitacora: 'Bitácora del material', historial: 'Historial de bitácora' };
+const TITULOS: Record<Vista, string> = { ficha: '', editar: 'Editar material', mover: 'Mover a otra máquina', bitacora: 'Registrar bitácora', historial: 'Historial de bitácora' };
 
 /** Hoja del ítem: ficha, edición, mover, registro de bitácora e historial, con «Volver» entre vistas. */
 export function PanelItem({ estado, setEstado }: { estado: EstadoPanel | null; setEstado: SetPanel }) {
@@ -93,7 +93,8 @@ function VistaFicha({ item, ir, cerrar }: { item: ItemInventario; ir: (v: Vista)
     ['Categoría', [item.categoria, item.subcategoria].filter(Boolean).join(' · ') || '—'],
     ['Marca y modelo', [item.marca, item.modelo].filter(Boolean).join(' ') || '—'],
     ['N.º de serie', item.numero_serie || '—'],
-    ['Año de fabricación', item.ano_fabricacion ? String(item.ano_fabricacion) : '—'],
+    // La columna se llama `anio_fabricacion` en la base.
+    ['Año de fabricación', String(item.ano_fabricacion || item.anio_fabricacion || '—')],
     ['Fecha de adquisición', fFecha(item.fecha_adquirida)],
     ['Estado de asignación', item.estado_asignacion || '—'],
     ['Ubicación actual', item.ubicacion_actual || '—'],
@@ -103,17 +104,25 @@ function VistaFicha({ item, ir, cerrar }: { item: ItemInventario; ir: (v: Vista)
     if (item.proxima_intervencion) filas.push(['Próxima intervención', fFecha(item.proxima_intervencion)]);
   }
 
+  const botonesFoto = puedeEditar && (
+    <div className="grid grid-cols-2 gap-2">
+      <Button variante="secundario" tam="sm" className="h-11" disabled={foto.isPending} icono={<Camera {...I} />} onClick={() => setCamara(true)}>{item.foto_url ? 'Tomar otra foto' : 'Tomar foto'}</Button>
+      <Button variante="secundario" tam="sm" className="h-11" disabled={foto.isPending} icono={<ImageUp {...I} />} onClick={() => archivo.current?.click()}>Subir archivo</Button>
+      <input ref={archivo} type="file" accept="image/*" className="hidden" aria-label="Elegir una foto guardada" onChange={alElegirArchivo} />
+    </div>
+  );
+  const otras = [
+    permisos.puede_ver && <Button key="h" variante="secundario" tam="sm" className="h-11" icono={<History {...I} />} onClick={() => ir('historial')}>Historial</Button>,
+    puedeEditar && <Button key="e" variante="secundario" tam="sm" className="h-11" icono={<Pencil {...I} />} onClick={() => ir('editar')}>Editar</Button>,
+    puedeMover && <Button key="m" variante="secundario" tam="sm" className="h-11" icono={<Move {...I} />} onClick={() => ir('mover')}>Mover</Button>,
+  ].filter(Boolean);
+
   return (
     <>
-      <div className="relative grid h-[190px] shrink-0 place-items-center overflow-hidden rounded-[14px] bg-gradient-to-br from-pri-soft to-surf2 text-pri-ink">
-        {item.foto_url ? <img src={item.foto_url} alt={`Foto de ${item.nombre}`} className="size-full object-cover" /> : <span className="flex flex-col items-center gap-1.5 text-[12.5px]"><Camera size={30} strokeWidth={1.5} />Sin foto</span>}
-        {foto.isPending && <div className="absolute inset-0 grid place-items-center bg-black/45 text-white"><span className="flex items-center gap-2 font-medium"><Spinner />Subiendo foto…</span></div>}
-      </div>
-      {puedeEditar && (
-        <div className="grid grid-cols-2 gap-2">
-          <Button variante="secundario" tam="sm" className="h-11" disabled={foto.isPending} icono={<Camera {...I} />} onClick={() => setCamara(true)}>Tomar foto</Button>
-          <Button variante="secundario" tam="sm" className="h-11" disabled={foto.isPending} icono={<ImageUp {...I} />} onClick={() => archivo.current?.click()}>Subir archivo</Button>
-          <input ref={archivo} type="file" accept="image/*" className="hidden" aria-label="Elegir una foto guardada" onChange={alElegirArchivo} />
+      {(item.foto_url || foto.isPending) && (
+        <div className="relative grid h-[170px] shrink-0 place-items-center overflow-hidden rounded-[14px] bg-gradient-to-br from-pri-soft to-surf2 text-pri-ink">
+          {item.foto_url && <img src={item.foto_url} alt={`Foto de ${item.nombre}`} className="size-full object-cover" />}
+          {foto.isPending && <div className="absolute inset-0 grid place-items-center bg-black/45 text-white"><span className="flex items-center gap-2 font-medium"><Spinner />Subiendo foto…</span></div>}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -121,16 +130,13 @@ function VistaFicha({ item, ir, cerrar }: { item: ItemInventario; ir: (v: Vista)
         {item.condicion && <Badge>{item.condicion}</Badge>}
         {item.requiere_carga && <Badge tono="pri"><BatteryCharging size={13} strokeWidth={2} />{nivel == null ? 'Sin registro' : `${nivel} %`}</Badge>}
       </div>
+      <div className="flex flex-col gap-2">
+        {permisos.puede_editar_bitacora && <Button icono={<ClipboardList {...I} />} onClick={() => ir('bitacora')}>Registrar bitácora</Button>}
+        {otras.length > 0 && <div className="grid auto-cols-fr grid-flow-col gap-2">{otras}</div>}
+      </div>
       <Kv filas={filas} />
-      {(puedeEditar || permisos.puede_editar_bitacora || permisos.puede_ver) && (
-        <div className="grid grid-cols-2 gap-2">
-          {puedeEditar && <Button variante="secundario" tam="sm" className="h-11" icono={<Pencil {...I} />} onClick={() => ir('editar')}>Editar</Button>}
-          {puedeMover && <Button variante="secundario" tam="sm" className="h-11" icono={<Move {...I} />} onClick={() => ir('mover')}>Mover</Button>}
-          {permisos.puede_editar_bitacora && <Button variante="secundario" tam="sm" className="h-11" icono={<ClipboardList {...I} />} onClick={() => ir('bitacora')}>Bitácora</Button>}
-          {permisos.puede_ver && <Button variante="secundario" tam="sm" className="h-11" icono={<History {...I} />} onClick={() => ir('historial')}>Historial</Button>}
-        </div>
-      )}
-      {puedeEliminar && <Button variante="fantasma" tam="sm" className="h-11 self-center text-peligro hover:bg-peligro-soft" cargando={eliminar.isPending} icono={<Trash2 {...I} />} onClick={pedirEliminar}>Eliminar material</Button>}
+      {botonesFoto && <div className="flex flex-col gap-1.5"><span className="eyebrow">{item.foto_url ? 'Cambiar la foto' : 'Aún no tiene foto'}</span>{botonesFoto}</div>}
+      {puedeEliminar && <Button variante="fantasma" tam="sm" className="h-11 self-center text-peligro! hover:bg-peligro-soft" cargando={eliminar.isPending} icono={<Trash2 {...I} />} onClick={pedirEliminar}>Eliminar material</Button>}
       {camara && <CamaraFoto onCerrar={() => setCamara(false)} onCaptura={(blob) => { setCamara(false); foto.mutate({ nombre: `${uid}-${Date.now()}.jpg`, blob }); }} />}
     </>
   );
@@ -187,7 +193,7 @@ function VistaEditar({ item, volver }: { item: ItemInventario; volver: () => voi
       </div>
       {sel('condicion', 'Condición', opcionesEstado(datos.estados, 'Condicion'))}
       <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-linea px-3.5 py-2.5">
-        <span className="min-w-0 flex-1"><b className="block font-semibold">Requiere carga periódica</b><span className="text-[12.5px] text-tinta2">Aparece en «Niveles de carga» y pide el nivel al registrar la bitácora.</span></span>
+        <span className="min-w-0 flex-1"><b className="block font-semibold">Requiere carga periódica</b><span className="text-[12.5px] text-tinta2">Aparece en «Cargas» y pide el nivel al registrar la bitácora.</span></span>
         <Switch activo={requiereCarga} onCambio={setRequiereCarga} etiqueta="Requiere carga periódica" />
       </label>
       {guardar.isError && <Aviso tono="peligro" titulo="No se pudo guardar">{msgError(guardar.error)}</Aviso>}

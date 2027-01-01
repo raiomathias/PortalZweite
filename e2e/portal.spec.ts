@@ -127,7 +127,7 @@ test('Inventario: mapa, compartimento, lista con búsqueda y cargas', async ({ p
   await ir(page, 'inventario/cargas');
   await expect(page.getByText('Vencida').first()).toBeVisible();
   // La pestaña activa queda siempre a la vista.
-  await expect(page.getByRole('link', { name: 'Niveles de carga' })).toBeInViewport();
+  await expect(page.getByRole('link', { name: 'Cargas' })).toBeInViewport();
   expect(errores).toEqual([]);
 });
 
@@ -450,8 +450,8 @@ test('Invitaciones: el administrador genera una y la persona crea su propia cont
   const errores = vigilarConsola(page);
   await ingresar(page);
   await ir(page, 'admin/personal');
-  await page.getByRole('button', { name: 'Invitar a Camila Rosas Bórquez' }).or(page.getByRole('button', { name: 'Invitaciones' })).first().click();
-  const hoja = page.getByRole('dialog', { name: 'Invitaciones personales' });
+  await page.getByRole('button', { name: 'Invitar a varios' }).click();
+  const hoja = page.getByRole('dialog', { name: /^Invitaci(ones personales|ón de )/ });
   await hoja.getByRole('button', { name: 'Todos', exact: true }).click();
   await hoja.getByRole('searchbox').fill('Camila');
   const casilla = hoja.getByRole('checkbox', { name: /Camila Rosas/ });
@@ -743,7 +743,8 @@ test('Conductor rentado: marca en Personal, se elige como conductor (no en asist
   await ir(page, 'admin/personal');
   await page.getByRole('searchbox', { name: 'Buscar personal' }).fill('Óscar');
   await expect(page.getByText('Conductor rentado').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Editar a Óscar Vidal Muñoz' }).or(page.getByRole('button', { name: /^Óscar Vidal Muñoz Clave 262/ })).first().click();
+  await page.getByRole('button', { name: 'Abrir a Óscar Vidal Muñoz' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Editar', exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Conductor rentado' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('switch', { name: 'Aparece en las listas' })).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
@@ -853,7 +854,8 @@ test('Claves radiales: el próximo período se deja preparado y rige solo desde 
   await expect(page.locator('[data-rol="oficial"]').getByText(/por su cargo:.*Felipe Andrade Gallardo/)).toBeVisible();
   await ir(page, 'admin/personal');
   await page.getByRole('searchbox', { name: 'Buscar personal' }).fill('Felipe Andrade');
-  await page.getByRole('button', { name: 'Editar a Felipe Andrade Gallardo' }).or(page.getByRole('button', { name: /^Felipe Andrade Gallardo Clave 226/ })).first().click();
+  await page.getByRole('button', { name: 'Abrir a Felipe Andrade Gallardo' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Editar', exact: true }).click();
   await expect(page.getByText(/permisos de «Oficial» por ser Teniente 4° \(204\)/)).toBeVisible();
   await page.keyboard.press('Escape');
   // El mismo 42 en el parte: antes de medianoche es el titular saliente; a las 00:00 de Chile, el nuevo.
@@ -921,7 +923,8 @@ test('Personal: editar antes de que carguen los accesos no los borra', async ({ 
   page.on('request', (r) => { if (r.url().includes('/rpc/pd_admin_set_menus')) llamadas.push(r.postData() ?? ''); });
   await ir(page, 'admin/personal');
   await page.getByRole('searchbox', { name: 'Buscar personal' }).fill('Felipe Andrade');
-  await page.getByRole('button', { name: 'Editar a Felipe Andrade Gallardo' }).or(page.getByRole('button', { name: /^Felipe Andrade Gallardo Clave 226/ })).first().click();
+  await page.getByRole('button', { name: 'Abrir a Felipe Andrade Gallardo' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Editar', exact: true }).click();
   const hoja = page.getByRole('dialog', { name: 'Editar persona' });
   await expect(hoja.getByText(/Aún no se carga el acceso actual/)).toBeVisible();
   soltar();

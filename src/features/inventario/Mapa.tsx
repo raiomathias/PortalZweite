@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { ClipboardList, List, QrCode } from 'lucide-react';
-import { Titulo } from '@/components/layout/Pagina';
+import { List, Plus } from 'lucide-react';
 import { Button, Card, Chip, EmptyState, KPI, Kpis, Segmented, Sheet } from '@/components/ui';
 import { colorMaquina, plural } from '@/lib/formato';
 import { cargasVencidas } from '@/lib/inventario';
@@ -57,7 +56,7 @@ function Carro({ maquina, lado, existentes, cuenta, onAbrir }: { maquina: string
 }
 
 export default function Mapa() {
-  const { datos, permisos, abrir, irA, abrirQR } = useInv();
+  const { datos, permisos, abrir, irALista, agregarEn } = useInv();
   const [maquina, setMaquina] = useState(datos.maquinas[0] ?? '');
   const [lado, setLado] = useState<Lado>('izq');
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -79,18 +78,14 @@ export default function Mapa() {
   if (!datos.maquinas.length) return <EmptyState tipo="inventario" titulo="Aún no hay máquinas" texto="Cuando se registren máquinas y material aparecerán aquí." />;
   return (
     <>
-      <Titulo detalle="Elige la máquina y toca un compartimento para ver su material y su bitácora.">Mapa del carro</Titulo>
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Máquina" className="flex min-w-0 flex-1 flex-wrap gap-2">
-          {datos.maquinas.map((m) => <Chip key={m} activo={m === maquina} contorno className="h-11 px-4 lg:h-9" onClick={() => setMaquina(m)}>{m}</Chip>)}
-        </div>
-        <Button variante="secundario" tam="sm" className="h-11 lg:h-9" icono={<QrCode {...I} />} onClick={abrirQR}>Escanear QR</Button>
+      <div role="group" aria-label="Máquina" className="flex flex-wrap gap-2">
+        {datos.maquinas.map((m) => <Chip key={m} activo={m === maquina} contorno className="h-11 px-4 lg:h-9" onClick={() => setMaquina(m)}>{m}</Chip>)}
       </div>
       <Card className="flex flex-col gap-3">
         <Segmented<Lado> etiqueta="Lado del carro" valor={lado} onCambio={setLado} className="mx-auto w-full max-w-[420px]"
           opciones={[{ valor: 'izq', texto: 'Lado izquierdo' }, { valor: 'der', texto: 'Lado derecho' }]} />
         <Carro maquina={maquina} lado={lado} existentes={cortinas} cuenta={cuenta} onAbrir={setAbierta} />
-        <p className="text-center text-[12.5px] text-tinta2">{lado === 'izq' ? 'Compartimentos G1, G3 y G5.' : 'Compartimentos G2, G4 y G6.'} Cabina, techo y trasera se ven desde ambos lados.</p>
+        <p className="text-center text-[12.5px] text-tinta2">Toca un compartimento para ver su material. Cabina, techo y trasera se ven desde ambos lados.</p>
         {otras.length > 0 && (
           <div className="flex flex-col gap-1.5 border-t border-linea pt-3">
             <span className="eyebrow">Otras ubicaciones</span>
@@ -101,14 +96,14 @@ export default function Mapa() {
       <Kpis>
         <KPI etiqueta={`Ítems en ${maquina}`} valor={deMaquina.length} />
         <KPI etiqueta="No operativos" valor={deMaquina.filter((i) => i.estado_operativo !== 'Operativo').length} />
-        <KPI etiqueta="Intervenciones vencidas" valor={cargasVencidas(deMaquina).length} />
+        <KPI etiqueta="Mantenciones vencidas" valor={cargasVencidas(deMaquina).length} />
       </Kpis>
 
       <Sheet abierto={abierta != null} onCerrar={() => setAbierta(null)} titulo={`${maquina} · ${tituloDe(abierta ?? '')}`}
         descripcion={items.length ? `${plural(items.length, 'ítem', 'ítems')} en este compartimento` : undefined}
         pie={<>
-          <Button variante="secundario" icono={<List {...I} />} onClick={() => { const c = abierta!; setAbierta(null); irA('lista', { maquina, cortina: c }); }}>Ver en la lista</Button>
-          {permisos.puede_ver && <Button variante="secundario" icono={<ClipboardList {...I} />} onClick={() => { const c = abierta!; setAbierta(null); irA('bitacora', { maquina, cortina: c }); }}>Bitácora</Button>}
+          <Button variante="secundario" icono={<List {...I} />} onClick={() => { const c = abierta!; setAbierta(null); irALista({ maquina, cortina: c }); }}>Ver en la lista</Button>
+          {permisos.puede_agregar_eliminar_material && <Button icono={<Plus {...I} />} onClick={() => { const c = abierta!; setAbierta(null); agregarEn({ maquina, cortina: c }); }}>Agregar aquí</Button>}
         </>}>
         {items.length
           ? <div className="overflow-hidden rounded-[14px] border border-linea bg-surf">

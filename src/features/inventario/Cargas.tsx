@@ -43,11 +43,11 @@ function TarjetaCarga({ item }: { item: ItemInventario }) {
           <p className={linea}>Último registro: <span className="tabular-nums">{fFecha(item.fecha_ultimo_nivel_carga)}</span>{textoHace(item.fecha_ultimo_nivel_carga) && ` (${textoHace(item.fecha_ultimo_nivel_carga)})`}</p>
         </>
       ) : <p className={cn(linea, 'italic')}>Sin registro de carga</p>}
-      {item.historial_calibracion && <p className={linea}><Wrench size={15} strokeWidth={TRAZO} className="mt-px shrink-0" /><span><b className="text-tinta">Calibración:</b> {item.historial_calibracion}{item.fecha_ultima_calibracion ? ` (${fFecha(item.fecha_ultima_calibracion)})` : ''}</span></p>}
-      {item.ultima_intervencion && <p className={linea}><Wrench size={15} strokeWidth={TRAZO} className="mt-px shrink-0" /><span><b className="text-tinta">Última intervención:</b> <span className="tabular-nums">{fFecha(item.ultima_intervencion)}</span></span></p>}
-      {item.proxima_intervencion && <p className={linea}><CalendarClock size={15} strokeWidth={TRAZO} className="mt-px shrink-0" /><span><b className="text-tinta">Próxima intervención:</b> <span className="tabular-nums">{fFecha(item.proxima_intervencion)}</span></span></p>}
-      {estado === 'vencida' && d !== null && <p role="status" className="flex items-center gap-2 rounded-[10px] bg-peligro-soft px-3 py-2 text-[13px] font-semibold text-peligro"><Siren size={17} strokeWidth={TRAZO} className="shrink-0" />Intervención vencida hace {dias(Math.abs(d))}</p>}
-      {estado === 'por-vencer' && d !== null && <p role="status" className="flex items-center gap-2 rounded-[10px] bg-aviso-soft px-3 py-2 text-[13px] font-semibold text-aviso"><TriangleAlert size={17} strokeWidth={TRAZO} className="shrink-0" />Intervención {d === 0 ? 'hoy' : `en ${dias(d)}`}</p>}
+      {item.historial_calibracion && <p className={linea}><Wrench size={15} strokeWidth={TRAZO} className="mt-px shrink-0" /><span><b className="text-tinta">Mantención:</b> {item.historial_calibracion}{item.fecha_ultima_calibracion ? ` (${fFecha(item.fecha_ultima_calibracion)})` : ''}</span></p>}
+      {item.ultima_intervencion && <p className={linea}><Wrench size={15} strokeWidth={TRAZO} className="mt-px shrink-0" /><span><b className="text-tinta">Última mantención:</b> <span className="tabular-nums">{fFecha(item.ultima_intervencion)}</span></span></p>}
+      {item.proxima_intervencion && <p className={linea}><CalendarClock size={15} strokeWidth={TRAZO} className="mt-px shrink-0" /><span><b className="text-tinta">Próxima mantención:</b> <span className="tabular-nums">{fFecha(item.proxima_intervencion)}</span></span></p>}
+      {estado === 'vencida' && d !== null && <p role="status" className="flex items-center gap-2 rounded-[10px] bg-peligro-soft px-3 py-2 text-[13px] font-semibold text-peligro"><Siren size={17} strokeWidth={TRAZO} className="shrink-0" />Mantención vencida hace {dias(Math.abs(d))}</p>}
+      {estado === 'por-vencer' && d !== null && <p role="status" className="flex items-center gap-2 rounded-[10px] bg-aviso-soft px-3 py-2 text-[13px] font-semibold text-aviso"><TriangleAlert size={17} strokeWidth={TRAZO} className="shrink-0" />Mantención {d === 0 ? 'hoy' : `en ${dias(d)}`}</p>}
       <div className="mt-auto flex flex-wrap gap-2 pt-1">
         <Button variante="secundario" tam="sm" className="h-11 flex-1 lg:h-9" icono={<History {...I} />} onClick={() => abrir(item.uid_inventario, 'historial')}>Ver historial</Button>
         <Button variante="fantasma" tam="sm" className="h-11 lg:h-9" onClick={() => abrir(item.uid_inventario)}>Ver ficha</Button>
@@ -88,7 +88,7 @@ export default function Cargas() {
           : (
             <>
               <div className="flex flex-wrap gap-2">
-                <Badge tono="peligro"><BatteryWarning size={13} strokeWidth={2} />{nv} {nv === 1 ? 'intervención vencida' : 'intervenciones vencidas'}</Badge>
+                <Badge tono="peligro"><BatteryWarning size={13} strokeWidth={2} />{nv} {nv === 1 ? 'mantención vencida' : 'mantenciones vencidas'}</Badge>
                 <Badge tono="aviso">{np} por vencer</Badge>
                 <Badge tono="exito">{items.length - nv - np} al día</Badge>
               </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { animate, useInView } from 'motion/react';
 import { ArrowDown, ArrowUp, Download } from 'lucide-react';
 import { cn, descargarCSV, fNum } from '@/lib/formato';
@@ -34,9 +34,10 @@ export function Kpis({ children, className }: { children: ReactNode; className?:
   return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5', className)}>{children}</div>;
 }
 
-export interface TabDef { a: string; texto: string; icono?: ReactNode; fin?: boolean }
+export interface TabDef { a: string; texto: string; icono?: ReactNode; fin?: boolean; /** Otras rutas que también pertenecen a esta pestaña. */ tambien?: string[] }
 /** Pestañas por ruta. En celular: control con scroll, sombra que indica que hay más y la activa siempre a la vista. */
 export function Tabs({ tabs, sub, etiqueta = 'Pestañas', className }: { tabs: TabDef[]; sub?: boolean; etiqueta?: string; className?: string }) {
+  const ruta = useLocation().pathname;
   const ref = useRef<HTMLElement>(null);
   const [borde, setBorde] = useState({ izq: false, der: false });
   const medir = () => { const n = ref.current; if (!n) return; const izq = n.scrollLeft > 4, der = n.scrollLeft + n.clientWidth < n.scrollWidth - 4; setBorde((b) => (b.izq === izq && b.der === der ? b : { izq, der })); };
@@ -51,10 +52,10 @@ export function Tabs({ tabs, sub, etiqueta = 'Pestañas', className }: { tabs: T
     <nav ref={ref} aria-label={etiqueta} onScroll={medir} style={{ maskImage: mascara, WebkitMaskImage: mascara }}
       className={cn('sin-barra flex gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible lg:[mask-image:none]!', className)}>
       {tabs.map((t) => (
-        <NavLink key={t.a} to={t.a} end={t.fin}
-          className={({ isActive }) => cn('flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 whitespace-nowrap no-underline',
+        <NavLink key={t.a} to={t.a} end={t.fin} {...(t.tambien?.includes(ruta) ? { 'aria-current': 'page' as const } : {})}
+          className={({ isActive: propia }) => { const isActive = propia || !!t.tambien?.includes(ruta); return cn('flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 whitespace-nowrap no-underline',
             sub ? 'h-8 text-[12.5px]' : 'h-[38px] text-[13.5px] font-semibold',
-            isActive ? (sub ? 'border-pri-soft bg-pri-soft font-semibold text-pri-ink' : 'border-boton bg-boton text-white') : sub ? 'border-linea text-tinta2' : 'border-linea bg-surf text-tinta2')}>
+            isActive ? (sub ? 'border-pri-soft bg-pri-soft font-semibold text-pri-ink' : 'border-boton bg-boton text-white') : sub ? 'border-linea text-tinta2' : 'border-linea bg-surf text-tinta2'); }}>
           {t.icono}{t.texto}
         </NavLink>
       ))}

@@ -6,28 +6,16 @@ import type { PermisoRol, Persona, Rol } from '@/api/types';
 import { useDirectorio, useSesion } from '@/auth/sesion';
 import { Titulo } from '@/components/layout/Pagina';
 import { Button, Card, ErrorState, ListaSkeleton, PersonaChip, PersonasMulti, Sheet, Switch, TRAZO, useToast } from '@/components/ui';
+import { PERMISOS_ROL } from '@/lib/accesos';
 import { plural } from '@/lib/formato';
 import { msgError } from './comunes';
-
-/** Texto de cada permiso, en el orden en que se muestran. */
-export const PERMISOS_ROL: Array<{ p: PermisoRol; titulo: string; detalle: string }> = [
-  { p: 'preselecciones', titulo: 'Preseleccionar asistencia', detalle: 'Crear preselecciones (capacitaciones y otras actividades) y editar o borrar las propias.' },
-  { p: 'preselecciones_todas', titulo: 'Gestionar todas las preselecciones', detalle: 'Editar o borrar también las que crearon otras personas.' },
-  { p: 'emergencias', titulo: 'Ver partes', detalle: 'Sección Partes del panel, solo lectura.' },
-  { p: 'emergencias_editar', titulo: 'Editar partes', detalle: 'Corregir partes y quitar a un preseleccionado de un parte. Incluye ver partes.' },
-  { p: 'guardias', titulo: 'Guardias', detalle: 'Sección Guardias del panel: ver y editar guardias y turnos.' },
-  { p: 'estadisticas', titulo: 'Ver Estadísticas', detalle: 'Sección Estadísticas del panel.' },
-  { p: 'auditoria', titulo: 'Ver el historial de cambios', detalle: 'Quién creó, editó o eliminó algo.' },
-  { p: 'tarjeta_cia', titulo: 'Tarjeta «La Segunda en el año»', detalle: 'Resumen anual de la compañía en Inicio (diciembre y enero).' },
-];
-export const ETIQUETA_PERMISO = Object.fromEntries(PERMISOS_ROL.map((x) => [x.p, x.titulo])) as Record<PermisoRol, string>;
 
 /** Roles acumulables (Ayudante, Oficial): permisos editables y personas asignadas. Solo Administrador de sistema. */
 export default function RolesPage() {
   const q = useQuery({ queryKey: ['admin', 'roles'], queryFn: api.pdAdminRoles });
   return (
     <>
-      <Titulo detalle="Cada rol es una lista de permisos. Una persona puede tener varios roles; se suman a los accesos que le diste en «Personas».">Permisos por rol</Titulo>
+      <Titulo detalle="Se suman a los accesos extra de cada persona. Para ver todo lo que puede hacer una persona, ábrela en «Personas».">Permisos por rol</Titulo>
       {q.isPending ? <ListaSkeleton filas={4} />
         : q.isError ? <ErrorState titulo="No se pudieron cargar los roles" error={q.error} onReintentar={() => void q.refetch()} />
         : <div className="grid gap-4 lg:grid-cols-2">{q.data.roles.map((r) => <TarjetaRol key={r.rol} rol={r} />)}</div>}
@@ -58,7 +46,7 @@ function TarjetaRol({ rol }: { rol: Rol }) {
     try {
       await api.pdAdminGuardarRol(rol.rol, permisos, personas);
       toast.ok(`Rol ${rol.nombre} guardado.`);
-      await Promise.all([qc.invalidateQueries({ queryKey: ['admin', 'roles'] }), qc.invalidateQueries({ queryKey: ['admin', 'roles-usuarios'] }), refrescarMenus()]);
+      await Promise.all([qc.invalidateQueries({ queryKey: ['admin', 'roles'] }), refrescarMenus()]);
     } catch (e) { toast.error('No se pudo guardar: ' + msgError(e)); }
     finally { setGuardando(false); }
   };

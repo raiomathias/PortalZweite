@@ -7,21 +7,25 @@ const { P, nombre, ADMIN } = D;
 const sinInterno = p => { const o = { ...p }; delete o._asis; return o; };
 const pad = n => String(n).padStart(2, '0');
 
+/** Personas dadas de baja (como `sql/dar_de_baja.sql`). */
+const BAJAS = { '252': '2026-10-02T12:00:00-03:00' };
+/** Solo quienes están en las listas. */
+const PERS = () => D.PERSONAS.filter(p => !BAJAS[p[0]]);
 function directorio() {
-  const per = c => D.PERSONAS.filter(p => p[2] === c).map(p => ({ clave: p[0], nombre: p[1] }));
+  const per = c => PERS().filter(p => p[2] === c).map(p => ({ clave: p[0], nombre: p[1] }));
   return {
     honorarios: per('honorarios'), activos: per('activos'), confederados: per('confederados'), aspirantes: per('aspirantes'),
-    conductores: D.PERSONAS.filter(p => p[4]).map(p => ({ clave: p[0], nombre: p[1] })).concat(D.RENTADO.rentado === false ? [] : [{ clave: D.RENTADO.clave, nombre: D.RENTADO.nombre }]),
+    conductores: PERS().filter(p => p[4]).map(p => ({ clave: p[0], nombre: p[1] })).concat(D.RENTADO.rentado === false ? [] : [{ clave: D.RENTADO.clave, nombre: D.RENTADO.nombre }]),
     rentados: D.RENTADO.rentado === false ? [] : [{ clave: D.RENTADO.clave, nombre: D.RENTADO.nombre }],
-    jefes: D.PERSONAS.filter(p => p[3] === 'Oficial' || p[0] === ADMIN).map(p => ({ clave: p[0], nombre: p[1] })),
-    todos: D.PERSONAS.map(p => ({ clave: p[0], nombre: p[1] }))
+    jefes: PERS().filter(p => p[3] === 'Oficial' || p[0] === ADMIN).map(p => ({ clave: p[0], nombre: p[1] })),
+    todos: PERS().map(p => ({ clave: p[0], nombre: p[1] }))
   };
 }
 function usuarios() {
   return D.PERSONAS.map(p => ({
     usuario: p[0], nombre: p[1], nombre_persona: p[1], permisos: p[3],
-    contrasena: 'Germania' + p[0].replace(/\D/g, '') + '!', es_encargado: p[5], es_conductor: p[4], lista: p[0] !== '251', categoria: p[2], foto_url: null, conductor_rentado: false
-  })).concat([{ usuario: D.RENTADO.clave, nombre: D.RENTADO.nombre, nombre_persona: D.RENTADO.nombre, permisos: 'Voluntario', contrasena: 'Germania262!', es_encargado: false, es_conductor: true, lista: false, categoria: 'activos', foto_url: null, conductor_rentado: D.RENTADO.rentado !== false }]).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    contrasena: 'Germania' + p[0].replace(/\D/g, '') + '!', es_encargado: p[5], es_conductor: p[4], lista: p[0] !== '251' && !BAJAS[p[0]], categoria: p[2], foto_url: null, conductor_rentado: false, baja_en: BAJAS[p[0]] || null
+  })).concat([{ usuario: D.RENTADO.clave, nombre: D.RENTADO.nombre, nombre_persona: D.RENTADO.nombre, permisos: 'Voluntario', contrasena: 'Germania262!', es_encargado: false, es_conductor: true, lista: false, categoria: 'activos', foto_url: null, conductor_rentado: D.RENTADO.rentado !== false, baja_en: null }]).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 function rango(desde, hasta) {
   if (!desde) { const h = D.HOY; return { desde: h.slice(0, 8) + '01', hasta: h.slice(0, 8) + '30' }; }
@@ -236,7 +240,6 @@ function handle(name, a) {
     case 'cerrar_sesion': return null;
     case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'preselecciones', 'cargos', 'roles'], permisos: PERMISOS };
     case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES.map(r => ({ ...r, por_cargo: porCargo(r.rol).filter(u => !r.personas.includes(u)) })) };
-    case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.concat(porCargo(r.rol)).forEach(u => { if (!(o[u] = o[u] || []).includes(r.rol)) o[u].push(r.rol); })); return o; }
     case 'pd_informe_plantillas': return (D.PLANTILLAS = D.PLANTILLAS || []).slice().sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
     case 'pd_informe_plantilla_guardar': {
       const l = D.PLANTILLAS = D.PLANTILLAS || [], nom = String(a.p_nombre || '').trim(), t = a.p_id == null ? null : l.find(x => x.id === a.p_id);
@@ -329,6 +332,13 @@ function handle(name, a) {
       return base;
     }
     case 'listar_usuarios': return usuarios();
+    case 'pd_admin_baja': {
+      const c = D.CARGOS.find(x => D.ASIGNACIONES.some(y => y.cargo === x.clave && y.usuario === a.p_usuario && finCargo(y) > D.HOY + 'T15:42'));
+      const mal = a.p_usuario === ADMIN ? 'No puedes darte de baja a ti' : a.p_baja && c ? 'Tiene el cargo ' + c.nombre + ' (' + c.clave + '). Cambia primero a su titular en Personal › Cargos.' : '';
+      if (mal) return { __error: { message: mal, code: 'P0001' } };
+      if (a.p_baja) BAJAS[a.p_usuario] = D.HOY + 'T15:42:00-03:00'; else delete BAJAS[a.p_usuario];
+      return { ok: true, usuario: a.p_usuario, de_baja: a.p_baja, turnos: 0 };
+    }
     case 'pd_set_conductor_rentado': {
       if (a.p_usuario !== D.RENTADO.clave) return { __error: { message: 'En el mock solo se puede marcar a ' + D.RENTADO.nombre } };
       D.RENTADO.rentado = !!a.p_rentado; return { ok: true, usuario: a.p_usuario, conductor_rentado: !!a.p_rentado };

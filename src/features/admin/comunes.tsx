@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import { ChevronDown, ChevronRight, Ellipsis, SlidersHorizontal } from 'lucide-react';
-import { Badge, Card, TRAZO } from '@/components/ui';
+import { Card, TRAZO } from '@/components/ui';
 import { cn } from '@/lib/formato';
 
 export const msgError = (e: unknown) => (e instanceof Error ? e.message : String(e));

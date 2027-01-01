@@ -21,7 +21,7 @@ export const esItem = (x: unknown): x is ItemInventario => !!x && typeof x === '
 export type Nivel = '' | '50' | '20' | '0';
 export interface Filtros { maquina: string; categoria: string; cortina: string; texto: string; nivel: Nivel }
 export const FILTROS_VACIOS: Filtros = { maquina: '', categoria: '', cortina: '', texto: '', nivel: '' };
-export type ClaveFiltros = 'lista' | 'bitacora' | 'cargas';
+export type ClaveFiltros = 'lista' | 'cargas';
 
 export function filtrarItems(inv: ItemInventario[], f: Filtros): ItemInventario[] {
   const texto = plano(f.texto);
@@ -48,9 +48,10 @@ export interface CtxInv {
   setFiltros: (k: ClaveFiltros, cambios: Partial<Filtros>) => void;
   /** Abre la hoja del ítem en la vista indicada. */
   abrir: (uid: string, vista?: Vista) => void;
-  /** Cambia de pestaña aplicando filtros (desde el mapa o el escáner). */
-  irA: (tab: 'lista' | 'bitacora', filtros: Partial<Filtros>) => void;
-  abrirQR: () => void;
+  /** Abre la lista de Material con estos filtros. */
+  irALista: (filtros: Partial<Filtros>) => void;
+  /** Abre «Agregar material», con el lugar ya elegido si se indica. */
+  agregarEn: (lugar?: { maquina: string; cortina?: string }) => void;
 }
 export const InvCtx = createContext<CtxInv | null>(null);
 export function useInv(): CtxInv {
@@ -176,7 +177,7 @@ const aOpc = (a: string[]): OpcionFiltro[] => a.map((v) => ({ valor: v, texto: v
 
 /**
  * Buscador y chips de filtro. `porMaquina`: las categorías y cortinas dependen de la máquina elegida y se reinician al cambiarla
- * (Bitácora y Niveles de carga); en la Lista se ofrecen todas, como antes.
+ * (Cargas); en la Lista se ofrecen todas, como antes.
  */
 export function BarraFiltros({ clave, porMaquina, conNivel }: { clave: ClaveFiltros; porMaquina?: boolean; conNivel?: boolean }) {
   const { datos, filtros, setFiltros } = useInv();

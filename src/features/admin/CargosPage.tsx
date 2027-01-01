@@ -34,7 +34,7 @@ export default function CargosPage() {
   const [periodo, setPeriodo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const hoy = hoyISO();
-  const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: ['cargos'] }), qc.invalidateQueries({ queryKey: ['stats-datos'] }), qc.invalidateQueries({ queryKey: ['admin', 'personal'] }), qc.invalidateQueries({ queryKey: ['admin', 'roles'] }), qc.invalidateQueries({ queryKey: ['admin', 'roles-usuarios'] })]);
+  const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: ['cargos'] }), qc.invalidateQueries({ queryKey: ['stats-datos'] }), qc.invalidateQueries({ queryKey: ['admin', 'personal'] }), qc.invalidateQueries({ queryKey: ['admin', 'roles'] })]);
   const nombreDe = (u: string, n?: string | null) => porClave.get(u)?.nombre ?? n ?? u;
 
   const guardarCargo = async () => {

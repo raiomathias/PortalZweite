@@ -68,6 +68,8 @@ export interface Usuario {
   es_encargado: boolean; es_conductor: boolean; lista: boolean; categoria: Categoria | string; foto_url: string | null;
   /** Conductor contratado, no voluntario (`conductor_rentado.sql`). */
   conductor_rentado?: boolean;
+  /** Fecha en que se dio de baja (`dar_de_baja.sql`); sin esa función instalada no llega. */
+  baja_en?: string | null;
 }
 export interface AuditoriaSistema {
   id: number; accion: string; tabla_afectada: string; registro_afectado: string; usuario_responsable: string; created_at: string;

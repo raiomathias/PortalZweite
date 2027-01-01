@@ -23,7 +23,7 @@ async function copiar(t: string) { try { await navigator.clipboard.writeText(t);
 function descargar(blob: Blob, nombre: string) { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
 
 /** Generar invitaciones personales y compartirlas (WhatsApp u otra app, copiar, QR o PDF para imprimir). */
-export function Invitaciones({ abierto, onCerrar, personas, estados, inicial }: { abierto: boolean; onCerrar: () => void; personas: Usuario[]; estados: Record<string, EstadoInvitacion>; inicial: string[] }) {
+export function Invitaciones({ abierto, onCerrar, personas, estados, listas }: { abierto: boolean; onCerrar: () => void; personas: Usuario[]; estados: Record<string, EstadoInvitacion>; /** Invitaciones ya creadas: se abre directo en los enlaces para enviar. */ listas?: InvitacionNueva[] | null }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [filtro, setFiltro] = useState<'sin' | 'todos'>('sin');
@@ -32,7 +32,7 @@ export function Invitaciones({ abierto, onCerrar, personas, estados, inicial }: 
   const [dias, setDias] = useState<'3' | '7' | '30'>('7');
   const [hechas, setHechas] = useState<InvitacionNueva[] | null>(null);
   const [qr, setQr] = useState<Record<string, string>>({});
-  useEffect(() => { if (abierto) { setSel(new Set(inicial)); setHechas(null); setQr({}); setTexto(''); setFiltro(inicial.length ? 'todos' : 'sin'); } }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (abierto) { setSel(new Set()); setHechas(listas ?? null); setQr({}); setTexto(''); setFiltro('sin'); } }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lista = useMemo(() => {
     const t = plano(texto);
@@ -55,7 +55,7 @@ export function Invitaciones({ abierto, onCerrar, personas, estados, inicial }: 
   const verQr = async (inv: InvitacionNueva) => { if (!qr[inv.usuario]) { const d = await qrDataUrl(enlaceInvitacion(inv.codigo)); setQr((q) => ({ ...q, [inv.usuario]: d })); } else setQr((q) => { const n = { ...q }; delete n[inv.usuario]; return n; }); };
 
   return (
-    <Sheet abierto={abierto} onCerrar={onCerrar} ancho="lg" titulo="Invitaciones personales"
+    <Sheet abierto={abierto} onCerrar={onCerrar} ancho="lg" titulo={hechas?.length === 1 ? `Invitación de ${hechas[0].nombre}` : 'Invitaciones personales'}
       descripcion={hechas ? 'Envía a cada persona su invitación. Cada una crea su propia contraseña.' : 'Cada persona recibe un enlace o QR de un solo uso para crear su propia contraseña. Tú no la conocerás.'}
       pie={hechas
         ? <><Button variante="secundario" icono={<Download size={18} strokeWidth={TRAZO} />} onClick={async () => descargar(await pdfInvitaciones(hechas), 'Invitaciones_Portal_Zweite.pdf')}>PDF para imprimir</Button><Button onClick={onCerrar}>Listo</Button></>
