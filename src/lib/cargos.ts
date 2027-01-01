@@ -50,3 +50,7 @@ export type TramoCompacto = readonly [string, string, string, string | null, (st
 /** Tramos desde el formato compacto de `pd_admin_stats_datos` ([cargo, usuario, desde, hasta, desde_hora, hasta_hora]). */
 export const tramosDe = (l?: ReadonlyArray<TramoCompacto> | null): TramoCargo[] =>
   (l || []).map(([cargo, usuario, desde, hasta, desdeHora, hastaHora]) => ({ cargo, usuario, desde, hasta: hasta || null, desdeHora: desdeHora || null, hastaHora: hastaHora || null }));
+
+/** Permisos que da el cargo mientras dura: «Oficial», «Ayudante» o ninguno (administrativos). */
+export const permisosDelCargo = (c: { categoria?: string; rol?: string | null }): 'Oficial' | 'Ayudante' | null =>
+  (c.categoria ?? 'operativo') !== 'operativo' ? null : c.rol === 'ayudante' ? 'Ayudante' : 'Oficial';

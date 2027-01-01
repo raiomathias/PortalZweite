@@ -165,12 +165,12 @@ const ESTADOS = [
 
 const opts = { failPerfil: false };
 
-// Titulares de cargos operativos: tienen «Oficial» por su cargo.
+// Titulares de cargos operativos: tienen «Oficial» o «Ayudante» por su cargo.
 // Períodos con hora (como `sql/cargos_hora.sql`): incluye el inicio y no el término. El reloj del mock es 15:42.
 const iniCargo = x => x.desde + 'T' + (x.desde_hora || '00:00');
 const finCargo = x => (!x.hasta ? '9999' : x.hasta_hora ? x.hasta + 'T' + x.hasta_hora : D.addDays(x.hasta, 1) + 'T00:00');
 const cerrarCargo = (x, n) => { const conHora = (n.desde_hora || '00:00') !== '00:00'; x.hasta = conHora ? n.desde : D.addDays(n.desde, -1); x.hasta_hora = conHora ? n.desde_hora : null; };
-const oficiales = () => D.ASIGNACIONES.filter(x => iniCargo(x) <= D.HOY + 'T15:42' && finCargo(x) > D.HOY + 'T15:42' && D.CARGOS.some(c => c.clave === x.cargo && c.categoria === 'operativo')).map(x => x.usuario);
+const porCargo = rol => D.ASIGNACIONES.filter(x => iniCargo(x) <= D.HOY + 'T15:42' && finCargo(x) > D.HOY + 'T15:42' && D.CARGOS.some(c => c.clave === x.cargo && c.categoria === 'operativo' && (c.rol || 'oficial') === rol)).map(x => x.usuario);
 // Roles y preselecciones (en memoria).
 const PERMISOS = ['emergencias', 'emergencias_editar', 'guardias', 'estadisticas', 'auditoria', 'tarjeta_cia', 'preselecciones', 'preselecciones_todas'];
 const ROLES = [
@@ -235,8 +235,8 @@ function handle(name, a) {
       };
     case 'cerrar_sesion': return null;
     case 'pd_admin_menus_de': return { admin: true, menus: ['emergencias', 'guardias', 'auditoria', 'personal', 'estadisticas', 'preselecciones', 'cargos', 'roles'], permisos: PERMISOS };
-    case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES.map(r => ({ ...r, por_cargo: r.rol === 'oficial' ? oficiales().filter(u => !r.personas.includes(u)) : [] })) };
-    case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.concat(r.rol === 'oficial' ? oficiales() : []).forEach(u => { if (!(o[u] = o[u] || []).includes(r.rol)) o[u].push(r.rol); })); return o; }
+    case 'pd_admin_roles': return { permisos: PERMISOS, roles: ROLES.map(r => ({ ...r, por_cargo: porCargo(r.rol).filter(u => !r.personas.includes(u)) })) };
+    case 'pd_admin_roles_usuarios': { const o = {}; ROLES.forEach(r => r.personas.concat(porCargo(r.rol)).forEach(u => { if (!(o[u] = o[u] || []).includes(r.rol)) o[u].push(r.rol); })); return o; }
     case 'pd_informe_plantillas': return (D.PLANTILLAS = D.PLANTILLAS || []).slice().sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
     case 'pd_informe_plantilla_guardar': {
       const l = D.PLANTILLAS = D.PLANTILLAS || [], nom = String(a.p_nombre || '').trim(), t = a.p_id == null ? null : l.find(x => x.id === a.p_id);
@@ -255,8 +255,8 @@ function handle(name, a) {
       if (D.P[clave] && !D.CARGOS.some(c => c.clave === clave)) return { __error: { message: 'La clave ' + clave + ' ya es la clave de voluntario de ' + nombre(clave), code: 'P0001' } };
       if (clave !== a.p_clave_original && D.CARGOS.some(c => c.clave === clave)) return { __error: { message: 'Ya existe un cargo con la clave ' + clave, code: 'P0001' } };
       const c = a.p_clave_original ? D.CARGOS.find(x => x.clave === a.p_clave_original) : null;
-      if (c) { D.ASIGNACIONES.forEach(x => { if (x.cargo === c.clave) x.cargo = clave; }); Object.assign(c, { clave, nombre: nom, orden: Number(a.p_orden) || 0, categoria: a.p_categoria || c.categoria }); }
-      else D.CARGOS.push({ clave, nombre: nom, orden: Number(a.p_orden) || 0, categoria: a.p_categoria || 'operativo' });
+      if (c) { D.ASIGNACIONES.forEach(x => { if (x.cargo === c.clave) x.cargo = clave; }); Object.assign(c, { clave, nombre: nom, orden: Number(a.p_orden) || 0, categoria: a.p_categoria || c.categoria, rol: a.p_rol || null }); }
+      else D.CARGOS.push({ clave, nombre: nom, orden: Number(a.p_orden) || 0, categoria: a.p_categoria || 'operativo', rol: a.p_rol || null });
       return { ok: true, clave };
     }
     case 'pd_admin_cargo_eliminar': { const i = D.CARGOS.findIndex(c => c.clave === a.p_clave); if (i < 0) return { __error: { message: 'No existe el cargo', code: 'P0001' } }; D.CARGOS.splice(i, 1); for (let j = D.ASIGNACIONES.length - 1; j >= 0; j--) if (D.ASIGNACIONES[j].cargo === a.p_clave) D.ASIGNACIONES.splice(j, 1); return { ok: true }; }

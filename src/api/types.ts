@@ -163,7 +163,9 @@ export interface StatsDatos {
 export interface PlantillaInforme { id: number; nombre: string; config: Record<string, unknown>; autor: string; autor_nombre: string; actualizado_en: string; editable: boolean }
 /** Cargo con clave radial propia (oficialidad y directorio). */
 export type CategoriaCargo = 'operativo' | 'administrativo';
-export interface Cargo { clave: string; nombre: string; orden: number; /** Desde `cargos_categorias.sql`. */ categoria?: CategoriaCargo }
+export type RolCargo = 'oficial' | 'ayudante';
+export interface Cargo { clave: string; nombre: string; orden: number; /** Desde `cargos_categorias.sql`. */ categoria?: CategoriaCargo;
+  /** Permisos que recibe el titular mientras dura el cargo; los administrativos, ninguno. Desde `cargos_permisos.sql`. */ rol?: RolCargo | null }
 /** Persona en un cargo durante un período (`hasta` null = vigente). */
 export interface AsignacionCargo {
   id: number; cargo: string; usuario: string; nombre: string | null; desde: string; hasta: string | null;

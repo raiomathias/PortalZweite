@@ -87,8 +87,8 @@ export const pdAdminRoles = () => rpc<T.RolesAdmin>('pd_admin_roles');
 export const pdAdminGuardarRol = (rol: string, permisos: T.PermisoRol[], personas: string[]) => rpc<unknown>('pd_admin_guardar_rol', { p_rol: rol, p_permisos: permisos, p_personas: personas });
 /** Cargos con clave radial y quién los tiene (cualquier sesión). */
 export const pdCargos = () => rpc<T.CargosDatos>('pd_cargos');
-export const pdAdminCargoGuardar = (original: string | null, clave: string, nombre: string, orden: number, categoria: T.CategoriaCargo) =>
-  rpc<unknown>('pd_admin_cargo_guardar', { p_clave_original: original, p_clave: clave, p_nombre: nombre, p_orden: orden, p_categoria: categoria });
+export const pdAdminCargoGuardar = (original: string | null, clave: string, nombre: string, orden: number, categoria: T.CategoriaCargo, rol: T.RolCargo | null) =>
+  rpc<unknown>('pd_admin_cargo_guardar', { p_clave_original: original, p_clave: clave, p_nombre: nombre, p_orden: orden, p_categoria: categoria, p_rol: rol });
 export const pdAdminCargoEliminar = (clave: string) => rpc<unknown>('pd_admin_cargo_eliminar', { p_clave: clave });
 export const pdAdminAsignacionGuardar = (id: number | null, cargo: string, usuario: string, desde: string, hasta: string | null, desdeHora = '', hastaHora = '') =>
   rpc<unknown>('pd_admin_asignacion_guardar', { p_id: id, p_cargo: cargo, p_usuario: usuario, p_desde: desde, p_hasta: hasta, p_desde_hora: desdeHora, p_hasta_hora: hastaHora });

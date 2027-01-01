@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ingresar, ir, vigilarConsola } from './ayuda';
 
-test('Roles: editar permisos del Ayudante y asignar personas', async ({ page }) => {
+test('Roles: editar permisos del Ayudante (viene con el cargo) y asignar personas al Oficial', async ({ page }) => {
   const errores = vigilarConsola(page);
   await ingresar(page);
   await ir(page, 'admin/roles');
@@ -9,12 +9,16 @@ test('Roles: editar permisos del Ayudante y asignar personas', async ({ page }) 
   await expect(ayudante.getByRole('heading', { name: 'Ayudante' })).toBeVisible();
   await expect(page.locator('[data-rol="oficial"]')).toBeVisible();
   await ayudante.getByRole('switch', { name: 'Guardias (Ayudante)' }).click();
-  await ayudante.getByRole('button', { name: 'Asignar personas' }).click();
+  await expect(ayudante.getByRole('button', { name: 'Asignar personas' })).toHaveCount(0);
+  await ayudante.getByRole('button', { name: 'Guardar Ayudante' }).click();
+  await expect(page.getByText('Rol Ayudante guardado.')).toBeVisible();
+  const oficial = page.locator('[data-rol="oficial"]');
+  await oficial.getByRole('button', { name: 'Asignar personas' }).click();
   await page.getByRole('dialog').getByLabel('Buscar personas').fill('227');
   await page.getByRole('dialog').getByRole('checkbox').first().click();
   await page.getByRole('dialog').getByRole('button', { name: /^Listo/ }).click();
-  await ayudante.getByRole('button', { name: 'Guardar Ayudante' }).click();
-  await expect(page.getByText('Rol Ayudante guardado.')).toBeVisible();
+  await oficial.getByRole('button', { name: 'Guardar Oficial' }).click();
+  await expect(page.getByText('Rol Oficial guardado.')).toBeVisible();
   expect(errores).toEqual([]);
 });
 
@@ -107,5 +111,37 @@ test('Editor de parte: preseleccionados bloqueados, «fue» y quitar solo de est
   await bloque.getByRole('button', { name: 'Quitar a Ricardo Schwerter Oyarzún de este parte' }).click();
   await expect(editor.locator('[data-preseleccionados]')).toHaveCount(0);
   await expect(editor.getByText('Cambios sin guardar')).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test('Claves radiales: un cargo de ayudante da permisos de «Ayudante» y uno administrativo no da ninguno', async ({ page }, info) => {
+  const errores = vigilarConsola(page);
+  // El mock es compartido: cada proyecto crea su propio cargo.
+  const celular = info.project.name === 'celular', clave = celular ? '206' : '206-A', nombre = celular ? 'Ayudante Primero' : 'Ayudante Segundo';
+  const persona = celular ? 'Camila Rosas Bórquez' : 'Andrés Bittner Saldivia';
+  await ingresar(page);
+  await ir(page, 'admin/cargos');
+  await page.getByRole('button', { name: 'Nuevo cargo' }).click();
+  const hoja = page.getByRole('dialog');
+  await hoja.getByLabel('Clave radial').fill(clave);
+  await hoja.getByLabel('Nombre del cargo').fill(nombre);
+  await hoja.getByLabel('Categoría').selectOption('administrativo');
+  await expect(hoja.getByText('Los cargos administrativos no dan permisos extra.')).toBeVisible();
+  await expect(hoja.getByLabel('Permisos que da')).toHaveCount(0);
+  await hoja.getByLabel('Categoría').selectOption('operativo');
+  await hoja.getByLabel('Permisos que da').selectOption('ayudante');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  const tarjeta = page.locator(`[data-cargo="${clave}"]`);
+  await expect(tarjeta.getByText('Da permisos de Ayudante')).toBeVisible();
+  await tarjeta.getByRole('button', { name: 'Asignar persona' }).click();
+  await hoja.getByRole('searchbox', { name: 'Persona' }).fill(persona);
+  await hoja.getByRole('button', { name: new RegExp(persona) }).click();
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(tarjeta.getByText(new RegExp(`^Hoy: ${persona}`))).toBeVisible();
+  await ir(page, 'admin/roles');
+  await expect(page.locator('[data-rol="ayudante"]').getByText(/por su cargo/)).toContainText(persona);
+  await expect(page.locator('[data-rol="oficial"]').getByText(new RegExp(`por su cargo.*${persona}`))).toHaveCount(0);
+  await ir(page, 'admin/cargos');
+  await page.screenshot({ path: `${process.env.CAPS ?? 'test-results'}/cargo-${info.project.name}.png`, fullPage: true });
   expect(errores).toEqual([]);
 });

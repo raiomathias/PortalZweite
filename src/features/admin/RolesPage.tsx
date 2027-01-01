@@ -43,6 +43,8 @@ function TarjetaRol({ rol }: { rol: Rol }) {
   const [permisos, setPermisos] = useState<PermisoRol[]>(rol.permisos);
   const [personas, setPersonas] = useState<string[]>(rol.personas);
   const [elegir, setElegir] = useState(false);
+  // El de Ayudante ya no se asigna a mano: viene con el cargo.
+  const porCargo = rol.rol === 'ayudante';
   const [guardando, setGuardando] = useState(false);
   useEffect(() => { setPermisos(rol.permisos); setPersonas(rol.personas); }, [rol]);
 
@@ -65,7 +67,7 @@ function TarjetaRol({ rol }: { rol: Rol }) {
     <Card className="flex flex-col gap-4" data-rol={rol.rol}>
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-[17px] font-semibold">{rol.nombre}</h3>
-        <span className="text-[12.5px] text-tinta2">{plural(personas.length, 'persona', 'personas')}</span>
+        <span className="text-[12.5px] text-tinta2">{plural(new Set([...personas, ...(rol.por_cargo ?? [])]).size, 'persona', 'personas')}</span>
       </div>
       <div>
         <div className="eyebrow mb-1.5">Permisos</div>
@@ -82,10 +84,11 @@ function TarjetaRol({ rol }: { rol: Rol }) {
         <div className="eyebrow mb-1.5">Personas con este rol</div>
         <div className="flex flex-wrap gap-1.5">
           {orden.map((c) => <PersonaChip key={c} persona={persona(c)} onQuitar={() => setPersonas((l) => l.filter((x) => x !== c))} />)}
-          {!personas.length && <p className="text-[13px] text-tinta2">Nadie tiene este rol todavía.</p>}
+          {!personas.length && !rol.por_cargo?.length && <p className="text-[13px] text-tinta2">Nadie tiene este rol todavía.</p>}
         </div>
+        {porCargo && <p className="mt-2 text-[12.5px] text-tinta2">Este rol lo da el cargo de Ayudante Primero o Segundo: se asigna en «Claves radiales».{personas.length > 0 && ' Lo asignado a mano sigue hasta que lo quites aquí o esa persona asuma el cargo.'}</p>}
         {!!rol.por_cargo?.length && <p className="mt-2 text-[12.5px] text-tinta2">Hoy también lo {rol.por_cargo.length === 1 ? 'tiene' : 'tienen'} por su cargo (Claves radiales): {rol.por_cargo.map((c) => persona(c).nombre).join(', ')}.</p>}
-        <Button tam="sm" variante="secundario" className="mt-2" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setElegir(true)}>Asignar personas</Button>
+        {!porCargo && <Button tam="sm" variante="secundario" className="mt-2" icono={<UserPlus size={16} strokeWidth={TRAZO} />} onClick={() => setElegir(true)}>Asignar personas</Button>}
       </div>
       <div className="flex justify-end gap-2 border-t border-linea pt-3">
         {cambiado && <Button variante="fantasma" disabled={guardando} onClick={() => { setPermisos(rol.permisos); setPersonas(rol.personas); }}>Descartar</Button>}
